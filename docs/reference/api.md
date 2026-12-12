@@ -1,0 +1,66 @@
+# 管理协议
+
+Fastify 在同一监听地址提供 REST、WebSocket 和构建后的 Dashboard。REST 请求使用 `Authorization: Bearer <管理令牌>`，带请求体时使用 `application/json`。默认在本机打开控制台即可操作，CLI 从环境或数据库旁的 admin-token 读取令牌。
+
+| 操作 | HTTP | 数据或返回值 |
+| --- | --- | --- |
+| 轻量验收 | GET /api/health | version、mode、session、online、username、configuredUsername、auth、world、dimension、stopped、model。离线 username 与 dimension 为空 |
+| 完整状态 | GET /api/state | 世界观测、目标、技能、记忆、模型、候选工作与等待原因、工作选择记录、路线及试点账本 |
+| 试点账本 | GET /api/pilot | 授权版本、北京时间账期、各资源每日与累计用量、原动作及待核预留 |
+| 补充试点总额 | POST /api/pilot/allowance | `resource`、正整数 `amount`、UUID `requestId`。重试复用同一编号 |
+| 探测模型 | POST /api/model/check | 强制只读工具调用，返回 model 与 verifiedAt（Unix 毫秒） |
+| 列出或查询目标 | GET /api/goals 或 /api/goals/:id | 目标列表，或单一目标及动作事件 |
+| 提交目标 | POST /api/goals | 必填 text（1–256 字符），可选 priority（0–100）、requestId（UUID）、intent。成功返回 201 和完整目标（含 id） |
+| 管理目标 | POST /api/goals/:id/:op | op 为 pause、resume、cancel，按当前状态校验。补货批次由规则管理。急停锁存的批次支持单独 resume |
+| 带路行程 | GET /api/goals/:id | `goal.guide` 含目的地、路程 `walked`、本人旧路步数 `reused`、公共路段步数 `shared`、其中跨任务步数 `transferred`、改道次数 `reroutes`、停等原因和双方到达站位。后加的步数可能缺省。管理接口只可取消该行程，暂停或继续由同行者本人操作 |
+| 读补货状态 | GET /api/restock | 已配置的规则、已用量、余额、实际库存和当前批次 |
+| 创建并登记补货授权 | POST /api/restock | 传入整数 threshold、target、limit。触发线须小于目标，目标最多 1728 根 |
+| 撤回补货 | POST /api/restock/:id/:op | op 为 revoke。id 为规则 UUID，授权和撤回以状态回读为准 |
+| 查看值守 | GET /api/patrol | 授权、观测、路段待办 `routeIssues`、占用额度与当日模型用量 |
+| 管理值守 | POST /api/patrol/:op | pause、resume、revoke。撤回后重新授权使用新 id |
+| 急停、解除急停 | POST /api/stop、POST /api/reset | 锁存停止状态。解除后用 POST /api/goals/:id/resume 逐个恢复被急停的任务，包括仍获授权的补货批次；补货面板也可恢复当前批次。在途入箱凭证继续只读核对 |
+| 检索记忆 | GET /api/memory?q=关键词&dimension=维度 | 当前世界最多 200 项，支持省略筛选条件 |
+| 启停技能 | POST /api/skills/:id | 传入 {"enabled":false} 或 true |
+| 发布学习结果 | POST /api/library | 传入 name 与成功目标的 UUID（goal），返回 version |
+| 切换技能版本 | POST /api/library/select | 传入 name、version；用 CLI use 或 routine 意图执行 |
+
+每条路段待办包含稳定的 `id`、通路名 `route`、尚待解决的逐格观测 `cells`、连续受阻次数 `failures` 和可再次专程复查的时间戳 `nextCheck`。执行中的 `trip.walked` 按格记录，`trip.elapsed` 按毫秒记录已结算时长，`trip.activeAt` 表示本次计时开始时间。补光单通过 `maintenance.routeIssueId` 关联待办。
+
+`GET /events` 升级为 WebSocket。连接后五秒内用 `JSON.stringify(token)` 将令牌作为首帧发送。服务端返回带 kind 与 time 的通知，客户端按需重新读取状态。常见状态码有 400（参数）、401（认证）、409（状态冲突、当前配置或上游调用失败）。可根据返回的 error 和事件时间线定位失败原因。
+
+例如用 `pnpm cli goal "背包"` 提交只读任务，再用 `pnpm cli task <id>` 查看终态及技能结果。同一来源用相同请求标识和内容重发会得到原任务。复用标识但更改内容返回 409。管理接口的 `id` 是任务 UUID。
+
+## 游戏内委托
+
+通过 EasyAuth 的玩家可用 `/lofii <原话>` 提问。普通玩家的采料提醒触发对既有职责和库存的核实。管理员可以创建跨职责订单，按总量修改原单，或替换尚未开始的后续步骤。输入 `/lofii 查单 12` 查询本人委托。庇护所等待补充要求时可用 `/lofii 补充 12 墙可以改用圆石`。游戏内的数字单号用于私密回执和查单。
+
+Fabric 使用独立桥接令牌通过回环地址调用 `/bridge/command` 和 `/bridge/ack`，由真实会话提供玩家 UUID。管理接口可按任务 UUID 查看对应的采集委托或庇护所状态与进展事件。协议实现见 [api.ts](../../apps/server/api.ts)，CLI 映射见 [main.ts](../../apps/cli/main.ts)。
+
+Fabric 自由文本请求带有 `dialogue: true`、消息 `requestId`、认证会话 `session`、玩家 UUID、权限、原话和发话时间 `issuedAt`。v0.10.0 随请求冻结发话现场 `scene`，其中 `at` 是玩家站位、`world` 和 `dimension` 标明所在世界与维度；`hit` 是准星在 32 格内实际命中的已加载方块，未命中时省略。引擎将现场与已登记地标和本人的私人地点对照。「这里」对应多处时，玩家在同一认证会话、世界和维度选定当时的候选。缺少发话现场时，私人地点不会参与匹配。私人别名用于定位，行动仍需核对现行授权。
+
+初次回复表示原话已经写入待办。模型完成理解后，引擎向 Fabric 的 `/speaker` 核对权限，经 `/notify` 私下发送受理、澄清或结果。相同身份、世界和内容复用消息 UUID 可安全重试。询问授权路段照度时，缺少当前实测会登记待答；后续巡查取得对应格的新读数后，确认原答复已派发，再私下告知提问人。历史问题读取原单和入箱凭证，实时库存问题通过 `/capacity` 重新读指定箱子。读取暂时失败时，共同补货的历史回顾仍可给出已保存的分工、交付和结案库存。
+
+有待回应邀请时，请求还携带现场的 `aidOffers`。玩家可以自然表示接受或拒绝；口粮与随行都有效且回应含糊时，lofii 请本人择一。有效期内发出的回应有 15 秒理解宽限，执行前仍复核会话、邀请和现场。共同补货每轮与一人约定，各自可同时准备。在线交接默认为 2 分钟，掉线等候为 60 秒；接手量取决于当时的箱内实数和授权余额。其他人可直接补箱。回顾会区分约定、lofii 有凭证的交付和实际库存，无法归属的入箱量保留未知。
+
+私有 `POST /notify` 的凭证请求带 `owner`、`message`、`deliveryKind`（`turn`、`order`、`place` 或 `guide`）和 UUID `deliveryId`。对同一类型和编号重试时，Fabric 校验原世界、收件人和消息。服务端已完成派发则返回 `sent`，内容冲突或上一次派发结果待核返回 `review`。本人未认证在线，或新通知指定的 `session` 与当前登录不符，返回 `offline`。客户端实际阅读状态未知。
+
+v0.11.0 的带路请求由模型返回 `kind=place`、`action=guide` 与地点指代。路线、权限和到达判定由引擎负责。出发前等待 `turn` 派发成功，途中等候与结案用 `guide`。出发与等候携带原认证会话，结案只绑定本人。自然语言的等候、继续、停止、状态和上次行程结果使用 `guide_control`。明确的「停止带路」会在收件时本地处理，阻止模型随后执行更早的请求。
+
+独立服务端的私有 `POST /presence` 在 `spawn.protectionRadius` 中给出当前出生施工保护半径。引擎核对授权版本、出生点、维度和实际保护范围，单趟途中半径变化会结束带路。没有半径读数时保留全部保护区限制。
+
+## 公共路段与地标
+
+`GET /api/state` 和 `pnpm cli status` 中的 `spatial` 在没有配置值守或试点时为 `null`。离线时 `historical=true`，只用于回查。下列计数只含当前显示范围内仍保留的记录。
+
+| 字段 | 含义 |
+| --- | --- |
+| `total`、`recent`、`blocked`、`recheck`、`stale` | 同向路段总数及近期实走、受阻、待复走、过期的数量 |
+| `walks`、`reused`、`transferred` | 已登记实走步数、其中复用的步数、其中与前次实走职责不同的步数。一格台阶的动作算一步，路程另计高差 |
+| `changes` | 最多五条近期变更，含两端坐标、状态、原因、最近变化和实走时间、最近实走职责 |
+| `landmarks` | 登记地标及路段，`reading` 为 `null` 表示暂无实测。已有记录包含状态、前一状态、变化和核对时间，时间均为 Unix 毫秒 |
+
+游戏私信中，模型用 `guide_control` 的 `route` 询问本人上次行程的通行条件，用 `place.where` 查询已登记的地点。两种问题均不发起移动或施工。
+
+`state.session` 与 `health.session` 返回模式、阶段、认证人数、最近采样时间和空服起点。人数未知时为 null。`state.invitations` 展示有效邀请，任务详情中的 `maintenance.plan` 包含方案版本、物资检查点和步骤进度。`patrol.harvest` 包含已确认和待核对的采料占用。本人使用 `/lofii 接受 <邀请 UUID>`、拒绝或停止回应私信。
+
+合成前的私有 Fabric 读接口 `POST /inventory` 接收 `world` 和 `dimension`，在游戏线程上核实 lofii 的认证身份和当前维度，汇总其背包与快捷栏的 36 格。引擎对照配方的原料和成品读数后才派发合成。读数不一致时重新同步角色背包。

@@ -1,0 +1,18 @@
+[Unit]
+Description=MC-Agent-T Minecraft agent
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/mc-agent-t/current
+Environment=NODE_ENV=production
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node --env-file=%h/.local/share/mc-agent-t/shared/agent.env --env-file=%h/.local/share/mc-agent-t/shared/credentials.env dist/apps/agent/main.js
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=40s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

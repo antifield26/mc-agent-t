@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "."
+  },
+  "include": [
+    "packages/**/*.ts",
+    "apps/agent/**/*.ts",
+    "apps/server/**/*.ts",
+    "apps/cli/**/*.ts"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "@mc-agent/engine",
+  "private": true,
+  "type": "module"
+}

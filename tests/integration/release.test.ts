@@ -1,0 +1,254 @@
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, test, vi } from "vitest";
+import { config } from "../../packages/engine/config.ts";
+import { acquireLease } from "../../packages/engine/memory/lease.ts";
+import { Gateway } from "../../packages/engine/llm/provider.ts";
+import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
+import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
+import { Store } from "../../packages/engine/memory/store.ts";
+import { createApi } from "../../apps/server/api.ts";
+
+test("database ownership is exclusive until the process releases its handle", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mc-agent-lease-"));
+  try {
+    const path = join(dir, "agent.sqlite");
+    const first = acquireLease(path);
+    try {
+      expect(() => acquireLease(path)).toThrow("lease");
+    } finally {
+      first.close();
+    }
+    acquireLease(path).close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("canonical DeepSeek configuration wins and older names remain supported", () => {
+  expect(
+    config({
+      API_KEY: "old",
+      MODEL: "old",
+      DEEPSEEK_API_KEY: " new ",
+      DEEPSEEK_MODEL: " new-model ",
+    }),
+  ).toMatchObject({ API_KEY: "new", MODEL: "new-model" });
+  expect(config({ API_KEY: "old", MODEL: "legacy" }).MODEL).toBe("legacy");
+  expect(() => config({ DEEPSEEK_API_KEY: "key" })).toThrow("both");
+});
+
+function toolResponse(skill: string) {
+  return Response.json({
+    model: "returned-model",
+    choices: [
+      {
+        message: {
+          tool_calls: [
+            {
+              function: {
+                name: "submit_goal",
+                arguments: JSON.stringify({
+                  goal: { kind: "single", skill, args: {} },
+                }),
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
+}
+test("health uses actual identity and the probe verifies a real provider response without creating a goal", async () => {
+  const db = new Store(":memory:");
+  const s = new Scheduler(
+    config({
+      DEEPSEEK_API_KEY: "private-test-key",
+      DEEPSEEK_MODEL: "configured-model",
+      MC_USERNAME: "lofii",
+    }),
+    new MockAdapter(),
+    db,
+  );
+  const token = "operator-private-test-token";
+  const headers = { authorization: "Bearer " + token };
+  const api = await createApi(s, token);
+  const fetcher = vi.fn().mockResolvedValueOnce(toolResponse("getStatus"));
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    for (const url of ["/api/health", "/api/model/check"]) {
+      expect(
+        (
+          await api.inject({
+            method: url.endsWith("check") ? "POST" : "GET",
+            url,
+            headers: { authorization: token },
+          })
+        ).statusCode,
+      ).toBe(401);
+    }
+    const before = (await api.inject({ url: "/api/health", headers })).json();
+    expect(before).toMatchObject({
+      mode: "mock",
+      username: null,
+      configuredUsername: "lofii",
+      model: { configured: true, verified: null },
+    });
+    const checked = await api.inject({
+      url: "/api/model/check",
+      method: "POST",
+      headers,
+    });
+    expect(checked.statusCode).toBe(200);
+    expect(checked.json()).toMatchObject({
+      model: "returned-model",
+      verifiedAt: expect.any(Number),
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const after = await api.inject({ url: "/api/health", headers });
+    expect(after.json().model.verified).toEqual(checked.json());
+    expect(after.body).not.toContain("private-test-key");
+    expect(s.goals.size).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+    await api.close();
+    await s.close();
+    db.close();
+  }
+});
+
+test("concurrent probes share one request and an unexpected tool cannot verify the connection", async () => {
+  const gateway = new Gateway("test-key", "model", () => {});
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(toolResponse("getInventory"))
+    .mockResolvedValueOnce(toolResponse("getStatus"));
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    const signal = AbortSignal.timeout(1000);
+    const result = await Promise.allSettled([
+      gateway.check(signal),
+      gateway.check(signal),
+    ]);
+    expect(result.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect(gateway.status().verified).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect((await gateway.check(signal)).model).toBe("returned-model");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("an offline player cannot approve a goal through a signed chat event", async () => {
+  const db = new Store(":memory:"),
+    adapter = new MockAdapter();
+  const s = new Scheduler(
+    config({
+      MC_AUTH: "offline",
+      MC_PLAYERS: "TestOwner",
+      MC_PLAYER_UUIDS: "fixture",
+    }),
+    adapter,
+    db,
+  );
+  try {
+    s.start();
+    adapter.events.emit("chat", {
+      player: "TestOwner",
+      uuid: "fixture",
+      verified: true,
+      text: "背包",
+    });
+    expect(s.goals.size).toBe(0);
+    expect(s.stopped).toBe(false);
+  } finally {
+    await s.close();
+    db.close();
+  }
+});
+
+test("release sources and builder come from the archived commit", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "mc-release-test-"));
+  const run = (command: string, args: string[]) =>
+    execFileSync(command, args, { cwd, encoding: "utf8", stdio: "pipe" });
+  try {
+    mkdirSync(join(cwd, "scripts"));
+    writeFileSync(
+      join(cwd, "package.json"),
+      JSON.stringify({ name: "mc-agent-t", version: "0.5.0" }),
+    );
+    const source = join(cwd, "Main.java");
+    const builder = join(cwd, "scripts/fabric.py");
+    writeFileSync(source, "committed");
+    writeFileSync(
+      builder,
+      [
+        "from pathlib import Path",
+        "Path('artifacts').mkdir()",
+        "Path('artifacts/mc-agent-orders-0.5.0.jar').write_bytes(b''.join(p.read_bytes() for p in sorted(Path('.').rglob('*.java'))))",
+      ].join("\n"),
+    );
+    run("git", ["init", "--quiet"]);
+    run("git", ["add", "package.json", "scripts/fabric.py", "Main.java"]);
+    run("git", [
+      "-c",
+      "user.name=fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "fixture",
+    ]);
+    writeFileSync(
+      join(cwd, "package.json"),
+      JSON.stringify({ name: "mc-agent-t", version: "0.6.0" }),
+    );
+    writeFileSync(source, "dirty");
+    writeFileSync(join(cwd, "Extra.java"), "untracked");
+    writeFileSync(
+      builder,
+      "raise Exception('working copy builder was invoked')",
+    );
+    run(process.execPath, [resolve("scripts/release.ts"), "HEAD"]);
+    expect(
+      readFileSync(join(cwd, "artifacts/mc-agent-orders-0.5.0.jar"), "utf8"),
+    ).toBe("committed");
+    const manifest = JSON.parse(
+      readFileSync(join(cwd, "artifacts/mc-agent-t-0.5.0.json"), "utf8"),
+    );
+    expect(manifest.commit).toBe(run("git", ["rev-parse", "HEAD"]).trim());
+    run("git", ["tag", "v0.5.0"]);
+    run("git", ["add", "Main.java"]);
+    run("git", [
+      "-c",
+      "user.name=fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "different source with the same version",
+    ]);
+    expect(() =>
+      run(process.execPath, [resolve("scripts/release.ts"), "HEAD"]),
+    ).toThrow("Release version already tagged at");
+    expect(
+      JSON.parse(
+        readFileSync(join(cwd, "artifacts/mc-agent-t-0.5.0.json"), "utf8"),
+      ),
+    ).toEqual(manifest);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

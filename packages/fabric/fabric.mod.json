@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "mc_agent_orders",
+  "version": "0.12.0",
+  "name": "MC-Agent-T Orders",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["mcagent.OrdersMod"] },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "26.1.2",
+    "java": ">=25",
+    "fabric-api": "*",
+    "easyauth": "3.5.2"
+  }
+}

@@ -1,0 +1,566 @@
+{
+  "version": "0.11.0",
+  "candidate": "38b4d81160f2f4ef9d34c8c4fd89a00ee606495a",
+  "date": "2026-12-12",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.11.0.tar.gz",
+      "sha256": "4714dc96f03fc17cb48689d7c33c6fb01b9446768e729d452760d43ccfed9a6f"
+    },
+    {
+      "file": "mc-agent-orders-0.11.0.jar",
+      "sha256": "3d5cdaecb3e82587e3423c9dc01cf403751693a91ada7166d176f7ef1784bd57"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "node": "v26.13.1",
+      "pnpm": "10.34.9",
+      "frozenOfflineInstall": true,
+      "typecheck": true,
+      "lint": true,
+      "build": true,
+      "suitesPassed": 19,
+      "testsPassed": 163
+    },
+    "linuxArm64": {
+      "node": "v26.14.0",
+      "pnpm": "10.34.9",
+      "frozenOfflineInstall": true,
+      "verifiedBothReleaseHashes": true,
+      "typecheck": true,
+      "lint": true,
+      "build": true,
+      "linuxOpsTestsPassed": 6,
+      "suitesPassed": 19,
+      "testsPassed": 163
+    }
+  },
+  "isolated": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "verifiedCandidateJarInEveryFixture": true,
+    "sqliteIntegrity": "ok",
+    "guide": {
+      "fixture": "fixture-9CDOnz",
+      "model": "deepseek-flash",
+      "decisions": 9,
+      "localControls": 3,
+      "nonAdmin": true,
+      "authenticatedSessions": 5,
+      "privateLandmark": {
+        "x": 8,
+        "y": 69,
+        "z": 0
+      },
+      "publicWalk": {
+        "spawnProtection": 16,
+        "registeredLanding": {
+          "x": 1,
+          "y": 69,
+          "z": 2
+        },
+        "stockBeforeAndAfter": 2,
+        "charges": 0,
+        "avoidedProtectedCell": {
+          "x": 6,
+          "y": 69,
+          "z": 1
+        }
+      },
+      "homecoming": {
+        "id": "e3793481-9467-4304-bcef-e49f48ed597e",
+        "arrival": {
+          "at": 1797043633156,
+          "player": {
+            "x": 5,
+            "y": 69,
+            "z": -1
+          },
+          "worker": {
+            "x": 6,
+            "y": 69,
+            "z": 0
+          }
+        },
+        "ownerPauseAndResume": true,
+        "deniedBystanderStop": true,
+        "staleNoticeRejected": true
+      },
+      "trips": [
+        {
+          "id": "8de7d42e-3e7d-4b7a-8874-37205a537712",
+          "trail": [
+            {
+              "x": 0,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 1,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 2,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 3,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 4,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 5,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 6,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 7,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 8,
+              "y": 69,
+              "z": 0
+            }
+          ],
+          "walked": 8,
+          "reused": 0,
+          "reroutes": 0,
+          "arrival": {
+            "at": 1797043601468,
+            "player": {
+              "x": 7,
+              "y": 69,
+              "z": -1
+            },
+            "worker": {
+              "x": 8,
+              "y": 69,
+              "z": 0
+            }
+          },
+          "verifiedMoves": 8,
+          "heldForPlayer": true
+        },
+        {
+          "id": "a55dad1a-7873-4d2a-a93d-b8d1176a902e",
+          "trail": [
+            {
+              "x": 0,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 1,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 2,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 3,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 4,
+              "y": 69,
+              "z": 0
+            },
+            {
+              "x": 4,
+              "y": 69,
+              "z": -1
+            },
+            {
+              "x": 5,
+              "y": 69,
+              "z": -1
+            },
+            {
+              "x": 6,
+              "y": 69,
+              "z": -1
+            },
+            {
+              "x": 7,
+              "y": 69,
+              "z": -1
+            },
+            {
+              "x": 8,
+              "y": 69,
+              "z": -1
+            },
+            {
+              "x": 8,
+              "y": 69,
+              "z": 0
+            }
+          ],
+          "walked": 10,
+          "reused": 4,
+          "reroutes": 1,
+          "arrival": {
+            "at": 1797043611129,
+            "player": {
+              "x": 7,
+              "y": 69,
+              "z": -1
+            },
+            "worker": {
+              "x": 8,
+              "y": 69,
+              "z": 0
+            }
+          },
+          "verifiedMoves": 10,
+          "heldForPlayer": true
+        }
+      ],
+      "history": "上次去「西坡」 (8,69,0)，我们都到了。这趟走了 10 格，沿上次走通的路走了 4 步，途中改道 1 次。",
+      "earlier": "上次去「西坡」 (8,69,0)，双方位置、会话或授权发生变化。这趟走了 3 格，沿上次走通的路走了 3 步。",
+      "interrupted": "2b202ce0-5f09-40d9-90fb-bbc196663225",
+      "stoppedAt": {
+        "x": 3,
+        "y": 69,
+        "z": 0
+      },
+      "witnessReceivedPrivateMessages": false,
+      "interruptionReports": 1,
+      "autoResumed": false,
+      "allOutings": [
+        {
+          "goal": "8de7d42e-3e7d-4b7a-8874-37205a537712",
+          "destination": "西坡",
+          "state": "succeeded",
+          "verifiedMoves": 8,
+          "walked": 8,
+          "reused": 0,
+          "reroutes": 0,
+          "jointArrival": true
+        },
+        {
+          "goal": "a55dad1a-7873-4d2a-a93d-b8d1176a902e",
+          "destination": "西坡",
+          "state": "succeeded",
+          "verifiedMoves": 10,
+          "walked": 10,
+          "reused": 4,
+          "reroutes": 1,
+          "jointArrival": true
+        },
+        {
+          "goal": "2b202ce0-5f09-40d9-90fb-bbc196663225",
+          "destination": "西坡",
+          "state": "cancelled",
+          "verifiedMoves": 3,
+          "walked": 3,
+          "reused": 3,
+          "reroutes": 0,
+          "jointArrival": false
+        },
+        {
+          "goal": "e3793481-9467-4304-bcef-e49f48ed597e",
+          "destination": "家",
+          "state": "succeeded",
+          "verifiedMoves": 6,
+          "walked": 6,
+          "reused": 0,
+          "reroutes": 0,
+          "jointArrival": true
+        },
+        {
+          "goal": "2797a144-08f9-4dea-b3a1-78f450c3ba94",
+          "destination": "营地共用箱",
+          "state": "succeeded",
+          "verifiedMoves": 1,
+          "walked": 1,
+          "reused": 0,
+          "reroutes": 0,
+          "jointArrival": true
+        }
+      ],
+      "confirmedMovesAllOutings": 28,
+      "retainedRoutes": 3
+    },
+    "upgradeFrom091": {
+      "fixture": "fixture-OBpFPy",
+      "schema": [
+        9,
+        11,
+        11,
+        9
+      ],
+      "preservedPlaces": 0,
+      "originalGoal": "82a78601-dd86-45d5-a958-84b73172f75c",
+      "number": 1,
+      "pendingMessage": "21e5eb3a-0214-462f-91be-37620040a4d7",
+      "originalReceipt": {
+        "id": "82a78601-dd86-45d5-a958-84b73172f75c",
+        "deposited": 2,
+        "debited": 2,
+        "time": 1797043679597
+      },
+      "preservedGoals": 2,
+      "preservedOrderReferences": 1,
+      "verifiedOriginalWorldLedgers": [
+        "mc-agent-orders/restock/current.json",
+        "mc-agent-orders/receipts/82a78601-dd86-45d5-a958-84b73172f75c.json"
+      ],
+      "box": 6,
+      "restockUsed": 2,
+      "restockRemaining": 2
+    },
+    "ordinaryPlayer": {
+      "fixture": "fixture-prGqEz",
+      "sessions": [
+        "6c8fb237-3a7b-49ee-a457-88f085abea7e",
+        "d3a1c357-f5d9-42e1-b8da-1f03004c2de8"
+      ],
+      "scene": {
+        "world": "fixture",
+        "dimension": "overworld",
+        "at": {
+          "x": -1,
+          "y": 69,
+          "z": 1
+        },
+        "hit": {
+          "x": 1,
+          "y": 68,
+          "z": 1
+        }
+      },
+      "round": {
+        "id": "3e1d3d04-7211-4e58-82ae-ecee30d9a5f1",
+        "at": "{\"x\":0,\"y\":69,\"z\":2}",
+        "pledged": 2,
+        "agentShare": 1,
+        "deadline": 1797043764348,
+        "leftAt": 1797043648807,
+        "closedAt": 1797043709506,
+        "closingStock": 3
+      },
+      "receiptIds": [
+        "e32672f7-96b6-4c58-bcd4-f5eb1a8964af",
+        "7132f4be-5bdd-434d-a54a-3ac37571eae1"
+      ],
+      "privateReceipts": {
+        "requestId": "327c5f9d-381b-4516-93cf-05ad294f39d7",
+        "types": [
+          "turn",
+          "place"
+        ],
+        "replaysPerType": 2,
+        "duplicateMessages": 0,
+        "conflictingOwner": "review",
+        "conflictingText": "review"
+      },
+      "model": "deepseek-flash",
+      "decisions": [
+        "aid",
+        "aid",
+        "place",
+        "place",
+        "cooperate",
+        "cooperation_history",
+        "place"
+      ],
+      "owner": "TestOwner",
+      "witness": "TestOther",
+      "nonOp": true,
+      "offers": [
+        "follow",
+        "gift"
+      ],
+      "giftDelta": 1,
+      "clarify": "你说的是递一份口粮，还是短程随行？",
+      "giftWords": [
+        "已记下你的同意"
+      ],
+      "ambiguous": "你指的是哪一处？1、箱前小路 (-1, 69, 1)；2、桥头 (1, 69, 1)",
+      "selected": "「桥头」现在还没有新的实测，上次方块光 13（2026-12-12T02:47:14.769Z）。我下次顺路测过后私下告诉你。",
+      "agreement": "这轮约好你准备 2 根橡木原木，我先备 1 根。分工起两分钟（北京时间 10:49:24）交接，到时按箱内实数补差。",
+      "beforeHandover": 2,
+      "workerDeposits": [
+        1,
+        1
+      ],
+      "closingStock": 3,
+      "history": "约好你准备 2 根橡木原木，我先备 1 根。已核实我实际交付 2 根。本轮已达标，结案时箱里有 3 根。其他存取的归属未知。 共用箱现在实有 3 根橡木原木。",
+      "pending": "按你上次亲自指认的位置，「桥头」现在还没有新的实测，上次方块光 13（2026-12-12T02:48:15.176Z）。我下次顺路测过后私下告诉你。",
+      "measurement": "顺路实测「桥头」 (1, 69, 1)，方块光 7.0，测量时间 2026-12-12T02:48:40.404Z。",
+      "light": 7,
+      "walk": "a6d8f582-f108-4047-8c75-ef3ff74b5864",
+      "giftReceipt": {
+        "id": "b415fc35-0378-46e9-87fe-4f5883484105",
+        "owner": "9285fe28-71ac-3366-a232-9511b1d9d49d",
+        "session": "6c8fb237-3a7b-49ee-a457-88f085abea7e",
+        "item": "bread",
+        "debited": 1,
+        "received": 1,
+        "time": 1797043640483
+      },
+      "stockReceipts": [
+        {
+          "batch": "e32672f7-96b6-4c58-bcd4-f5eb1a8964af",
+          "item": "oak_log",
+          "at": {
+            "x": 0,
+            "y": 69,
+            "z": 2
+          },
+          "deposited": 1,
+          "debited": 1,
+          "stockAfter": 1,
+          "used": 1,
+          "time": 1797043647341
+        },
+        {
+          "batch": "7132f4be-5bdd-434d-a54a-3ac37571eae1",
+          "item": "oak_log",
+          "at": {
+            "x": 0,
+            "y": 69,
+            "z": 2
+          },
+          "deposited": 1,
+          "debited": 1,
+          "stockAfter": 3,
+          "used": 2,
+          "time": 1797043709506
+        }
+      ],
+      "handoverElapsedMs": 60699
+    },
+    "upgradeRestartRollback": {
+      "fixture": "fixture-GmzrQF",
+      "schema": [
+        10,
+        11,
+        11,
+        10
+      ],
+      "preservedPlaces": 1,
+      "originalGoal": "fd826618-67d2-4a3f-a0f7-dc37415752a5",
+      "number": 1,
+      "pendingMessage": "cc3d0e26-bb37-41ed-83d9-9c85ce372810",
+      "originalReceipt": {
+        "id": "fd826618-67d2-4a3f-a0f7-dc37415752a5",
+        "deposited": 2,
+        "debited": 2,
+        "time": 1797043592777
+      },
+      "preservedGoals": 2,
+      "preservedOrderReferences": 1,
+      "verifiedOriginalWorldLedgers": [
+        "mc-agent-orders/restock/current.json",
+        "mc-agent-orders/receipts/fd826618-67d2-4a3f-a0f7-dc37415752a5.json"
+      ],
+      "box": 6,
+      "restockUsed": 2,
+      "restockRemaining": 2
+    },
+    "administratorDialogue": {
+      "fixture": "fixture-my4sIW",
+      "model": "deepseek-flash",
+      "decisions": [
+        "create",
+        "revise",
+        "history",
+        "stock"
+      ],
+      "order": "188a05bd-91af-4963-a3c7-b52b9aa627c8",
+      "verifiedCrafts": 1,
+      "chestBeforeWithdrawal": 1,
+      "chestAfterWithdrawal": 0,
+      "summary": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)"
+    },
+    "craftDepositRecovery": {
+      "fixture": "fixture-wwm4T8",
+      "model": "dialogue-fixture",
+      "decisions": [
+        "create",
+        "revise",
+        "history",
+        "stock"
+      ],
+      "order": "ebaf6222-b936-4cdc-8da3-4289dd790c61",
+      "verifiedCrafts": 1,
+      "chestBeforeWithdrawal": 1,
+      "chestAfterWithdrawal": 0,
+      "summary": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)",
+      "existingPickaxeDamage": 7,
+      "stockRequestExtraCrafts": 0
+    },
+    "dynamicPresenceAndAid": {
+      "fixture": "fixture-u539YT",
+      "resultLines": [
+        "Verified a started follow survives stock questions, a numbered reaffirmation wins over an older reply, and an explicit natural stop still ends it",
+        "Verified session idle, authenticated wake, queued order, separate gift consent, recipient and reserve"
+      ]
+    },
+    "legacyRestocking": {
+      "fixture": "fixture-OQvTx0",
+      "resultLines": [
+        "v0.3 M1: same-position replacement halted before first batch",
+        "v0.3 M1: 2 carried, 3 collected, 5 verified inside original chest",
+        "v0.3 M2/M4: 5, 5, 2 with a lost acknowledgement, real pickup and restart",
+        "v0.3 M2: concurrent player deposit left a gap of one",
+        "v0.3 M3: auto-resume after chest and resource changes, direct administrator order completed",
+        "v0.3 M4: delayed deposit declined, prepared logs retained",
+        "v0.3 M4: committed delivery reconciled once across restart and revocation"
+      ]
+    },
+    "clients": "Scripted Mineflayer clients authenticated by EasyAuth on an isolated Minecraft server",
+    "guideNoticeRecovery": {
+      "fixture": "fixture-tRfgz3",
+      "method": "Copied guide fixture world, Fabric records and a consistent SQLite snapshot into a new isolated fixture. Authenticated disposable accounts again and restarted the Agent twice.",
+      "guideReceiptsBeforeAndAfter": [
+        7,
+        8
+      ],
+      "verifiedCandidateJar": true,
+      "pendingFrom": "fixture-9CDOnz",
+      "notice": "e107e26c-4f8e-4700-8bbc-628004c94960",
+      "goal": "2797a144-08f9-4dea-b3a1-78f450c3ba94",
+      "terminalState": "succeeded",
+      "newAuthenticatedSession": true,
+      "deliveredToOwner": 1,
+      "deliveredToWitness": 0,
+      "noticeCleared": true,
+      "arrivalPreserved": true,
+      "confirmedMovesBeforeAndAfter": 28,
+      "retainedRoutes": 3,
+      "noDuplicateAfterSecondAgentBoot": true
+    }
+  },
+  "productionSummary": {
+    "status": "completed",
+    "previousVersion": "0.10.1",
+    "version": "0.11.0",
+    "validatedBackupChecksums": true,
+    "anonymousAPIStatus": 401,
+    "fabricJarMatchedRelease": true,
+    "redacted": true,
+    "report": "v0.11.0.md"
+  }
+}

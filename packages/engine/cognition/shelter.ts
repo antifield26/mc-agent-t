@@ -1,0 +1,492 @@
+import {
+  clearingBlock,
+  distance,
+  inside,
+  isAir,
+  same,
+  type Action,
+  type ClearingBlock,
+  type DoorFacing,
+  type MinecraftAdapter,
+  type Pos,
+  type World,
+  type Zone,
+} from "../contracts.ts";
+import type { Plan } from "../runtime/behavior-tree.ts";
+import { roomToCollect } from "./planner.ts";
+import { mining, recipes } from "./recipes.ts";
+
+export const clearingBlocks = clearingBlock.options;
+export type { ClearingBlock };
+export type ShelterMaterial = "oak_planks" | "cobblestone";
+export type ShelterSite = {
+  id: string;
+  anchor: Pos;
+  facing: DoorFacing;
+  clearing: { at: Pos; block: ClearingBlock }[];
+  distance: number;
+  pathLength?: number;
+};
+export type ShelterPlan = { site: ShelterSite; material: ShelterMaterial };
+export type ShelterPolicy = {
+  buildZone: Zone;
+  supplyZone: Zone;
+  clearingLimit: number;
+  clearingBlocks: readonly ClearingBlock[];
+};
+export type ShelterProgress = {
+  cleared: readonly Pos[];
+  built: readonly { at: Pos; item: string }[];
+  skippedSupply?: readonly Pos[];
+};
+
+const facings: DoorFacing[] = ["north", "east", "south", "west"];
+const supports = new Set([
+  "grass_block",
+  "stone",
+  "dirt",
+  "cobblestone",
+  "sand",
+  "gravel",
+  "oak_planks",
+]);
+const key = ({ x, y, z }: Pos) => `${x},${y},${z}`;
+const offset = (p: Pos, x: number, y: number, z: number): Pos => ({
+  x: p.x + x,
+  y: p.y + y,
+  z: p.z + z,
+});
+const point = (
+  site: Pick<ShelterSite, "anchor" | "facing">,
+  x: number,
+  y: number,
+  z: number,
+) => {
+  switch (site.facing) {
+    case "north":
+      return offset(site.anchor, x, y, z);
+    case "east":
+      return offset(site.anchor, 4 - z, y, x);
+    case "south":
+      return offset(site.anchor, 4 - x, y, 4 - z);
+    case "west":
+      return offset(site.anchor, z, y, 4 - x);
+  }
+};
+export const entrance = (site: ShelterSite) => point(site, 2, 0, -1);
+const lightSample = (site: ShelterSite) => point(site, 2, 0, 2);
+const supported = (adapter: MinecraftAdapter, feet: Pos) =>
+  supports.has(adapter.blockAt(offset(feet, 0, -1, 0)) ?? "");
+const approachOpen = (adapter: MinecraftAdapter, site: ShelterSite) => {
+  const at = entrance(site);
+  return (
+    supported(adapter, at) &&
+    isAir(adapter.blockAt(at)) &&
+    isAir(adapter.blockAt(offset(at, 0, 1, 0)))
+  );
+};
+const inFootprint = (at: Pos, anchor: Pos) =>
+  at.x >= anchor.x &&
+  at.x < anchor.x + 5 &&
+  at.z >= anchor.z &&
+  at.z < anchor.z + 5;
+const occupied = (w: World, anchor: Pos) =>
+  w.entities.some(
+    (e) =>
+      e.name !== "item" &&
+      inFootprint(e.at, anchor) &&
+      e.at.y >= anchor.y &&
+      e.at.y <= anchor.y + 2,
+  );
+
+type Cell = Extract<Action, { id: "placeBlock" }>["args"];
+export function shelterCells({ site, material }: ShelterPlan): Cell[] {
+  const cells: Cell[] = [];
+  const add = (x: number, y: number, z: number, item = material as string) =>
+    cells.push({ at: point(site, x, y, z), item });
+  const wall = (x: number, z: number) =>
+    (x === 0 || x === 4 || z === 0 || z === 4) && (x !== 2 || z !== 0);
+  // Place the torch while the entire interior is still accessible.
+  add(1, 0, 1, "torch");
+  for (let x = 0; x < 5; x++)
+    for (let z = 0; z < 5; z++) if (wall(x, z)) add(x, 0, z);
+  // Keep the far corner low as a step onto the upper wall.
+  for (let x = 0; x < 5; x++)
+    for (let z = 0; z < 5; z++)
+      if (wall(x, z) && (x !== 4 || z !== 4)) add(x, 1, z);
+  for (let x = 0; x < 5; x++) for (let z = 0; z < 5; z++) add(x, 2, z);
+  add(4, 1, 4);
+  cells.push({
+    at: point(site, 2, 0, 0),
+    item: "oak_door",
+    facing: site.facing,
+  });
+  return cells;
+}
+
+function inspectSite(
+  adapter: MinecraftAdapter,
+  w: World,
+  anchor: Pos,
+  policy: ShelterPolicy,
+): ShelterSite["clearing"] | undefined {
+  if (
+    !inside(anchor, policy.buildZone, w.dimension) ||
+    !inside(offset(anchor, 4, 2, 4), policy.buildZone, w.dimension) ||
+    occupied(w, anchor)
+  )
+    return;
+  const clearing: ShelterSite["clearing"] = [];
+  for (let x = 0; x < 5; x++) {
+    for (let z = 0; z < 5; z++) {
+      if (!supported(adapter, offset(anchor, x, 0, z))) return;
+      for (let y = 2; y >= 0; y--) {
+        const at = offset(anchor, x, y, z);
+        const current = adapter.blockAt(at);
+        if (isAir(current)) continue;
+        const allowed = policy.clearingBlocks.find((k) => k === current);
+        if (!allowed || clearing.length >= policy.clearingLimit) return;
+        clearing.push({ at, block: allowed });
+      }
+    }
+  }
+  return clearing.sort((a, b) => b.at.y - a.at.y);
+}
+
+export function observeShelterSites(
+  adapter: MinecraftAdapter,
+  w: World,
+  policy: ShelterPolicy,
+): ShelterSite[] {
+  if (!w.online || w.dimension !== policy.buildZone.dimension) return [];
+  const anchors: Pos[] = [];
+  const { min, max } = policy.buildZone;
+  const radius = policy.buildZone.circle ? 48 : 18,
+    height = policy.buildZone.circle ? 16 : 2;
+  for (
+    let y = Math.max(min.y, w.at.y - height);
+    y <= Math.min(max.y - 2, w.at.y + height);
+    y++
+  )
+    for (
+      let x = Math.max(min.x, w.at.x - radius);
+      x <= Math.min(max.x - 4, w.at.x + radius);
+      x++
+    )
+      for (
+        let z = Math.max(min.z, w.at.z - radius);
+        z <= Math.min(max.z - 4, w.at.z + radius);
+        z++
+      ) {
+        const at = { x, y, z };
+        if (!inside(at, policy.buildZone) || !supported(adapter, at)) continue;
+        const block = adapter.blockAt(at);
+        if (isAir(block) || policy.clearingBlocks.some((b) => b === block))
+          anchors.push(at);
+      }
+  anchors.sort(
+    (a, b) =>
+      distance(offset(a, 2, 0, 2), w.at) - distance(offset(b, 2, 0, 2), w.at),
+  );
+
+  const candidates: ShelterSite[] = [];
+  const withClearing: { anchor: Pos; clearing: ShelterSite["clearing"] }[] = [];
+  const overlaps = (anchor: Pos) =>
+    candidates.some(
+      (site) =>
+        Math.abs(site.anchor.x - anchor.x) < 5 &&
+        Math.abs(site.anchor.z - anchor.z) < 5,
+    );
+  let probesLeft = 24;
+  for (const anchor of anchors) {
+    if (overlaps(anchor)) continue;
+    const clearing = inspectSite(adapter, w, anchor, policy);
+    if (!clearing) continue;
+    if (clearing.length) {
+      withClearing.push({ anchor, clearing });
+      continue;
+    }
+    tryApproaches(anchor, clearing);
+    if (candidates.length === 6 || (candidates.length && probesLeft <= 0))
+      break;
+  }
+  if (!candidates.length) {
+    probesLeft = 24;
+    withClearing.sort((a, b) => a.clearing.length - b.clearing.length);
+    for (const { anchor, clearing } of withClearing) {
+      if (!overlaps(anchor)) tryApproaches(anchor, clearing);
+      if (candidates.length === 6 || probesLeft <= 0) break;
+    }
+  }
+  return candidates.sort(
+    (a, b) => a.clearing.length - b.clearing.length || a.distance - b.distance,
+  );
+
+  function tryApproaches(anchor: Pos, clearing: ShelterSite["clearing"]) {
+    const options = facings
+      .map((facing): ShelterSite => {
+        const site = {
+          id: `${key(anchor)},${facing}`,
+          anchor,
+          clearing,
+          facing,
+          distance: 0,
+        };
+        site.distance = Math.round(distance(w.at, entrance(site)) * 10) / 10;
+        return site;
+      })
+      .filter(
+        (site) => approachOpen(adapter, site) && !siteConflict(adapter, site),
+      )
+      .sort((a, b) => a.distance - b.distance);
+    for (const site of options) {
+      if (adapter.observedPath) {
+        if (probesLeft-- <= 0) return;
+        const path = adapter.observedPath(entrance(site), false, true);
+        if (!path) continue;
+        const steps: unknown = JSON.parse(path);
+        if (Array.isArray(steps)) site.pathLength = steps.length;
+      }
+      candidates.push(site);
+      return;
+    }
+  }
+}
+
+export function siteConflict(adapter: MinecraftAdapter, site: ShelterSite) {
+  if (!adapter.siteConflict) return;
+  const door = entrance(site),
+    a = site.anchor;
+  return adapter.siteConflict(
+    { x: Math.min(a.x, door.x), y: a.y, z: Math.min(a.z, door.z) },
+    { x: Math.max(a.x + 4, door.x), y: a.y + 2, z: Math.max(a.z + 4, door.z) },
+  );
+}
+const supplyBlocks = ["oak_log", "stone", "cobblestone", "coal_ore"] as const;
+function supply(
+  adapter: MinecraftAdapter,
+  block: (typeof supplyBlocks)[number],
+  policy: ShelterPolicy,
+  skip: readonly Pos[] = [],
+) {
+  const excluded = [...skip];
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const at = adapter.find(
+      block,
+      policy.supplyZone,
+      excluded,
+      (at) => block === "oak_log" || roomToCollect(adapter, at),
+    );
+    if (!at) return;
+    if (!adapter.observedPath || adapter.observedPath(at, true)) return at;
+    excluded.push(at);
+  }
+}
+export function observeShelterMaterials(
+  adapter: MinecraftAdapter,
+  w: World,
+  policy: ShelterPolicy,
+  skippedSupply: readonly Pos[] = [],
+) {
+  const sources = {} as Record<(typeof supplyBlocks)[number], Pos | null>;
+  for (const block of supplyBlocks)
+    sources[block] = supply(adapter, block, policy, skippedSupply) ?? null;
+  return { inventory: { ...w.inventory }, sources };
+}
+
+function matchingDoor(adapter: MinecraftAdapter, site: ShelterSite) {
+  const at = point(site, 2, 0, 0);
+  const lower = adapter.doorAt(at);
+  const upper = adapter.doorAt(offset(at, 0, 1, 0));
+  return (
+    lower?.facing === site.facing &&
+    lower.half === "lower" &&
+    upper?.facing === site.facing &&
+    upper.half === "upper" &&
+    upper.hinge === lower.hinge &&
+    upper.open === lower.open
+  );
+}
+
+export function checkShelterSite(
+  plan: ShelterPlan,
+  adapter: MinecraftAdapter,
+  w: World,
+  policy: ShelterPolicy,
+  progress: ShelterProgress,
+): string | undefined {
+  const { site } = plan;
+  const anchor = site.anchor;
+  if (
+    !w.online ||
+    !inside(anchor, policy.buildZone, w.dimension) ||
+    !inside(offset(anchor, 4, 2, 4), policy.buildZone, w.dimension)
+  )
+    return "施工区与当前世界不一致";
+  const conflict = siteConflict(adapter, site);
+  if (conflict) return conflict;
+  if (occupied(w, anchor)) return "施工区内有玩家或实体";
+  if (!approachOpen(adapter, site)) return "入口通道不可用";
+  const built = new Map(progress.built.map(({ at, item }) => [key(at), item]));
+  const cleared = new Set(progress.cleared.map(key));
+  const clearing = new Map(
+    site.clearing.map(({ at, block }) => [key(at), block]),
+  );
+  const door = point(site, 2, 0, 0);
+  const doorBuilt = built.get(key(door)) === "oak_door";
+  if (doorBuilt && !matchingDoor(adapter, site))
+    return "门的状态与施工记录不符";
+  for (let x = 0; x < 5; x++) {
+    for (let z = 0; z < 5; z++) {
+      if (!supported(adapter, offset(anchor, x, 0, z)))
+        return "施工承托面已变化";
+      for (let y = 0; y < 3; y++) {
+        const at = offset(anchor, x, y, z);
+        const expected = built.get(key(at));
+        const seen = adapter.blockAt(at);
+        if (expected) {
+          if (seen !== expected) return "已建方块与施工记录不符";
+          continue;
+        }
+        if (doorBuilt && same(at, offset(door, 0, 1, 0))) continue;
+        if (isAir(seen)) continue;
+        if (
+          cleared.has(key(at)) ||
+          !clearing.has(key(at)) ||
+          seen !== clearing.get(key(at))
+        )
+          return "施工格出现未授权的变化";
+      }
+    }
+  }
+}
+
+export function shelterComplete(
+  plan: ShelterPlan,
+  adapter: MinecraftAdapter,
+  w: World,
+  policy: ShelterPolicy,
+  progress: ShelterProgress,
+) {
+  if (checkShelterSite(plan, adapter, w, policy, progress)) return false;
+  const placed = new Set(progress.built.map(({ at }) => key(at)));
+  const litCenter = (adapter.lightAt(lightSample(plan.site)) ?? 0) >= 8;
+  // The center is two unobstructed steps from the verified emitting source.
+  const torch = point(plan.site, 1, 0, 1);
+  const litByTorch =
+    adapter.blockAt(torch) === "torch" &&
+    (adapter.lightAt(torch) ?? 0) >= 10 &&
+    isAir(adapter.blockAt(point(plan.site, 1, 0, 2))) &&
+    isAir(adapter.blockAt(lightSample(plan.site)));
+  return (
+    shelterCells(plan).every(({ at }) => placed.has(key(at))) &&
+    matchingDoor(adapter, plan.site) &&
+    (litCenter || litByTorch)
+  );
+}
+
+export class ShelterBlocked extends Error {
+  readonly kind: "site" | "materials" | "verify";
+  constructor(kind: ShelterBlocked["kind"], message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+export function nextShelterAction(
+  plan: ShelterPlan,
+  adapter: MinecraftAdapter,
+  w: World,
+  policy: ShelterPolicy,
+  progress: ShelterProgress,
+): Plan {
+  const conflict = checkShelterSite(plan, adapter, w, policy, progress);
+  if (conflict) throw new ShelterBlocked("site", conflict);
+  const built = new Set(progress.built.map(({ at }) => key(at)));
+  const remaining = shelterCells(plan).filter(({ at }) => !built.has(key(at)));
+  if (!remaining.length) {
+    if (!shelterComplete(plan, adapter, w, policy, progress))
+      throw new ShelterBlocked("verify", "尚未核实入口或室内人工照明");
+    return { done: "已核实庇护所的墙、屋顶、可进出的门和室内照明" };
+  }
+  const cleared = new Set(progress.cleared.map(key));
+  const pending = plan.site.clearing.filter(
+    ({ at, block }) => !cleared.has(key(at)) && adapter.blockAt(at) === block,
+  );
+  if (progress.cleared.length + pending.length > policy.clearingLimit)
+    throw new ShelterBlocked("site", "施工整地将超出剩余额度");
+
+  const action = (a: Action): Plan => ({ action: a });
+  function table(): Plan | undefined {
+    const at = adapter.find("crafting_table", policy.buildZone);
+    if (at)
+      return distance(w.at, at) > 4
+        ? action({ id: "moveTo", args: { at } })
+        : undefined;
+    if (!w.inventory.crafting_table) return obtain("crafting_table", 1);
+    for (let r = 1; r <= 5; r++)
+      for (const [x, z] of [
+        [r, 0],
+        [-r, 0],
+        [0, r],
+        [0, -r],
+      ]) {
+        const at = offset(w.at, x, 0, z);
+        if (
+          !inside(at, policy.buildZone, w.dimension) ||
+          inFootprint(at, plan.site.anchor) ||
+          distance(at, entrance(plan.site)) < 2 ||
+          !supported(adapter, at) ||
+          !isAir(adapter.blockAt(at))
+        )
+          continue;
+        return action({
+          id: "placeBlock",
+          args: { at, item: "crafting_table" },
+        });
+      }
+    throw new ShelterBlocked(
+      "materials",
+      "施工区内没有可用工作台或获准的放置位置",
+    );
+  }
+
+  function obtain(item: string, count: number): Plan {
+    const recipe = Object.hasOwn(recipes, item) ? recipes[item] : undefined;
+    if (recipe) {
+      if (recipe.table) {
+        const preparation = table();
+        if (preparation) return preparation;
+      }
+      for (const [part, needed] of Object.entries(recipe.needs))
+        if ((w.inventory[part] ?? 0) < needed) return obtain(part, needed);
+      return action({ id: "craftItem", args: { item } });
+    }
+    const blocks = Object.hasOwn(mining, item)
+      ? mining[item as keyof typeof mining].filter(
+          (b): b is (typeof supplyBlocks)[number] =>
+            supplyBlocks.some((allowed) => allowed === b),
+        )
+      : [];
+    if (item === "cobblestone" || item === "coal") {
+      const tools = ["iron_pickaxe", "stone_pickaxe", "wooden_pickaxe"];
+      const chosen = tools.find((tool) => w.inventory[tool] > 0);
+      if (!chosen) return obtain("wooden_pickaxe", 1);
+      if (!tools.includes(w.equipment.hand) || !w.inventory[w.equipment.hand])
+        return action({ id: "equipItem", args: { item: chosen } });
+    }
+    for (const block of blocks) {
+      const at = supply(adapter, block, policy, progress.skippedSupply);
+      if (at) return action({ id: "collectBlock", args: { at, block } });
+    }
+    throw new ShelterBlocked("materials", `授权采集点缺少 ${item} × ${count}`);
+  }
+
+  const needed: Record<string, number> = {};
+  for (const { item } of remaining) needed[item] = (needed[item] ?? 0) + 1;
+  for (const [item, count] of Object.entries(needed))
+    if ((w.inventory[item] ?? 0) < count) return obtain(item, count);
+  if (pending.length)
+    return action({ id: "clearShelterBlock", args: pending[0] });
+  return action({ id: "placeBlock", args: remaining[0] });
+}

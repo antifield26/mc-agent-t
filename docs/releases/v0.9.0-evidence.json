@@ -1,0 +1,249 @@
+{
+  "version": "0.9.0",
+  "date": "2026-12-10",
+  "candidate": "511a3119cc1e71781b93be0481c447e67700b414",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.9.0.tar.gz",
+      "sha256": "30d33fea12daa247f87dc0462378dd79717c6d1d78905af68bf0fdd84d8292a8"
+    },
+    {
+      "file": "mc-agent-orders-0.9.0.jar",
+      "sha256": "fcc677558bd0487d33a82efe53ba336df595b0461de64e6206a3e27ef0baedd0"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "pnpm": "10.34.9",
+      "offlineFrozenInstall": true,
+      "typecheck": true,
+      "lint": true,
+      "suitesPassed": 14,
+      "testsPassed": 106,
+      "build": true,
+      "node": "v26.13.1",
+      "arch": "x64",
+      "fabricBuildFromCandidate": true
+    },
+    "linuxArm64": {
+      "pnpm": "10.34.9",
+      "offlineFrozenInstall": true,
+      "typecheck": true,
+      "lint": true,
+      "suitesPassed": 14,
+      "testsPassed": 106,
+      "build": true,
+      "node": "v26.14.0",
+      "arch": "aarch64",
+      "source": "extracted candidate archive",
+      "bothReleaseHashesVerified": true,
+      "operationsTestsPassed": 2
+    }
+  },
+  "realDeepSeek": {
+    "fixture": "fixture-jTHFNH",
+    "orderNumber": 1,
+    "goalId": "13db9993-49e9-40ab-b5e7-25bc7cfddf1f",
+    "revisions": 2,
+    "acceptedTotal": [
+      2,
+      1
+    ],
+    "preexistingStonePickaxes": 1,
+    "table": {
+      "x": 1,
+      "y": 69,
+      "z": -1
+    },
+    "verifiedCraftAction": "9a524dc3-5d94-49fc-a980-7b745dbcd3b3",
+    "verifiedNewStonePickaxes": 1,
+    "receipt": {
+      "id": "13db9993-49e9-40ab-b5e7-25bc7cfddf1f",
+      "deposited": 1,
+      "debited": 1,
+      "time": 1796880075842
+    },
+    "chest": {
+      "world": "fixture",
+      "dimension": "overworld",
+      "at": {
+        "x": 0,
+        "y": 69,
+        "z": 2
+      }
+    },
+    "witnessObservedBeforeWithdrawal": 1,
+    "stockAfterWitnessWithdrawal": 0,
+    "privateSummaryOnSecondLogin": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)",
+    "witnessReceivedOwnerSummary": false,
+    "turns": [
+      {
+        "utterance": "给营地共用箱亲手做两把新的石镐，交进去备用。",
+        "privateReply": "已受理 #1 石镐 × 2 待办",
+        "delivered": true
+      },
+      {
+        "utterance": "刚才那单少做一把，总共交一把就够了。",
+        "privateReply": "已修改原单 #1 石镐 × 1 待办",
+        "delivered": true
+      },
+      {
+        "utterance": "上次让你打的那把镐，最后送到了什么地方？",
+        "privateReply": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)",
+        "delivered": true
+      },
+      {
+        "utterance": "现在去查一下营地共用箱，里面实有几把石镐？",
+        "privateReply": "营地共用箱当前实有 石镐 × 0。",
+        "delivered": true
+      }
+    ],
+    "model": "deepseek-flash",
+    "twoAuthenticatedOwnerSessions": true,
+    "independentServerCraftCount": 1,
+    "freshFabricReadForStockQuestion": true
+  },
+  "controlledFabric": {
+    "fixture": "fixture-CY6ioZ",
+    "orderNumber": 1,
+    "goalId": "960cefd9-1318-41d4-8b04-8663f55a95c0",
+    "revisions": 2,
+    "acceptedTotal": [
+      2,
+      1
+    ],
+    "preexistingStonePickaxes": 1,
+    "table": {
+      "x": 1,
+      "y": 69,
+      "z": -1
+    },
+    "verifiedCraftAction": "bb20b023-7a12-4693-830e-6e901b3f91ff",
+    "verifiedNewStonePickaxes": 1,
+    "receipt": {
+      "id": "960cefd9-1318-41d4-8b04-8663f55a95c0",
+      "deposited": 1,
+      "debited": 1,
+      "time": 1796880045240
+    },
+    "chest": {
+      "world": "fixture",
+      "dimension": "overworld",
+      "at": {
+        "x": 0,
+        "y": 69,
+        "z": 2
+      }
+    },
+    "witnessObservedBeforeWithdrawal": 1,
+    "stockAfterWitnessWithdrawal": 0,
+    "privateSummaryOnSecondLogin": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)",
+    "witnessReceivedOwnerSummary": false,
+    "turns": [
+      {
+        "utterance": "双镐",
+        "privateReply": "已受理 #1 石镐 × 2 待办",
+        "delivered": true
+      },
+      {
+        "utterance": "改一把",
+        "privateReply": "已修改原单 #1 石镐 × 1 待办",
+        "delivered": true
+      },
+      {
+        "utterance": "放哪儿",
+        "privateReply": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)",
+        "delivered": true
+      },
+      {
+        "utterance": "还剩多少",
+        "privateReply": "营地共用箱当前实有 石镐 × 0。",
+        "delivered": true
+      }
+    ],
+    "interruptionPoints": [
+      "after crafting took effect, before skill acknowledgement",
+      "after the deposit took effect, before receipt acknowledgement"
+    ],
+    "stockOrder": {
+      "goalId": "659832c2-1905-435f-beac-140b7f769535",
+      "newCrafts": 0,
+      "depositedFromInventory": 1,
+      "countedByWitness": 1
+    },
+    "independentServerCraftCount": 1,
+    "freshFabricReadForStockQuestion": true
+  },
+  "controlledRegressions": [
+    "offline text persisted; duplicate UUID processed once against current stock",
+    "two relevant orders; clarification and revision of the intended order",
+    "late original plan superseded before crafting",
+    "ordinary requests bounded by observed stock and existing permission",
+    "delivery and route inspection; preserved result and location of obstruction",
+    "missing crafting evidence stays paused",
+    "a cached inventory missing a server-held tool cannot authorize another craft before synchronization"
+  ],
+  "upgradeRollback": {
+    "fixture": "fixture-b2FawK",
+    "from": "0.8.0",
+    "goalId": "65113501-a43c-4bd2-be79-c4b9971c9cf8",
+    "schemaSequence": [
+      8,
+      9,
+      9,
+      8
+    ],
+    "completeGoalReceipt": 2,
+    "chestLogsObservedAtUpgradeAndRollback": 4,
+    "oldOrdersReferencedByOriginalGoal": 3,
+    "preparedOldOrders": [
+      "completed delivery",
+      "running collection",
+      "attempted delivery with unknown outcome"
+    ],
+    "pairedUpgradeRollbackElapsedMs": 30592,
+    "ledgerReopenExercise": {
+      "source": "v0.8.0 game fixture with running and uncertain order checkpoints and real v0.8.0 ledger reservations, migrated, reopened and restored on the old release",
+      "schemaSequence": [
+        8,
+        9,
+        9,
+        8
+      ],
+      "spentDeposits": 1,
+      "heldDeposits": 2,
+      "additionalAllowance": 3,
+      "totalLimit": 27,
+      "comparedTables": [
+        "actions",
+        "charges",
+        "allowances",
+        "pilot_versions"
+      ],
+      "quickCheck": "ok"
+    }
+  },
+  "existingFabricRegressions": {
+    "deliveryAndReceiptRecovery": true,
+    "deliveryAndOfflineRestockFixture": "fixture-gKVdCs",
+    "restockWithoutModel": {
+      "depositsAfterLossAndRestart": [
+        5,
+        5,
+        2
+      ],
+      "concurrentPlayerDepositLeftGap": 1,
+      "preparedInventoryRetainedOnRevocation": true,
+      "unblockedOriginalBatchResumed": true,
+      "directConsoleOrderDeliveredWhileRestockWaited": true
+    },
+    "dynamicSession": "fixture-Bx0zfq",
+    "shelterReplanningAndReconnect": true,
+    "shelterFixture": "fixture-kD9cqK"
+  },
+  "productionSummary": {
+    "status": "not_switched",
+    "redacted": true,
+    "report": "v0.9.0.md"
+  }
+}

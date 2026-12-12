@@ -1,0 +1,149 @@
+{
+  "version": "0.9.1",
+  "candidate": "ad525d160ba929750be1dceb39f4c3e20fa5a212",
+  "date": "2026-12-10",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.9.1.tar.gz",
+      "sha256": "88632f4ef65f339c60ba44292a78167d2395881d0154c17c0b25b47c4c8560c7"
+    },
+    {
+      "file": "mc-agent-orders-0.9.1.jar",
+      "sha256": "67965d8c22a57e16eddaf6bec2239333d0ebe8885f8a5b1602f3d18a030ea7cc"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "node": "v26.13.1",
+      "pnpm": "10.34.9",
+      "typecheck": true,
+      "lint": true,
+      "suitesPassed": 14,
+      "testsPassed": 115,
+      "build": true
+    },
+    "linuxArm64": {
+      "node": "v26.14.0",
+      "pnpm": "10.34.9",
+      "frozenOfflineInstall": true,
+      "typecheck": true,
+      "lint": true,
+      "suitesPassed": 14,
+      "testsPassed": 115,
+      "build": true,
+      "linuxOpsTestsPassed": 6,
+      "verifiedBothReleaseHashes": true
+    }
+  },
+  "isolated": {
+    "offlineRestock": {
+      "fixture": "fixture-6g3W8U",
+      "restoredDeposits": [
+        5,
+        5,
+        2
+      ],
+      "externalDepositRemainingGap": 1,
+      "revokedDelayRetainedInventory": true
+    },
+    "realDeepSeek": {
+      "fixture": "fixture-IsrJ9m",
+      "order": "60a431f4-628e-41f4-83a7-fb58bd446071",
+      "quantityRevisions": [
+        2,
+        1
+      ],
+      "newStonePickaxes": 1,
+      "itemsDeposited": 1,
+      "at": {
+        "x": 0,
+        "y": 69,
+        "z": 2
+      },
+      "afterWitnessWithdrawal": 0,
+      "turns": [
+        {
+          "request": "请亲手给营地共用箱做两把新的石镐，把它们交进去。",
+          "reply": "已受理 #1 石镐 × 2 待办"
+        },
+        {
+          "request": "刚刚那单改一改，总共亲手做一把交过去就好。",
+          "reply": "已修改原单 #1 石镐 × 1 待办"
+        },
+        {
+          "request": "上次那把新镐，你最后送去了哪里？",
+          "reply": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)"
+        },
+        {
+          "request": "看一下营地共用箱，里面现存几把石镐？",
+          "reply": "营地共用箱当前实有 石镐 × 0。"
+        }
+      ],
+      "model": "deepseek-flash"
+    },
+    "controlledRecovery": {
+      "fixture": "fixture-D3ji46",
+      "order": "d0dfd23a-9882-4b49-8bab-1f5229771a5b",
+      "quantityRevisions": [
+        2,
+        1
+      ],
+      "newStonePickaxes": 1,
+      "itemsDeposited": 1,
+      "at": {
+        "x": 0,
+        "y": 69,
+        "z": 2
+      },
+      "afterWitnessWithdrawal": 0,
+      "turns": [
+        {
+          "request": "双镐",
+          "reply": "已受理 #1 石镐 × 2 待办"
+        },
+        {
+          "request": "改一把",
+          "reply": "已修改原单 #1 石镐 × 1 待办"
+        },
+        {
+          "request": "放哪儿",
+          "reply": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)"
+        },
+        {
+          "request": "还剩多少",
+          "reply": "营地共用箱当前实有 石镐 × 0。"
+        }
+      ],
+      "faults": [
+        "craft applied before acknowledgement",
+        "deposit applied before acknowledgement"
+      ],
+      "stockOrder": "401ae4d0-1945-4bae-ab24-f9104c34f85e",
+      "transferredDamage": 7,
+      "stockOrderNewCrafts": 0
+    },
+    "pairedUpgradeRollback": {
+      "fixture": "fixture-tZ8ZKo",
+      "fromVersion": "0.8.0",
+      "schemaSequence": [
+        8,
+        9,
+        9,
+        8
+      ],
+      "originalGoal": "1006b22a-10ad-4ae8-8c5c-491ff38b6eb8",
+      "preservedDeposited": 2,
+      "witnessChestLogs": 4,
+      "elapsedMs": 32029
+    }
+  },
+  "productionSummary": {
+    "status": "completed",
+    "previousVersion": "0.8.0",
+    "version": "0.9.1",
+    "anonymousAPIStatus": 401,
+    "fabricJarMatchedRelease": true,
+    "redacted": true,
+    "report": "v0.9.1.md"
+  }
+}

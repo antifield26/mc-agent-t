@@ -1,0 +1,51 @@
+# 配置参考
+
+开发与本地启动从项目根目录读取 `.env`。原生服务从私有的 `shared/agent.env` 和 `shared/credentials.env` 读取配置。修改后重启 Agent 生效。CLI 连接本机指定的管理端口，从 `ADMIN_TOKEN` 或同一数据库目录的令牌文件认证。[解析与交叉检查](../../packages/engine/config.ts)
+
+| 参数 | 默认值 | 作用 |
+| --- | --- | --- |
+| SPAWN_PILOT | 未启用 | JSON，包含 `version`、`world`、服务器实测 `center`、可选的 `protected` 地块列表和 `workstations`（`at`、`block`）。Agent 与 Fabric 使用相同授权版本，启用时使用动态会话并移除 `WORK_ZONE`。原有通路、入箱、协助等职责仍从各自配置读取。详见 [v0.8.0](../releases/v0.8.0.md) |
+| ADAPTER | mock | minecraft 连接 Java 服务器；mock 运行内置世界 |
+| MC_HOST、MC_PORT | 127.0.0.1、25565 | 游戏服务端地址和端口 |
+| MC_VERSION | 26.1.2 | 客户端协议版本，启动时检查已安装适配器的支持范围 |
+| MC_AUTH、MC_USERNAME | offline、MCAgentT | 离线使用专用白名单名；microsoft 首次使用交互终端完成设备登录 |
+| MC_LOGIN_PASSWORD | 未设置 | 使用 EasyAuth 的离线服可提供已登记游戏账号的密码。每次建立会话只发送一次固定登录命令，凭据保存在 Agent 所在主机 |
+| MC_WORLD | 真实模式 host:port，模拟模式 simulation | 记忆与目标引用的存档身份。重新生成存档后更换标识 |
+| MC_PLAYERS、MC_PLAYER_UUIDS | 已停用 | 旧配置可保留。游戏命令使用 Fabric 管理员入口 |
+| WORK_ZONE | 真实模式无；模拟模式有测试区 | 含端点的长方体，须包含授权施工及资源位置 |
+| ORDER_CHEST | 未设置 | Fabric 共用单箱的 world、dimension 与 at。需显式设置相同的 `MC_WORLD` 和桥令牌，箱子坐标及维度须在有效作业区内 |
+| ORDER_BRIDGE_TOKEN、ORDER_BRIDGE_PORT | 无令牌、3181 | 同机 Fabric 桥的凭据与回环端口。令牌长 32–128 字符，仅含 ASCII 字母、数字、下划线和短横线。补货规则由管理员在管理端创建并登记额度 |
+| SHELTER_POLICY | 未启用 | 庇护所施工授权 JSON。设定 `buildZone`、`supplyZone`、每单 `clearingLimit`（0 至 32）和必填数组 `clearingBlocks`（允许 `short_grass`、`dirt`）。独立地块下两区须在 `WORK_ZONE` 内且互不重叠。出生圈可使用默认范围，见下文 |
+| AUTONOMY | false | true 开启自主目标评分。生产首次登录保持 false |
+| PATROL_POLICY | 未启用 | 持续职责配置，包含 id、world、zone、routes、limits，可选 supplyZone、foodReserve、minLight。通路、采集区与登记的工位须符合当前授权及相应职责的范围 |
+| PATROL_REVIEW_MS | 300000 | 复盘间隔（毫秒）。仅在有新观察或模型待恢复时判断 |
+| PATROL_MODEL_CALLS、PATROL_MODEL_TOKENS | 48、100000 | 每 UTC 日的值守判断调用数与 token 预算。常规复盘保留最后一次调用给事件 |
+| MAX_STEPS、GOAL_TIMEOUT_MS | 400、900000 | 单个目标的步数与活跃执行毫秒预算；范围分别为 1–2000 和 1000–7200000 |
+| SESSION_MODE | 按适配器选择 | 配置 Fabric 桥的 Minecraft 实例默认 dynamic，其他实例默认 always。dynamic 需要回环桥令牌及一致的世界标识。交付箱可单独配置 |
+| SESSION_GRACE_MS | 60000 | 确认空服后保留连接的毫秒数，范围 0–600000 |
+| DB_PATH | data/agent.sqlite | SQLite 位置，父目录同时保存管理令牌；应位于支持 SQLite 文件锁的本地卷 |
+| HTTP_HOST、HTTP_PORT | 127.0.0.1、3180 | 管理接口与 Dashboard 监听地址 |
+| ADMIN_TOKEN | 自动生成 | 显式值至少 24 字符。监听非回环地址时必须显式提供；生成的令牌保存在数据库旁的 admin-token |
+| DEEPSEEK_API_KEY、DEEPSEEK_MODEL | 未设置 | 成对提供。旧名 API_KEY、MODEL 仍可用，同项优先取非空规范名 |
+
+## 作业区与出生圈
+
+独立地块使用 `WORK_ZONE`，出生圈使用 `SPAWN_PILOT`，两者互斥。出生圈绑定 `MC_WORLD`、桥令牌及实际出生点，水平半径为 96 格。配置中省略 `SHELTER_POLICY` 时，试点使用出生圈作为施工与供料范围，默认每单最多清理 4 格草或泥土。开工仍需通过设施避让、保护区、现场与额度检查。[出生圈授权与额度](../releases/v0.8.0.md#出生圈和额度)
+
+独立地块示例为 `WORK_ZONE={"dimension":"overworld","min":{"x":0,"y":60,"z":0},"max":{"x":32,"y":85,"z":32}}`。先从状态页核实世界、维度、坐标及地块归属，然后再开放采集或放置。
+
+## 验证 DeepSeek
+
+项目通过固定 HTTPS 服务地址调用 DeepSeek。游戏里的 `/lofii` 自由文本交由模型理解，再由本地核对身份、地点、库存及权限。使用管理控制台时，常规目标先匹配本地语法，其他文本可用 `submit_goal` 校验模型建议。庇护所用 `understand_shelter` 核对目标，再用 `choose_shelter` 比较已测量的场地和用料。完成“背包”只验证游戏连接和本地指令。
+
+`pnpm cli model-check` 强制执行只读 `getStatus` 模型探测。它不传游戏快照，也不创建任务。同一时刻的探测会合并，调用可能产生模型费用。成功后用 `pnpm cli health` 查看实际模型和验证时间。验证时间属于当前进程，重启后需重新探测。
+
+本版部署选择 `deepseek-flash`。运营者可以按账号可用列表更换模型，要求支持指定的函数调用。密钥放入私有配置文件。日志和健康检查只返回运行状态与用量。接口格式见 [模型列表](https://api-docs.deepseek.com/api/list-models/) 与 [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)。
+
+新增的采料、制具和玩家协助授权示例见 [v0.6.0 操作说明](../releases/v0.6.0.md)。
+
+v0.11.0 带路沿用 `PATROL_POLICY.assistance.follow=true`，还需要动态认证会话、启用中的值守和可用的 `moveTo`。同一授权也允许原有的短程随行。带路范围受 `PATROL_POLICY.zone`、出生圈及保护区约束。单趟 48 格或 90 秒、单次等候 30 秒是[代码中的固定上限](../../packages/engine/cognition/guide-path.ts)，没有新增环境变量。停用随行或暂停值守也会停用带路。
+
+配置值守或出生圈试点后，空间观察随在线调度启用，无新增令牌或环境变量。暂停或撤回已配置的值守会暂停公共经验的采纳与写入。旧的个人行程和已实走的公共路段都不能替代当前授权。[地标、范围、保留和选路](../releases/v0.12.0.md#运行边界)
+
+启用已有补光通路后，跨会话复查自动生效。`EXPERIMENT_RESTOCK_LIGHT` 默认 `false`，隔离服用 `true` 验证补货过程中对已登记暗点的顺路取舍。该开关不授予补货、采集或施工权限。[v0.7.0 验收场景](../releases/v0.7.0.md)

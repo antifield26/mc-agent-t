@@ -1,0 +1,622 @@
+{
+  "candidate": {
+    "version": "0.6.0",
+    "commit": "18cffd5f7e28730bac2e6c03a7f1c77fdf37ad62",
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25,
+    "artifacts": [
+      {
+        "file": "mc-agent-t-0.6.0.tar.gz",
+        "sha256": "2eef306a4ec82758c7d97f47f74ef5ba7548b8e5903e51343aa81e6cc0063b2c"
+      },
+      {
+        "file": "mc-agent-orders-0.6.0.jar",
+        "sha256": "9ba44c6a7ac810e09730b1ddb6d3d6d78009fd32558a448241132253058701ff"
+      }
+    ]
+  },
+  "baseline": {
+    "version": "0.5.0",
+    "commit": "dbac333e9c6942a9d738c140f59a169452ef610c",
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25,
+    "artifacts": [
+      {
+        "file": "mc-agent-t-0.5.0.tar.gz",
+        "sha256": "659241646d67b0a552351659d9024b32fae8d07ebeed1dfd59832b7b63a416b9"
+      },
+      {
+        "file": "mc-agent-orders-0.5.0.jar",
+        "sha256": "161879f7971d44209ec77f85606d701d16dfbbcffe6fe098c8799237daa4f4e9"
+      }
+    ]
+  },
+  "local": {
+    "goal": "b3c84671-fb9b-484b-acaf-9d9f1e0c8e83",
+    "policyVersion": "3a05fd5c8011221308c411c8a5dd03c4c6d28854a7d825503f1c034f56d1e24d",
+    "measuredAt": {
+      "x": 0,
+      "y": 69,
+      "z": 3
+    },
+    "placedAt": {
+      "x": -1,
+      "y": 69,
+      "z": 3
+    },
+    "measuredBlockLight": 13,
+    "inventory": {
+      "stick": 1,
+      "oak_planks": 3,
+      "wooden_pickaxe": 1,
+      "torch": 3
+    },
+    "harvestUsed": {
+      "oak_log": 2,
+      "coal": 1
+    },
+    "placements": 1,
+    "administratorOrders": 0,
+    "modelCalls": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0
+    },
+    "dispatch": [
+      {
+        "revision": 1,
+        "actionId": "5eee0b53-b170-4405-b977-8292ae8ce5c9",
+        "step": "harvest_log",
+        "at": {
+          "x": 3,
+          "y": 69,
+          "z": 0
+        }
+      },
+      {
+        "revision": 1,
+        "actionId": "439d0759-abb4-44f6-b2cf-94fc6b6b4019",
+        "step": "craft_planks",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        }
+      },
+      {
+        "revision": 1,
+        "actionId": "6c868515-6dbf-4999-be9e-180ea0fc2bd6",
+        "step": "harvest_log",
+        "at": {
+          "x": 4,
+          "y": 69,
+          "z": 0
+        }
+      },
+      {
+        "revision": 1,
+        "actionId": "03359890-a698-40fd-8406-4e2ec02b5765",
+        "step": "craft_planks",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        }
+      },
+      {
+        "revision": 1,
+        "actionId": "511ddf39-2d44-4562-bb86-b018437eeec4",
+        "step": "craft_sticks",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        }
+      },
+      {
+        "revision": 1,
+        "actionId": "26f87ebe-e5ed-4f8f-8fdd-e1a07a4775f2",
+        "step": "craft_pick",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        }
+      },
+      {
+        "revision": 1,
+        "actionId": "fdd9e729-f61f-42dd-9afb-c2238c0618f2",
+        "step": "harvest_coal",
+        "at": {
+          "x": 5,
+          "y": 69,
+          "z": 0
+        }
+      },
+      {
+        "revision": 1,
+        "actionId": "4ce5463b-ecb5-4883-ae21-2f058f4497b7",
+        "step": "craft_torch",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        }
+      },
+      {
+        "revision": 1,
+        "actionId": "b3c84671-fb9b-484b-acaf-9d9f1e0c8e83/place",
+        "step": "place_torch"
+      }
+    ],
+    "verifiedResourceEntries": [
+      {
+        "id": "5eee0b53-b170-4405-b977-8292ae8ce5c9",
+        "revision": 1,
+        "step": "harvest_log",
+        "at": {
+          "x": 3,
+          "y": 69,
+          "z": 0
+        },
+        "before": {
+          "oak_log": 0
+        },
+        "state": "verified"
+      },
+      {
+        "id": "439d0759-abb4-44f6-b2cf-94fc6b6b4019",
+        "revision": 1,
+        "step": "craft_planks",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        },
+        "before": {
+          "oak_log": 1,
+          "oak_planks": 0
+        },
+        "state": "verified"
+      },
+      {
+        "id": "6c868515-6dbf-4999-be9e-180ea0fc2bd6",
+        "revision": 1,
+        "step": "harvest_log",
+        "at": {
+          "x": 4,
+          "y": 69,
+          "z": 0
+        },
+        "before": {
+          "oak_log": 0
+        },
+        "state": "verified"
+      },
+      {
+        "id": "03359890-a698-40fd-8406-4e2ec02b5765",
+        "revision": 1,
+        "step": "craft_planks",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        },
+        "before": {
+          "oak_log": 1,
+          "oak_planks": 4
+        },
+        "state": "verified"
+      },
+      {
+        "id": "511ddf39-2d44-4562-bb86-b018437eeec4",
+        "revision": 1,
+        "step": "craft_sticks",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        },
+        "before": {
+          "oak_planks": 8,
+          "stick": 0
+        },
+        "state": "verified"
+      },
+      {
+        "id": "26f87ebe-e5ed-4f8f-8fdd-e1a07a4775f2",
+        "revision": 1,
+        "step": "craft_pick",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        },
+        "before": {
+          "oak_planks": 6,
+          "stick": 4,
+          "wooden_pickaxe": 0
+        },
+        "state": "verified"
+      },
+      {
+        "id": "fdd9e729-f61f-42dd-9afb-c2238c0618f2",
+        "revision": 1,
+        "step": "harvest_coal",
+        "at": {
+          "x": 5,
+          "y": 69,
+          "z": 0
+        },
+        "before": {
+          "coal": 0
+        },
+        "state": "verified"
+      },
+      {
+        "id": "4ce5463b-ecb5-4883-ae21-2f058f4497b7",
+        "revision": 1,
+        "step": "craft_torch",
+        "at": {
+          "x": 1,
+          "y": 69,
+          "z": -1
+        },
+        "before": {
+          "coal": 1,
+          "stick": 2,
+          "torch": 0
+        },
+        "state": "verified"
+      }
+    ]
+  },
+  "realModel": {
+    "goal": "0dbd7e25-ab2b-4156-938c-1d480c99a645",
+    "policyVersion": "3a05fd5c8011221308c411c8a5dd03c4c6d28854a7d825503f1c034f56d1e24d",
+    "measuredAt": {
+      "x": 0,
+      "y": 69,
+      "z": 3
+    },
+    "placedAt": {
+      "x": -1,
+      "y": 69,
+      "z": 3
+    },
+    "measuredBlockLight": 13,
+    "inventory": {
+      "wooden_pickaxe": 1,
+      "stick": 1
+    },
+    "harvestUsed": {
+      "oak_log": 0,
+      "coal": 0
+    },
+    "placements": 1,
+    "administratorOrders": 0,
+    "modelCalls": 2,
+    "tokens": {
+      "input": 1971,
+      "output": 279
+    },
+    "dispatch": [
+      {
+        "revision": 2,
+        "actionId": "0dbd7e25-ab2b-4156-938c-1d480c99a645/place",
+        "step": "place_torch"
+      }
+    ],
+    "model": "deepseek-flash",
+    "revisions": [
+      {
+        "revision": 1,
+        "observation": {
+          "goal": "0dbd7e25-ab2b-4156-938c-1d480c99a645",
+          "objective": "Restore measured block light to 8",
+          "observation": "箱边路段 · 方块光 0",
+          "check": {
+            "x": 0,
+            "y": 69,
+            "z": 3
+          },
+          "stock": {
+            "torch": 0,
+            "coal": 0,
+            "stick": 1,
+            "wooden_pickaxe": 1,
+            "stone_pickaxe": 0,
+            "iron_pickaxe": 0,
+            "diamond_pickaxe": 0,
+            "netherite_pickaxe": 0,
+            "oak_planks": 0,
+            "oak_log": 0
+          },
+          "remaining": {
+            "oak_log": 2,
+            "coal": 1
+          },
+          "sources": {
+            "oak_log": [
+              {
+                "x": 3,
+                "y": 69,
+                "z": 0
+              },
+              {
+                "x": 4,
+                "y": 69,
+                "z": 0
+              }
+            ],
+            "coal": [
+              {
+                "x": 5,
+                "y": 69,
+                "z": 0
+              }
+            ]
+          },
+          "table": {
+            "x": 1,
+            "y": 69,
+            "z": -1
+          },
+          "allowed": [
+            "place_torch",
+            "harvest_log",
+            "harvest_coal",
+            "craft_torch",
+            "craft_sticks",
+            "craft_planks",
+            "craft_pick"
+          ],
+          "previous": [],
+          "revision": 1
+        },
+        "proposal": {
+          "steps": [
+            "harvest_coal",
+            "craft_torch",
+            "place_torch"
+          ],
+          "success": "measured_target_light",
+          "stop": "Stop once block light at (0,69,3) measures 8 or higher.",
+          "reason": "Worker equips the available wooden pickaxe to harvest the observed coal ore, then uses the existing stick plus coal to craft 4 torches and places one at the target, giving light 8.",
+          "model": "deepseek-flash"
+        }
+      },
+      {
+        "revision": 2,
+        "observation": {
+          "goal": "0dbd7e25-ab2b-4156-938c-1d480c99a645",
+          "objective": "Restore measured block light to 8",
+          "observation": "箱边路段 · 方块光 0",
+          "check": {
+            "x": 0,
+            "y": 69,
+            "z": 3
+          },
+          "stock": {
+            "torch": 1,
+            "coal": 0,
+            "stick": 1,
+            "wooden_pickaxe": 1,
+            "stone_pickaxe": 0,
+            "iron_pickaxe": 0,
+            "diamond_pickaxe": 0,
+            "netherite_pickaxe": 0,
+            "oak_planks": 0,
+            "oak_log": 0
+          },
+          "remaining": {
+            "oak_log": 2,
+            "coal": 1
+          },
+          "sources": {
+            "oak_log": [
+              {
+                "x": 3,
+                "y": 69,
+                "z": 0
+              },
+              {
+                "x": 4,
+                "y": 69,
+                "z": 0
+              }
+            ],
+            "coal": [
+              {
+                "x": 5,
+                "y": 69,
+                "z": 0
+              }
+            ]
+          },
+          "table": {
+            "x": 1,
+            "y": 69,
+            "z": -1
+          },
+          "allowed": [
+            "place_torch",
+            "harvest_log",
+            "harvest_coal",
+            "craft_torch",
+            "craft_sticks",
+            "craft_planks",
+            "craft_pick"
+          ],
+          "previous": [
+            "harvest_coal",
+            "craft_torch",
+            "place_torch"
+          ],
+          "revision": 2
+        },
+        "proposal": {
+          "steps": [
+            "place_torch"
+          ],
+          "success": "measured_target_light",
+          "stop": "Torch placed at check, light ≥8 measured.",
+          "reason": "Stock already has 1 torch and a pickaxe; previous coal/coal-torch steps unneeded, so just place the existing torch and measure.",
+          "model": "deepseek-flash"
+        }
+      }
+    ],
+    "rejected": [],
+    "unminedCoalOre": {
+      "x": 5,
+      "y": 69,
+      "z": 0
+    },
+    "usageByCall": [
+      {
+        "prompt_tokens": 979,
+        "completion_tokens": 153
+      },
+      {
+        "prompt_tokens": 992,
+        "completion_tokens": 126
+      }
+    ]
+  },
+  "logoutAfterCrafting": {
+    "goal": "def7aac1-ee30-4c0c-ad9f-efdad7f25bf8",
+    "state": "cancelled",
+    "reason": "目标点亮度已达标，未施工",
+    "inventoryTorch": 4,
+    "harvestUsed": {
+      "oak_log": 2,
+      "coal": 1
+    },
+    "placementDispatches": 0,
+    "measuredBlockLight": 13
+  },
+  "session": {
+    "graceMsInFabricFixture": 6000,
+    "goals": [
+      {
+        "id": "d31dc1fc-77ac-4ae8-9e7b-81543b607bc6",
+        "kind": "gift",
+        "state": "succeeded",
+        "reason": "已核对双方各一份口粮",
+        "received": 1
+      },
+      {
+        "id": "50cd9346-2f7c-4e14-bdff-18237cefa927",
+        "kind": "gift",
+        "state": "cancelled",
+        "reason": "Error: 双方位置、余粮或接收空间已变化",
+        "received": 0
+      },
+      {
+        "id": "7c7a54cf-9ae0-47f5-8405-15ed6923e16f",
+        "kind": "follow",
+        "state": "cancelled",
+        "reason": "玩家本人已结束本次协助"
+      },
+      {
+        "id": "63782bca-bc93-4c06-9c17-c49222b56230",
+        "kind": "order",
+        "state": "succeeded",
+        "reason": "已核实整单入箱",
+        "receipt": {
+          "id": "63782bca-bc93-4c06-9c17-c49222b56230",
+          "deposited": 2,
+          "debited": 2,
+          "time": 1796701523875
+        }
+      }
+    ],
+    "serverGiftLedger": [
+      {
+        "id": "d31dc1fc-77ac-4ae8-9e7b-81543b607bc6",
+        "item": "bread",
+        "reserve": 4,
+        "status": "delivered",
+        "debited": 1,
+        "received": 1,
+        "time": 1796701477135
+      }
+    ]
+  },
+  "rollback": {
+    "originalOrder": "c3bb8084-9b09-45b2-8be4-cda082a930eb",
+    "upgradeAndRestoreElapsedMs": 56583,
+    "receipt": {
+      "id": "c3bb8084-9b09-45b2-8be4-cda082a930eb",
+      "deposited": 2,
+      "debited": 2,
+      "time": 1796701486663
+    },
+    "chestLogsAfterRollback": 4,
+    "snapshot": "fixture-6g1m9Y/rollback",
+    "oldDarkRoute": {
+      "maintenanceGoals": 0,
+      "observedBlockLight": 0,
+      "torches": 0
+    }
+  },
+  "independentSavedInventory": {
+    "local": {
+      "wooden_pickaxe": 1,
+      "torch": 3,
+      "stick": 1,
+      "oak_planks": 3
+    },
+    "model": {
+      "wooden_pickaxe": 1,
+      "stick": 1
+    }
+  },
+  "builtDashboard": {
+    "dashboard": 200,
+    "assets": {
+      "/assets/index-C7DPH9q-.js": 200,
+      "/assets/index-C5VALP87.css": 200
+    },
+    "stateAnonymous": 401,
+    "stateAuthenticated": 200
+  },
+  "automatedTests": {
+    "files": 11,
+    "passed": 77,
+    "failed": 0
+  },
+  "isolatedRegressionRuns": {
+    "orders": {
+      "command": "pnpm e2e:orders",
+      "result": "M4 passed: recovery, changed chest flagged, fresh wooden pickaxe and independent stone delivery",
+      "logSha256": "693313374fb71d758a7863b38192c45c3df05520be22726d569fbb68668b97bb"
+    },
+    "restock": {
+      "command": "pnpm e2e:restock",
+      "result": "v0.3 M4: committed delivery reconciled once across restart and revocation",
+      "logSha256": "839383d8fa3c7b6db58f4e435fc849b703b9919d797535de4f3231a9726917b7"
+    },
+    "patrol": {
+      "command": "pnpm e2e:patrol",
+      "result": "Self-provisioned food, low-health interruption, automatic recovery and exactly one two-log receipt passed 7.999999046325684 20",
+      "logSha256": "92107a8bc4908fa9daf48c2649be78a3a67061fa6856463b47fdeb4ee4f64fef"
+    },
+    "shelter": {
+      "command": "pnpm e2e:shelter",
+      "result": "v0.4 shelter controlled model: private one-request delivery, changed-site plan, original order resumed after restart, independent player verified doors and artificial light",
+      "logSha256": "8bd5e1c77fe65e32646506a8c0aee642fa374e7d98f481b8b029d41c779d8e00"
+    },
+    "vanilla": {
+      "command": "pnpm e2e",
+      "result": "Reopened SQLite and verified 2 completed goals",
+      "logSha256": "f00bbacefccb2714e2a7efacb1e4ab3cee8ca3d84ea6af653cfd1654c3d0d356"
+    }
+  }
+}

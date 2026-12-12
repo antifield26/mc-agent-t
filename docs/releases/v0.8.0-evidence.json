@@ -1,0 +1,384 @@
+{
+  "version": "0.8.0",
+  "candidate": "f80d1ae4b32d396c2fa9896a365d4b8f0f522e62",
+  "date": "2026-12-09",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.8.0.tar.gz",
+      "sha256": "ab0de4a66e2866732568cde714c662f73c7ac2522107f488ac48e601bd7a8065"
+    },
+    {
+      "file": "mc-agent-orders-0.8.0.jar",
+      "sha256": "6e65df11456b58d24f160e16a83cb7717f09613acd9524663aa30c5504fd03f8"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "node": "v26.13.1",
+      "pnpm": "10.34.9",
+      "offlineFrozenInstall": true,
+      "typecheck": true,
+      "lint": true,
+      "suitesPassed": 13,
+      "testsPassed": 96,
+      "build": true
+    },
+    "arm64": {
+      "node": "v26.14.0",
+      "pnpm": "10.34.9",
+      "offlineFrozenInstall": true,
+      "typecheck": true,
+      "lint": true,
+      "suitesPassed": 13,
+      "testsPassed": 96,
+      "build": true,
+      "linuxOpsTests": 2,
+      "releasePairChecksumsVerified": true,
+      "source": "Release archive extracted in an isolated directory"
+    }
+  },
+  "historyBenchmark": {
+    "method": "In-memory SQLite, median of 51 warm samples; latency in ms",
+    "windows": [
+      {
+        "arch": "x64",
+        "node": "v26.13.1",
+        "events": 1000,
+        "selectionMedianMs": 0.035,
+        "overviewMedianMs": 0.748
+      },
+      {
+        "arch": "x64",
+        "node": "v26.13.1",
+        "events": 10000,
+        "selectionMedianMs": 0.028,
+        "overviewMedianMs": 0.833
+      },
+      {
+        "arch": "x64",
+        "node": "v26.13.1",
+        "events": 100000,
+        "selectionMedianMs": 0.025,
+        "overviewMedianMs": 0.728
+      }
+    ],
+    "arm64": [
+      {
+        "arch": "arm64",
+        "node": "v26.14.0",
+        "events": 1000,
+        "selectionMedianMs": 0.105,
+        "overviewMedianMs": 2.3
+      },
+      {
+        "arch": "arm64",
+        "node": "v26.14.0",
+        "events": 10000,
+        "selectionMedianMs": 0.097,
+        "overviewMedianMs": 1.75
+      },
+      {
+        "arch": "arm64",
+        "node": "v26.14.0",
+        "events": 100000,
+        "selectionMedianMs": 0.089,
+        "overviewMedianMs": 1.818
+      }
+    ]
+  },
+  "crossDuty": {
+    "real": {
+      "choice": {
+        "time": 1796806203581,
+        "candidates": [
+          {
+            "key": "7066eaeb-a046-4e07-96a5-f18ff77abc44",
+            "duty": "single",
+            "priority": 50,
+            "steps": 0
+          },
+          {
+            "key": "fef85162-f1f0-44eb-b2ed-6185e48e6e73",
+            "duty": "order",
+            "priority": 50,
+            "steps": 0
+          }
+        ],
+        "local": "7066eaeb-a046-4e07-96a5-f18ff77abc44",
+        "proposed": "7066eaeb-a046-4e07-96a5-f18ff77abc44",
+        "selected": "7066eaeb-a046-4e07-96a5-f18ff77abc44",
+        "source": "model",
+        "reason": "两项任务优先级同为50且均无前置步数，库存与路线信息不足；按同等优先级取清单中首个候选（单一任务）。"
+      },
+      "firstAction": {
+        "id": 13,
+        "kind": "skill.ok",
+        "goal": "7066eaeb-a046-4e07-96a5-f18ff77abc44",
+        "time": 1796806203599,
+        "detail": {
+          "id": "getInventory",
+          "args": {},
+          "result": {}
+        }
+      },
+      "model": "deepseek-flash"
+    },
+    "controlled": {
+      "choice": {
+        "time": 1796805284202,
+        "candidates": [
+          {
+            "key": "b0cb6682-aa1e-4e76-aaee-d2e3576b2c61",
+            "duty": "single",
+            "priority": 50,
+            "steps": 0
+          },
+          {
+            "key": "232b10ab-def3-4901-bc99-bb6f337ffa1f",
+            "duty": "order",
+            "priority": 50,
+            "steps": 0
+          }
+        ],
+        "local": "b0cb6682-aa1e-4e76-aaee-d2e3576b2c61",
+        "proposed": "232b10ab-def3-4901-bc99-bb6f337ffa1f",
+        "selected": "232b10ab-def3-4901-bc99-bb6f337ffa1f",
+        "source": "model",
+        "reason": "选择第二项已授权职责"
+      },
+      "firstAction": {
+        "id": 13,
+        "kind": "skill.ok",
+        "goal": "232b10ab-def3-4901-bc99-bb6f337ffa1f",
+        "time": 1796805289226,
+        "detail": {
+          "id": "collectBlock",
+          "args": {
+            "block": "oak_log",
+            "at": {
+              "x": 3,
+              "y": 69,
+              "z": 2
+            }
+          },
+          "result": 1,
+          "action": "fc8dd564-c5a6-4269-a8a1-112eaa95bc28"
+        }
+      },
+      "model": "controlled"
+    },
+    "localFallback": [
+      "offline model",
+      "proposal invalidated by changed observations"
+    ]
+  },
+  "intraDuty": {
+    "goal": "6c28bf50-ae8c-485a-83af-789ccafe3e78",
+    "result": "succeeded",
+    "revisions": [
+      {
+        "revision": 1,
+        "source": "model",
+        "model": "deepseek-flash",
+        "steps": [
+          "harvest_coal",
+          "craft_torch",
+          "place_torch"
+        ]
+      },
+      {
+        "revision": 2,
+        "source": "model",
+        "model": "deepseek-flash",
+        "steps": [
+          "place_torch"
+        ]
+      }
+    ],
+    "measuredBlockLight": 13
+  },
+  "exploration": [
+    {
+      "cargo": false,
+      "path": [
+        {
+          "x": 0,
+          "y": 69,
+          "z": 0
+        },
+        {
+          "x": -1,
+          "y": 69,
+          "z": 0
+        },
+        {
+          "x": -1,
+          "y": 69,
+          "z": 1
+        },
+        {
+          "x": -1,
+          "y": 69,
+          "z": 2
+        },
+        {
+          "x": 0,
+          "y": 69,
+          "z": 2
+        },
+        {
+          "x": 1,
+          "y": 69,
+          "z": 2
+        },
+        {
+          "x": 2,
+          "y": 69,
+          "z": 2
+        },
+        {
+          "x": 2,
+          "y": 69,
+          "z": 1
+        }
+      ],
+      "arrival": {
+        "x": 2,
+        "y": 69,
+        "z": 1
+      },
+      "receipt": {
+        "origin": {
+          "x": 0,
+          "y": 69,
+          "z": 0
+        },
+        "target": {
+          "x": 2,
+          "y": 69,
+          "z": 0
+        },
+        "cargo": false,
+        "walked": 7,
+        "ms": 2186
+      }
+    },
+    {
+      "cargo": true,
+      "path": [
+        {
+          "x": 0,
+          "y": 69,
+          "z": 0
+        },
+        {
+          "x": -1,
+          "y": 69,
+          "z": 0
+        },
+        {
+          "x": -1,
+          "y": 69,
+          "z": 1
+        },
+        {
+          "x": -1,
+          "y": 69,
+          "z": 2
+        },
+        {
+          "x": 0,
+          "y": 69,
+          "z": 2
+        },
+        {
+          "x": 1,
+          "y": 69,
+          "z": 2
+        },
+        {
+          "x": 2,
+          "y": 69,
+          "z": 2
+        },
+        {
+          "x": 2,
+          "y": 69,
+          "z": 1
+        }
+      ],
+      "arrival": {
+        "x": 2,
+        "y": 69,
+        "z": 1
+      },
+      "receipt": {
+        "origin": {
+          "x": 0,
+          "y": 69,
+          "z": 0
+        },
+        "target": {
+          "x": 2,
+          "y": 69,
+          "z": 0
+        },
+        "cargo": true,
+        "walked": 7,
+        "ms": 2100
+      }
+    }
+  ],
+  "routeStockArbitration": [
+    {
+      "issueId": "d063b253-7a43-4614-96da-985a12210f16",
+      "stock": 1,
+      "first": "light",
+      "actual": 2,
+      "light": 13,
+      "receipt": "d99bb57f-2898-4eda-8249-1512cd862dc1"
+    },
+    {
+      "issueId": "d063b253-7a43-4614-96da-985a12210f16",
+      "stock": 0,
+      "first": "restock",
+      "actual": 1,
+      "light": 13,
+      "receipt": "189a49ae-669f-42d2-b647-fe66cb0a8ff3"
+    }
+  ],
+  "fabricRegressions": {
+    "session": "Verified session idle, authenticated wake, queued order, separate gift consent, recipient and reserve",
+    "authenticatedPlayerReport": "private acknowledgment for the known route and stored report checked before invitation tests",
+    "restock": [
+      "v0.3 M1: same-position replacement halted before first batch",
+      "v0.3 M1: 2 carried, 3 collected, 5 verified inside original chest",
+      "v0.3 M2/M4: 5, 5, 2 with a lost acknowledgement, real pickup and restart",
+      "v0.3 M2: concurrent player deposit left a gap of one",
+      "v0.3 M3: auto-resume after chest and resource changes, direct administrator order completed",
+      "v0.3 M4: delayed deposit declined, prepared logs retained",
+      "v0.3 M4: committed delivery reconciled once across restart and revocation"
+    ],
+    "shelter": "v0.4 shelter controlled model: private one-request delivery, changed-site plan, original order resumed after restart, independent player verified doors and artificial light",
+    "survival": "Self-provisioned food, low-health interruption, automatic recovery and exactly one two-log receipt passed 12.133331298828125 20",
+    "maintenance": "Actual Fabric food stock, road traversal, measured light, persisted placement fault, unchanged allowance and command replay passed { road: 1, light: 1, food: 2 }",
+    "reconnectedDuty": "Verified logout after crafting, original duty 410585b1-9a22-459a-b6de-4be80b67f916 four torches retained, zero placements, measured light 13"
+  },
+  "pairedRecovery": {
+    "versions": [
+      "0.7.0",
+      "0.8.0",
+      "0.7.0"
+    ],
+    "order": "f760d3f3-faea-4e0e-b7a3-fe94a175a99a",
+    "elapsedMs": 28452,
+    "logsDelivered": 2,
+    "logsObservedInChest": 4,
+    "originalOrderAndReceiptVerified": true,
+    "independentRollbackCopy": true
+  },
+  "productionSummary": {
+    "redacted": true,
+    "report": "v0.8.0.md"
+  }
+}

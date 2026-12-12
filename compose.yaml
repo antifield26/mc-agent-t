@@ -1,0 +1,16 @@
+services:
+  agent:
+    build: .
+    env_file: .env
+    environment:
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: 3180
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in .env}
+    ports:
+      - "127.0.0.1:3180:3180"
+    volumes:
+      - agent-data:/app/data
+    init: true
+    restart: unless-stopped
+volumes:
+  agent-data: {}

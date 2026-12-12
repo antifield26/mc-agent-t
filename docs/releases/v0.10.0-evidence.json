@@ -1,0 +1,246 @@
+{
+  "version": "0.10.0",
+  "candidate": "c84be9946fd68c693fef691a38a203cf1286b792",
+  "date": "2026-12-10",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.10.0.tar.gz",
+      "sha256": "61793881bc4392a5fb7bab2274220a13b6315ad0bd5b9abf6b54feea1c02048e"
+    },
+    {
+      "file": "mc-agent-orders-0.10.0.jar",
+      "sha256": "6690400ec9a9f37c558f36e8d004bf2be61bf157bcb40ac64da946c6a3e590ac"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "node": "v26.13.1",
+      "pnpm": "10.34.9",
+      "frozenOfflineInstall": true,
+      "typecheck": true,
+      "lint": true,
+      "build": true,
+      "suitesPassed": 18,
+      "testsPassed": 135
+    },
+    "linuxArm64": {
+      "node": "v26.14.0",
+      "pnpm": "10.34.9",
+      "frozenOfflineInstall": true,
+      "verifiedBothReleaseHashes": true,
+      "typecheck": true,
+      "lint": true,
+      "build": true,
+      "linuxOpsTestsPassed": 6,
+      "suitesPassed": 18,
+      "testsPassed": 135
+    }
+  },
+  "isolated": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "verifiedCandidateJarInEveryFixture": true,
+    "sqliteIntegrity": "ok",
+    "ordinaryPlayer": {
+      "fixture": "fixture-Wg2uH9",
+      "sessions": [
+        "4c61d693-16b8-467c-ade7-101f101e29e4",
+        "ba0938c0-ec4a-4059-968e-900d348c5600"
+      ],
+      "scene": {
+        "world": "fixture",
+        "dimension": "overworld",
+        "at": {
+          "x": -1,
+          "y": 69,
+          "z": 1
+        },
+        "hit": {
+          "x": 1,
+          "y": 68,
+          "z": 1
+        }
+      },
+      "round": {
+        "id": "73164a00-5859-47b1-8528-28e1364656ef",
+        "at": "{\"x\":0,\"y\":69,\"z\":2}",
+        "pledged": 2,
+        "agentShare": 1,
+        "deadline": 1796904036770,
+        "leftAt": 1796903920892,
+        "closedAt": 1796903981945,
+        "closingStock": 3
+      },
+      "receiptIds": [
+        "eca296bf-3aa0-42de-99da-ad4129dbaeaa",
+        "35cb2d50-4fe4-40b2-a384-3383c70a5812"
+      ],
+      "privateReceipts": {
+        "requestId": "4c812007-f79c-49f1-986f-d4395ecd479c",
+        "types": [
+          "turn",
+          "place"
+        ],
+        "replaysPerType": 2,
+        "duplicateMessages": 0,
+        "conflictingOwner": "review",
+        "conflictingText": "review"
+      },
+      "model": "deepseek-flash",
+      "decisions": [
+        "aid",
+        "aid",
+        "place",
+        "place",
+        "cooperate",
+        "cooperation_history",
+        "place"
+      ],
+      "owner": "TestOwner",
+      "witness": "TestOther",
+      "nonOp": true,
+      "offers": [
+        "follow",
+        "gift"
+      ],
+      "giftDelta": 1,
+      "clarify": "你说的是递一份口粮，还是短程随行？",
+      "giftWords": [
+        "已记下你的同意"
+      ],
+      "ambiguous": "你指的是哪一处？1、箱前小路 (-1, 69, 1)；2、桥头 (1, 69, 1)",
+      "selected": "已记下你报告的地点「桥头」 overworld (1, 69, 1)。路况是你提供的线索，仍需现场复核。",
+      "agreement": "这轮约好你准备 2 根橡木原木，我先备 1 根。分工起两分钟（北京时间 20:00:36）交接，到时按箱内实数补差。",
+      "beforeHandover": 2,
+      "workerDeposits": [
+        1,
+        1
+      ],
+      "closingStock": 3,
+      "history": "约好你准备 2 根橡木原木，我先备 1 根。已核实我实际交付 2 根。本轮已达标，结案时箱里有 3 根。其他存取的归属未知。 共用箱现在实有 3 根橡木原木。",
+      "pending": "按你上次亲自指认的位置，「桥头」现在还没有新的实测，上次方块光 13（2026-12-10T11:59:24.245Z）。我下次顺路测过后私下告诉你。",
+      "measurement": "顺路实测「桥头」 (1, 69, 1)，方块光 7.0，测量时间 2026-12-10T11:59:52.461Z。",
+      "light": 7,
+      "walk": "dd9208be-2b08-4990-ad93-894c8a7b3957",
+      "giftReceipt": {
+        "id": "f68fc4e7-f3c8-4737-90fc-1dce7b1729b0",
+        "owner": "9285fe28-71ac-3366-a232-9511b1d9d49d",
+        "session": "4c61d693-16b8-467c-ade7-101f101e29e4",
+        "item": "bread",
+        "debited": 1,
+        "received": 1,
+        "time": 1796903911994
+      },
+      "stockReceipts": [
+        {
+          "batch": "eca296bf-3aa0-42de-99da-ad4129dbaeaa",
+          "item": "oak_log",
+          "at": {
+            "x": 0,
+            "y": 69,
+            "z": 2
+          },
+          "deposited": 1,
+          "debited": 1,
+          "stockAfter": 1,
+          "used": 1,
+          "time": 1796903919240
+        },
+        {
+          "batch": "35cb2d50-4fe4-40b2-a384-3383c70a5812",
+          "item": "oak_log",
+          "at": {
+            "x": 0,
+            "y": 69,
+            "z": 2
+          },
+          "deposited": 1,
+          "debited": 1,
+          "stockAfter": 3,
+          "used": 2,
+          "time": 1796903981945
+        }
+      ],
+      "handoverElapsedMs": 61053
+    },
+    "upgradeRestartRollback": {
+      "fixture": "fixture-Ujp0n6",
+      "schema": [
+        9,
+        10,
+        10,
+        9
+      ],
+      "originalGoal": "bea6bb92-a5a2-4dc9-b3af-227da30f11db",
+      "number": 1,
+      "pendingMessage": "5a1d1f65-834a-4275-b8c0-991003709989",
+      "originalReceipt": {
+        "id": "bea6bb92-a5a2-4dc9-b3af-227da30f11db",
+        "deposited": 2,
+        "debited": 2,
+        "time": 1796903905809
+      },
+      "preservedGoals": 2,
+      "preservedOrderReferences": 1,
+      "verifiedOriginalWorldLedgers": [
+        "mc-agent-orders/restock/current.json",
+        "mc-agent-orders/receipts/bea6bb92-a5a2-4dc9-b3af-227da30f11db.json"
+      ],
+      "box": 6,
+      "restockUsed": 2,
+      "restockRemaining": 2
+    },
+    "administratorDialogue": {
+      "fixture": "fixture-ZzJWC6",
+      "model": "deepseek-flash",
+      "decisions": [
+        "create",
+        "revise",
+        "history",
+        "stock"
+      ],
+      "order": "784e2844-ea3d-4e2e-9776-61716e3e7925",
+      "verifiedCrafts": 1,
+      "chestBeforeWithdrawal": 1,
+      "chestAfterWithdrawal": 0,
+      "summary": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)"
+    },
+    "craftDepositRecovery": {
+      "fixture": "fixture-EqZHFc",
+      "model": "dialogue-fixture",
+      "decisions": [
+        "create",
+        "revise",
+        "history",
+        "stock"
+      ],
+      "order": "085c46cf-ac53-4639-860f-22a7257b409f",
+      "verifiedCrafts": 1,
+      "chestBeforeWithdrawal": 1,
+      "chestAfterWithdrawal": 0,
+      "summary": "#1 已新制并交付 石镐 × 1 到营地共用箱 (0, 69, 2)",
+      "existingPickaxeDamage": 7,
+      "stockRequestExtraCrafts": 0
+    },
+    "dynamicPresenceAndAid": {
+      "fixture": "fixture-OANdTv",
+      "resultLines": [
+        "Verified a started follow survives stock questions, a numbered reaffirmation wins over an older reply, and an explicit natural stop still ends it",
+        "Verified session idle, authenticated wake, queued order, separate gift consent, recipient and reserve"
+      ]
+    },
+    "legacyRestocking": {
+      "fixture": "fixture-o8KeAL",
+      "resultLines": [
+        "v0.3 M1: same-position replacement halted before first batch",
+        "v0.3 M1: 2 carried, 3 collected, 5 verified inside original chest",
+        "v0.3 M2/M4: 5, 5, 2 with a lost acknowledgement, real pickup and restart",
+        "v0.3 M2: concurrent player deposit left a gap of one",
+        "v0.3 M3: auto-resume after chest and resource changes, direct administrator order completed",
+        "v0.3 M4: delayed deposit declined, prepared logs retained",
+        "v0.3 M4: committed delivery reconciled once across restart and revocation"
+      ]
+    },
+    "clients": "Scripted Mineflayer clients authenticated by EasyAuth on an isolated Minecraft server"
+  }
+}

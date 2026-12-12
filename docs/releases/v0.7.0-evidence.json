@@ -1,0 +1,186 @@
+{
+  "version": "0.7.0",
+  "candidate": "8b602de0daf85325cd20020e5b872427f4c722d7",
+  "date": "2026-12-09",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.7.0.tar.gz",
+      "sha256": "eadf933e62e37351b23fdfa779a03b4548a806bde9b3c89d7aca366cf9d95b2c"
+    },
+    {
+      "file": "mc-agent-orders-0.7.0.jar",
+      "sha256": "01ae1666b86cdb569927e676b8bf50bb348ae5c9721b821c3f394f2d3c16848b"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "node": "26.13.1",
+      "testsPassed": 85,
+      "typecheck": true,
+      "lint": true,
+      "build": true
+    },
+    "arm64": {
+      "node": "26.14.0",
+      "pnpm": "10.34.9",
+      "offlineFrozenInstall": true,
+      "testsPassed": 85,
+      "typecheck": true,
+      "lint": true,
+      "build": true,
+      "checksumsVerified": true
+    }
+  },
+  "fabric": {
+    "minecraft": "26.1.2",
+    "offlineChoices": [
+      {
+        "issueId": "13f7a37f-2794-44c0-b3b5-d2176376c58c",
+        "stock": 1,
+        "first": "light",
+        "actual": 2,
+        "light": 13,
+        "receipt": "aa1bc399-7d69-4e5b-810c-9d175f73f3a6",
+        "lightTask": "677aa64e-17ea-4647-9e1c-6526bce62584",
+        "torchUsed": 1,
+        "delivered": 1,
+        "resolved": [
+          {
+            "at": {
+              "x": 1,
+              "y": 69,
+              "z": 3
+            },
+            "light": 8,
+            "observedAt": 1796775749496
+          },
+          {
+            "at": {
+              "x": 0,
+              "y": 69,
+              "z": 3
+            },
+            "light": 13,
+            "observedAt": 1796775749789
+          }
+        ]
+      },
+      {
+        "issueId": "13f7a37f-2794-44c0-b3b5-d2176376c58c",
+        "stock": 0,
+        "first": "restock",
+        "actual": 1,
+        "light": 13,
+        "receipt": "daa6f9b2-4b74-4987-a23e-b657db744bc3",
+        "lightTask": "bda931c3-4452-4072-af84-fd651e80eff3",
+        "torchUsed": 1,
+        "delivered": 1,
+        "resolved": [
+          {
+            "at": {
+              "x": 1,
+              "y": 69,
+              "z": 3
+            },
+            "light": 8,
+            "observedAt": 1796775767952
+          },
+          {
+            "at": {
+              "x": 0,
+              "y": 69,
+              "z": 3
+            },
+            "light": 13,
+            "observedAt": 1796775769261
+          }
+        ]
+      }
+    ],
+    "realModelAttempts": [
+      {
+        "passed": false,
+        "task": "7ed018ce-81f1-4666-8115-b3d421690e38",
+        "plans": [
+          {
+            "revision": 1,
+            "source": "model",
+            "model": "deepseek-flash",
+            "steps": [
+              "harvest_coal",
+              "craft_torch",
+              "place_torch"
+            ]
+          },
+          {
+            "revision": 2,
+            "source": "local",
+            "model": null,
+            "steps": [
+              "place_torch"
+            ]
+          }
+        ],
+        "usage": {
+          "input": 2095,
+          "output": 334
+        },
+        "reason": "目标点照度已达标",
+        "harvest": {
+          "oak_log": 0,
+          "coal": 0
+        }
+      },
+      {
+        "passed": true,
+        "task": "45c71e64-96f3-4e0d-92bc-c1ffdfb4d080",
+        "plans": [
+          {
+            "revision": 1,
+            "source": "model",
+            "model": "deepseek-flash",
+            "steps": [
+              "harvest_coal",
+              "craft_torch",
+              "place_torch"
+            ]
+          },
+          {
+            "revision": 2,
+            "source": "model",
+            "model": "deepseek-flash",
+            "steps": [
+              "place_torch"
+            ]
+          }
+        ],
+        "usage": {
+          "input": 2103,
+          "output": 341
+        },
+        "reason": "目标点照度已达标",
+        "harvest": {
+          "oak_log": 0,
+          "coal": 0
+        }
+      }
+    ],
+    "upgradeRollback": {
+      "schemaVersions": [
+        6,
+        7,
+        6
+      ],
+      "order": "2228d2d8-8310-4157-bfad-8d22bdeec64e",
+      "deposited": 2,
+      "chestOakLogs": 4,
+      "elapsedMs": 32509
+    },
+    "session": "Verified session idle, authenticated wake, queued order, separate gift consent, recipient and reserve",
+    "reconnect": "Verified logout after crafting, original duty a01770d7-62f3-499f-9e29-08e5b483c5b0 four torches retained, zero placements, measured light 13",
+    "patrol": [
+      "Actual Fabric food stock, road traversal, measured light, persisted placement fault, unchanged allowance and command replay passed { road: 1, light: 1, food: 2 }",
+      "Self-provisioned food, low-health interruption, automatic recovery and exactly one two-log receipt passed 6.133332252502441 20"
+    ]
+  }
+}

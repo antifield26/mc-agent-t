@@ -1,0 +1,68 @@
+# MC-Agent-T
+
+[![CI](https://github.com/antifield26/mc-agent-t/actions/workflows/ci.yml/badge.svg)](https://github.com/antifield26/mc-agent-t/actions/workflows/ci.yml) · [MIT](LICENSE) · [English quick start](docs/quickstart.en.md)
+
+MC-Agent-T 是一个用 TypeScript 和 Java 开发的 Minecraft Java Edition 生存协作 Agent。它通过 Mineflayer 扮演普通玩家 **lofii**，通过配套的 Fabric 服务端模组核实玩家身份和交付结果。可先在本地模拟世界试用。
+
+在配置了 EasyAuth、DeepSeek 和营地职责的服务器上，玩家可以这样与 lofii 合作。
+
+| 游戏内对话 | lofii 会怎样做 |
+| --- | --- |
+| `/lofii 请你带我去营地共用箱` | 检查授权和路面，等同行者跟上。走过的公共路段可以用于下一次补货。 |
+| `/lofii 上次你带我走的那条路现在还能走吗？` | 私下回答本人，区分路面受阻、已修复待复走和当前无法核实。 |
+| `/lofii 我先放两根，剩下的你补` | 在已有补货职责内约定分工，交付前重新核对箱内实数。 |
+
+模型提出计划，本地检查权限、物资和地形，执行后再查背包、箱存、方块或服务端回执。动态会话下，首位玩家认证后 lofii 上线，空服时暂停工作并在等候重连后退服。可用能力和长期愿景分别见[玩家指南](docs/player-guide.md)和[项目愿景](PROJECT.md)。
+
+| 想做什么 | 入口 |
+| --- | --- |
+| 让 lofii 带路回家、查询路况、共同补货或修改管理员订单 | [游戏内使用指南](docs/player-guide.md) |
+| 在树莓派安装、升级、检查服务或恢复备份 | [生产运维手册](docs/deployment/production.md) |
+| 修改代码或复现隔离服验收 | [开发与发布约定](CONTRIBUTING.md) |
+| 了解长期开发目标和本版交付情况 | [项目愿景](PROJECT.md) · [版本与验收索引](docs/validation.md) |
+
+公开历史从 **v0.12.0** 的脱敏源码快照开始。旧版提交、标签、原始发行件和运营数据未上传。[历史验收记录](docs/validation.md)保留当时的结果与限制。公开快照含新的许可证和构建元数据，重新打包的摘要会与历史发行件不同。
+
+## 在本机运行模拟世界
+
+在新检出的目录中使用 Node.js 26 和 pnpm 10.34.9。默认的 Mock 世界可离线执行示例任务，无需 Minecraft 账号或模型密钥。已有 `.env` 的工作区请先核对 `ADAPTER=mock`、端口和数据路径。
+
+```sh
+git clone https://github.com/antifield26/mc-agent-t.git
+cd mc-agent-t
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start
+```
+
+保持服务运行，在同一目录另开终端执行以下命令。`goal` 返回任务编号，用 `pnpm cli task <id>` 查看这张单的状态和逐步结果。
+
+```sh
+pnpm cli health
+pnpm cli goal "帮我收集 8 个橡木原木。"
+pnpm cli tasks
+```
+
+浏览器打开 <http://127.0.0.1:3180> 可查看同一批任务。默认管理令牌在本机 `data/admin-token`。前台进程可用 Ctrl+C 关闭，`pnpm cli stop` 则会锁存全局急停。连接真实服务器的账号、世界和地块准备见[安装与操作](docs/development/setup.md)。
+
+## 连接真实世界
+
+本版联测环境为 Minecraft Java 26.1.2、JDK 25、Fabric Loader 0.20.1、Fabric API 和 EasyAuth 3.5.2。编译模组还需 Python 3.11+ 和自行准备的官方服务端 JAR。自由文本理解需单独配置 DeepSeek。先在独立世界验证，确认授权范围和备份后再启用自动作业。
+
+请勿公开管理端口或提交私有配置、游戏存档和玩家对话。[安装与配置](docs/development/setup.md) · [安全报告](SECURITY.md)
+
+## 仓库结构
+
+| 路径 | 职责 |
+| --- | --- |
+| `apps/agent/`、`apps/cli/` | 服务入口、生命周期与管理命令 |
+| `apps/server/`、`apps/dashboard/` | 管理 API、WebSocket 与控制台 |
+| `packages/engine/` | 现场感知、对话、规划、调度、技能、记忆和学习 |
+| `packages/fabric/` | 游戏指令、认证身份、现场读数、私信与交付回执 |
+| `scripts/`、`tests/`、`deploy/` | 隔离服夹具、工程与运维测试、发布和部署脚本 |
+
+[完整文档索引](docs/README.md) · [变更记录](CHANGELOG.md)
+
+## 参与开发
+
+请先阅读[贡献指南](CONTRIBUTING.md)。提交修复时附上最小复现步骤和验证结果。项目代码和文档采用 [MIT 许可证](LICENSE)。第三方依赖、游戏客户端、服务端及其资产遵循各自的许可。本项目与 Mojang 或 Microsoft 无隶属关系。
