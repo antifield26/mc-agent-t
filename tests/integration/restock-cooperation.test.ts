@@ -191,6 +191,54 @@ function setup() {
   };
 }
 
+test.each([0, 3])(
+  "an interrupted dig stays pending across stock checks and restart until pickup is verified (stock %i)",
+  async (stock) => {
+    const f = setup();
+    f.adapter.world.inventory.oak_log = 3;
+    await f.service.syncForDispatch();
+    const batch = f.service.view().batch!;
+    const at = { x: 2, y: 64, z: 0 };
+    const id = f.db.ledger.begin(
+      batch.id,
+      "skill",
+      {
+        action: { id: "collectBlock", args: { at, block: "oak_log" } },
+        block: "oak_log",
+        world: chest.world,
+        dimension: chest.dimension,
+        at: chest.at,
+        inventory: { oak_log: 3 },
+        food: 20,
+        cancelledDigAt: f.start,
+      },
+      {},
+    );
+    // The block broke but the log is still on the ground. Another player
+    // may even fill the chest while the original batch is on hold.
+    f.adapter.set(at, "air");
+    f.world.stock = stock;
+    for (const ms of [2000, 4000]) {
+      await f.dispatch(ms);
+      expect(f.scheduler.goals.get(batch.id)).toMatchObject({
+        state: "paused",
+        reason: expect.stringContaining("待核对"),
+      });
+      expect(f.db.ledger.pending(batch.id).map((r) => r.id)).toEqual([id]);
+      expect(f.world.stock).toBe(stock);
+      expect(f.receipts.size).toBe(0);
+      await f.restore();
+    }
+    f.adapter.world.inventory.oak_log++;
+    await f.dispatch(6000);
+    expect(f.scheduler.goals.get(batch.id)?.state).toBe("succeeded");
+    expect(f.db.ledger.pending(batch.id)).toHaveLength(0);
+    expect(f.receipts.size).toBe(stock ? 0 : 1);
+    expect(f.world.stock).toBe(3);
+    expect(f.world.used).toBe(3 - stock);
+  },
+);
+
 test("a newly reserved administrator order keeps its logs through the pre-deposit scheduling yield", async () => {
   const f = setup();
   f.adapter.world.inventory.oak_log = 3;

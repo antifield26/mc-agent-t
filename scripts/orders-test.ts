@@ -38,7 +38,9 @@ const shelter = process.argv.includes("--shelter");
 const dialogueRecovery = process.argv.includes("--dialogue-recovery");
 const dialogue = dialogueRecovery || process.argv.includes("--dialogue");
 const survival = process.argv.includes("--survival");
-const survivalPilot = survival && process.argv.includes("--with-pilot");
+const refill = survival && process.argv.includes("--refill");
+const survivalPilot =
+  refill || (survival && process.argv.includes("--with-pilot"));
 const guideTerrain = survivalPilot || process.argv.includes("--guide-terrain");
 const spatial = process.argv.includes("--spatial");
 const guidance = spatial || guideTerrain || process.argv.includes("--guide");
@@ -853,7 +855,7 @@ fixtureTest: try {
       routes: [],
       assistance: undefined,
     });
-    cut = "/rations/claim";
+    if (!refill) cut = "/rations/claim";
     await delay(800);
     const quote = await sendDelivery("rations/status", {
       ...chest,
@@ -872,6 +874,19 @@ fixtureTest: try {
       ).status,
       "unavailable",
     );
+    if (refill) {
+      command("item replace block 0 69 2 container.1 with air");
+      await delay(500);
+      assert.equal(
+        (
+          await sendDelivery("rations/status", {
+            ...chest,
+            policy: rationPolicy,
+          })
+        ).stock,
+        0,
+      );
+    }
   }
   if (duty) command("setblock 1 70 3 light[level=15]");
   if (routeMemory || upgradeV6 || upgradeV7 || upgradeV8)
@@ -1008,6 +1023,7 @@ fixtureTest: try {
       if (survival)
         await runSurvival({
           ...common,
+          refill,
           restartAfterClaim: async () => {
             await until(
               () =>

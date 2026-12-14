@@ -3,11 +3,6 @@ import { configurePilot } from "./pilot.ts";
 import { Exploration } from "./exploration.ts";
 import { Spatial } from "./spatial.ts";
 import { Survival } from "./survival.ts";
-import {
-  observedCancelledDig,
-  observedEffect,
-  type Evidence,
-} from "./action-recovery.ts";
 import { Assistance } from "./assistance.ts";
 import { Guide } from "./guide.ts";
 import { GameSession } from "./session.ts";
@@ -1121,21 +1116,10 @@ export class Scheduler {
         return;
       }
       if (!g.actionCheckpoint && !g.maintenance && !g.shelter) {
-        for (const row of this.store.ledger
-          .pending(g.id)
-          .filter((r) => r.kind === "skill")) {
-          const e = row.evidence as Evidence;
-          if (observedEffect(this.adapter, e)) this.store.ledger.finish(row.id);
-          else if (observedCancelledDig(this.adapter, e))
-            this.store.ledger.finish(row.id, 0);
-          else {
-            this.state(
-              g,
-              "paused",
-              "待核对 · 缺少原动作的现场及物资证据 " + row.id,
-            );
-            return;
-          }
+        const review = this.skills.reviewInterrupted(g.id);
+        if (review) {
+          this.state(g, "paused", review);
+          return;
         }
       }
       if (g.assistance) {

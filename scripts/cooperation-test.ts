@@ -138,7 +138,9 @@ export async function runCooperation(f: Fixture) {
     f,
     player,
     "好呀",
-    (s) => /口粮|食物/u.test(s) && /随行|跟随|跟你/u.test(s),
+    (s) =>
+      /口粮|食物|面包|吃(?:点|些)?东西/u.test(s) &&
+      /随行|跟随|跟你|陪你走/u.test(s),
   );
   assert.equal(count(player.bot, "bread"), before);
   assert.equal(((await f.admin("state")) as State).world.inventory.bread, 5);

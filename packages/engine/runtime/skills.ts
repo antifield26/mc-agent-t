@@ -101,6 +101,25 @@ export class Registry {
     this.beforeAction?.(undefined, live, id);
     signal.throwIfAborted();
   }
+  // Stock polls may close a batch without a dispatch. Apply the same
+  // evidence rule there as when the scheduler resumes an interrupted goal.
+  reviewInterrupted(goal: string) {
+    for (const row of this.store.ledger.pending(goal)) {
+      if (row.kind !== "skill") continue;
+      const e = row.evidence as Evidence;
+      if (this.mayDispatch()) {
+        if (observedEffect(this.adapter, e)) {
+          this.store.ledger.finish(row.id);
+          continue;
+        }
+        if (observedCancelledDig(this.adapter, e)) {
+          this.store.ledger.finish(row.id, 0);
+          continue;
+        }
+      }
+      return "待核对 · 缺少原动作的现场及物资证据 " + row.id;
+    }
+  }
   settleObserved(goal: string) {
     for (const record of this.store.ledger
       .pending(goal)

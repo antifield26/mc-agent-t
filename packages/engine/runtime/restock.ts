@@ -575,6 +575,13 @@ export class Restocking {
     )
       return;
     if (!observed || this.engine.stopped || g?.emergencyHold) return;
+    if (g) {
+      const review = this.engine.skills.reviewInterrupted(g.id);
+      if (review) {
+        this.state(g, "paused", review);
+        return;
+      }
+    }
     if (observed.stock >= rule.target || this.remaining(rule, observed) === 0) {
       this.finishRound(
         rule,
