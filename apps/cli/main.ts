@@ -8,7 +8,7 @@ if (cmd === "help") {
   pause|resume|cancel <id>
   restock | restock-create <threshold> <target> <limit>
   restock-revoke <rule-id>
-  patrol | patrol-pause | patrol-resume | patrol-revoke
+  camp | patrol | patrol-pause | patrol-resume | patrol-revoke
   stop | reset
   skill <id> on|off
   learn <name> <goal-id> | use <name> <version> | rollback <name> <version>`);
@@ -34,6 +34,9 @@ if (cmd === "help") {
         amount: Number(args[1]),
         requestId: args[2] ?? crypto.randomUUID(),
       };
+      break;
+    case "camp":
+      url = "/camp";
       break;
     case "patrol":
       url = "/patrol";

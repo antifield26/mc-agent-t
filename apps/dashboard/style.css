@@ -220,6 +220,83 @@ h3 {
   font-size: 26px;
   margin-top: 8px;
 }
+section .field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  border-top: 1px solid #e6ebe2;
+  background: none;
+  padding: 10px 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+section .field b {
+  font-family: inherit;
+  font-weight: 550;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.sectionHead {
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.sectionHead h2 {
+  margin: 0;
+}
+.camp strong {
+  font-size: 1.08rem;
+}
+.camp p {
+  margin: 6px 0 16px;
+}
+.camp progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: #317356;
+  margin: 8px 0 18px;
+}
+.camp button {
+  margin-top: 8px;
+  font-size: 0.9rem;
+}
+.camp details {
+  margin-top: 18px;
+  border-top: 1px solid #d9dfd5;
+}
+.camp summary {
+  cursor: pointer;
+  color: #276148;
+  font-weight: 600;
+  padding: 14px 0 2px;
+  font-size: 0.88rem;
+}
+.camp details[open] summary {
+  padding-bottom: 14px;
+}
+.quotas {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+  text-align: right;
+}
+.quotas :is(td, th) {
+  padding: 7px 4px;
+  border-bottom: 1px solid #e6ebe2;
+}
+.quotas th:first-child {
+  text-align: left;
+}
+.quotas thead {
+  color: #52665a;
+  background: #eff3eb;
+}
 .grid {
   display: grid;
   grid-template-columns: 1.18fr 1fr;

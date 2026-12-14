@@ -1,6 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Evidence } from "./action-recovery.ts";
-import { setTimeout as delay } from "node:timers/promises";
+import {
+  setImmediate as yieldTurn,
+  setTimeout as delay,
+} from "node:timers/promises";
 import {
   drop,
   isAir,
@@ -16,12 +19,16 @@ import {
   checkShelterSite,
   nextShelterAction,
   observeShelterMaterials,
-  observeShelterSites,
+  cabinNeeds,
+  shelterTable,
+  shelterSurvey,
+  surveyCounts,
   ShelterBlocked,
   shelterCells,
   type ShelterMaterial,
   type ShelterPlan,
 } from "../cognition/shelter.ts";
+import { remaining, siteUnavailable } from "./camp.ts";
 import type { Scheduler } from "./scheduler.ts";
 import { ModelRequestError } from "../llm/provider.ts";
 import {
@@ -213,6 +220,42 @@ async function modelDecision<T>(
   }
 }
 
+async function survey(ctx: Context, g: Goal, w: World, signal: AbortSignal) {
+  const job = g.shelter!;
+  const stats = surveyCounts();
+  const search = shelterSurvey(
+    ctx.adapter,
+    w,
+    {
+      ...job.policy,
+      clearingLimit: job.policy.clearingLimit - job.cleared,
+    },
+    stats,
+    job.rejectedSites,
+  );
+  let until = performance.now() + 12;
+  for (;;) {
+    signal.throwIfAborted();
+    const step = search.next();
+    if (step.done) {
+      signal.throwIfAborted();
+      assertWorld(ctx, g, ctx.adapter.snapshot());
+      if (!ctx.skills.mayDispatch())
+        throw new ShelterWait("verify", "等待重新核实认证会话");
+      job.survey = { ...stats, at: Date.now() };
+      ctx.store.save(g);
+      ctx.store.log("shelter.survey", job.survey, g.id);
+      return step.value;
+    }
+    if (performance.now() >= until) {
+      await yieldTurn(undefined, { signal });
+      if (!ctx.skills.mayDispatch())
+        throw new ShelterWait("verify", "等待重新核实认证会话");
+      until = performance.now() + 12;
+    }
+  }
+}
+
 async function choosePlan(
   ctx: Context,
   g: Goal,
@@ -239,18 +282,58 @@ async function choosePlan(
   const sites =
     job.started && priorPlan
       ? [priorPlan.site]
-      : observeShelterSites(ctx.adapter, w, {
-          ...job.policy,
-          clearingLimit: job.policy.clearingLimit - job.cleared,
-        }).filter(({ id }) => !job.rejectedSites.includes(id));
-  if (!sites.length)
-    throw new ShelterWait("site", "授权施工区内暂时找不到可用场地");
+      : await survey(ctx, g, w, signal);
+  signal.throwIfAborted();
+  if (!sites.length) throw new ShelterWait("site", siteUnavailable);
+  w = ctx.adapter.snapshot();
+  assertWorld(ctx, g, w);
+  const budget =
+    !job.started &&
+    g.actor === "autonomy" &&
+    ctx.cfg.pilot &&
+    required === "oak_planks"
+      ? cabinNeeds(w.inventory, !!shelterTable(ctx.adapter, job.policy))
+      : undefined;
+  if (budget) {
+    const clearing = remaining(ctx, "clearing");
+    const affordable = sites.filter(
+      (s) =>
+        s.clearing.length <= clearing &&
+        g.steps +
+          budget.placement +
+          budget.logs +
+          budget.coal +
+          budget.crafts +
+          s.clearing.length <
+          ctx.cfg.MAX_STEPS,
+    );
+    if (
+      !affordable.length ||
+      (["placement", "torches", "logs", "coal"] as const).some(
+        (resource) => budget[resource] > remaining(ctx, resource),
+      )
+    )
+      throw new ShelterWait("verify", "原单剩余步数或试点额度不足，未开始施工");
+    sites.splice(0, sites.length, ...affordable);
+  }
   const { inventory, sources } = observeShelterMaterials(
     ctx.adapter,
     w,
     job.policy,
     job.skippedSupply,
+    budget
+      ? [
+          ...(budget.logs ? ["oak_log"] : []),
+          ...(budget.coal ? ["coal_ore"] : []),
+        ]
+      : undefined,
   );
+  if (
+    budget &&
+    ((budget.logs && !sources.oak_log) || (budget.coal && !sources.coal_ore))
+  )
+    throw new ShelterWait("input", "授权范围内没有核实到可达的木料或照明材料");
+  signal.throwIfAborted();
   const approved = (["oak_planks", "cobblestone"] as const).filter(
     (item) => (!required || required === item) && !failedMaterials.has(item),
   );
@@ -390,7 +473,7 @@ export async function executeShelter(
   let startedAt = Date.now();
   const checkpoint = () => {
     const now = Date.now();
-    g.elapsed += now - startedAt;
+    g.elapsed += Math.max(0, now - startedAt);
     startedAt = now;
     ctx.store.save(g);
   };
@@ -400,6 +483,12 @@ export async function executeShelter(
   let failedActions = 0;
   state("running", "");
   try {
+    if (g.elapsed >= ctx.cfg.GOAL_TIMEOUT_MS)
+      throw new ShelterWait("verify", "施工时间已达到本单预算");
+    if (job.review?.automatic) {
+      await ctx.skills.confirmSession?.(signal, g.id);
+      signal.throwIfAborted();
+    }
     const world = ctx.adapter.snapshot();
     assertWorld(ctx, g, world);
     if (job.pending) {
@@ -526,7 +615,17 @@ export async function executeShelter(
           // checks. An earlier interruption can change inventory (a meal)
           // without having issued any construction action.
           async () => () => {
-            job.pending = journal(ctx, action, ctx.adapter.snapshot());
+            const live = ctx.adapter.snapshot();
+            assertWorld(ctx, g, live);
+            const conflict = checkShelterSite(
+              plan,
+              ctx.adapter,
+              live,
+              job.policy,
+              progress(job),
+            );
+            if (conflict) throw new ProtectedSiteError(conflict);
+            job.pending = journal(ctx, action, live);
             if (job.pending) checkpoint();
           },
         );

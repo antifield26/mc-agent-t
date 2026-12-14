@@ -45,6 +45,7 @@ export function configurePilot(
           s.at.y === p.y &&
           s.at.z === p.z,
       ) || !!owned.get(pilot.version, name, p.x, p.y, p.z);
+    adapter.approvedTable = (at) => station(at, "crafting_table");
     host.skills.requestPermit = async (a, signal, goalId) => {
       let kind: string, item: string, at: World["at"] | undefined;
       if (a.id === "placeBlock") {

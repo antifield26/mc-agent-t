@@ -7,6 +7,27 @@ type Rules = {
   awaitingDecision?: (goal: Goal) => boolean;
   safetyWait?: (goal: Goal) => string | undefined;
 };
+// Completed orders keep their reservation flag as part of the audit record.
+// Only outstanding work can reserve stock from future idle tasks.
+export function blocksIdleWork(g: Goal) {
+  return (
+    !terminal(g.state) &&
+    !!(
+      g.state === "queued" ||
+      g.state === "running" ||
+      g.order?.reserved ||
+      g.order?.attempted ||
+      (g.restock &&
+        (g.restock.allocated > 0 || g.restock.attempt !== undefined)) ||
+      g.shelter?.pending ||
+      g.shelter?.started ||
+      g.actionCheckpoint ||
+      g.maintenance?.stage === "attempted" ||
+      g.maintenance?.plan?.entries.some((e) => e.state === "pending") ||
+      (g.assistance?.attempted && !g.assistance.received)
+    )
+  );
+}
 export function duty(goal: Goal) {
   if (goal.guide) return "guide";
   return goal.shelter

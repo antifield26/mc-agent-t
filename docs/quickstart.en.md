@@ -2,11 +2,13 @@
 
 MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mineflayer controls the player. A server-side Fabric mod verifies identity, inventory transfers and other world observations. DeepSeek can interpret player requests and suggest plans. The local runtime checks permissions and budgets before acting.
 
+## Camp progress in v0.14.0
+
+An authorized spawn pilot can revisit a stalled cabin site on the same order. Set `PILOT_SITE_REVIEW=true` to opt in. Checks require an authenticated player, a ready worker and the original authority. Each order allows up to three reviews per Beijing day and nine in total. They survive restarts. Ask `/lofii 营地进度` in game or use `pnpm cli camp` as the operator. See the [configuration reference](reference/configuration.md#营地木屋复勘) and [release notes](releases/v0.14.0.md) in Chinese.
+
 ## Try the local simulation
 
 Use Node.js 26 and pnpm 10.34.9. The default simulation needs no game account, server or model key. Choose a fresh directory so an existing `.env` cannot select a live world.
-
-Version 0.13.0 adds optional self-care, short retreats and verified resumption. `SELF_CARE` defaults to `false`. Taking plain bread from the registered chest requires a separate policy on both sides. See the [configuration reference](reference/configuration.md#生存与领粮) and [release notes](releases/v0.13.0.md) in Chinese.
 
 ```sh
 git clone https://github.com/antifield26/mc-agent-t.git

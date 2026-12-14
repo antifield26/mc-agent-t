@@ -1,4 +1,12 @@
-import { selectWork } from "./work-selection.ts";
+import {
+  beginReview,
+  interruptedReview,
+  campOwner,
+  reviewAuthorized,
+  waitingForSite,
+  siteUnavailable,
+} from "./camp.ts";
+import { blocksIdleWork, selectWork } from "./work-selection.ts";
 import { configurePilot } from "./pilot.ts";
 import { Exploration } from "./exploration.ts";
 import { Spatial } from "./spatial.ts";
@@ -258,6 +266,15 @@ export class Scheduler {
     for (const g of this.goals.values())
       if (g.guide && !terminal(g.state)) {
         this.state(g, "cancelled", "服务已重启，需要你重新发起带路");
+      } else if (
+        !this.stopped &&
+        (g.state === "running" || g.state === "queued") &&
+        interruptedReview(g)
+      ) {
+        // The ticket already reached disk. A crash before the observation
+        // finishes must not bypass its backoff, even after repeated starts.
+        g.shelter!.waiting = "site";
+        this.state(g, "paused", siteUnavailable);
       } else if (!this.stopped && g.state === "running")
         this.state(
           g,
@@ -728,10 +745,12 @@ export class Scheduler {
       (op === "resume" && g.state !== "paused" && !retry) ||
       (op === "pause" &&
         !["running", "queued"].includes(g.state) &&
-        !(g.state === "paused" && g.shelter?.waiting === "model"))
+        !(g.state === "paused" && g.shelter?.waiting === "model") &&
+        !waitingForSite(this, g))
     )
       throw Error("Invalid transition");
     if (op === "resume") delete g.emergencyHold;
+    if (g.shelter?.review) g.shelter.review.automatic = false;
     if (retry && g.order) g.order.reserved = false;
     if (op === "pause" && g.shelter) {
       g.shelter.waiting = undefined;
@@ -766,7 +785,17 @@ export class Scheduler {
   controlPatrol(op: "pause" | "resume" | "revoke") {
     if (this.stopped && op === "resume") throw Error("Emergency stop latched");
     this.patrol.setMode(op);
-    if (op !== "resume") this.survival.cancel();
+    if (op !== "resume") {
+      this.survival.cancel();
+      for (const g of this.goals.values()) {
+        if (
+          g.shelter?.review?.automatic &&
+          (g.state === "running" || g.state === "queued")
+        ) {
+          this.control(g.id, "pause", "值守授权已暂停或撤回，需人工恢复木屋");
+        }
+      }
+    }
     this.guide.tick();
     for (const g of this.goals.values()) {
       if (
@@ -813,6 +842,7 @@ export class Scheduler {
       if (terminal(g.state) || g.emergencyHold) continue;
       const canWake =
         g.restock ||
+        waitingForSite(this, g) ||
         g.shelter?.waiting === "model" ||
         g.maintenance?.plan?.retryAt ||
         observationToRetry(g) ||
@@ -896,7 +926,13 @@ export class Scheduler {
       return;
     }
     if (a && a.goal.state === "running") {
-      this.state(a.goal, state, msg);
+      const j = a.goal.shelter;
+      if (state === "queued" && j && interruptedReview(a.goal)) {
+        // An interrupted scan still counts. A reconnect must not spin up
+        // the same broad search over and over under one review ticket.
+        j.waiting = "site";
+        this.state(a.goal, "paused", siteUnavailable);
+      } else this.state(a.goal, state, msg);
       a.controller.abort();
       this.adapter.stop();
     }
@@ -1119,6 +1155,14 @@ export class Scheduler {
             await this.restock.syncForDispatch();
           const choice = this.candidates(),
             queue = choice.queue;
+          if (!queue.length && !this.stopped && !this.closed) {
+            const review = beginReview(this, this.adapter.snapshot());
+            if (review) {
+              this.state(review, "queued", "原单限次复勘");
+              this.store.log("camp.review", review.shelter.review, review.id);
+              continue;
+            }
+          }
           const g = await this.patrol.chooseWork(queue, choice.peers, () =>
             this.candidates(),
           );
@@ -1224,6 +1268,10 @@ export class Scheduler {
         return;
       }
       if (g.shelter) {
+        if (g.shelter.review?.automatic && !reviewAuthorized(this, g)) {
+          this.state(g, "paused", "复勘授权已变化，需人工恢复木屋");
+          return;
+        }
         await executeShelter(this, g, controller.signal, (state, why) =>
           this.state(g, state, why),
         );
@@ -1294,12 +1342,14 @@ export class Scheduler {
     ) {
       const key = "pilot.shelter/" + this.cfg.pilot.version;
       if (!this.store.get(key, false)) {
-        const shelter = this.submitShelter(
-          "在授权出生圈内自主选址建一座安全木屋",
-          "00000000-0000-4000-8000-000000000000",
-          "autonomy",
-        );
-        this.store.set(key, shelter.id);
+        this.store.ledger.atomic(() => {
+          const shelter = this.submitShelter(
+            "在授权出生圈内自主选址建一座安全木屋",
+            campOwner,
+            "autonomy",
+          );
+          this.store.set(key, shelter.id);
+        });
       }
       return;
     }
@@ -1309,13 +1359,7 @@ export class Scheduler {
       Date.now() - this.lastUtility < 30000
     )
       return;
-    const busy = all.some(
-      (g) =>
-        g.state === "queued" ||
-        g.state === "running" ||
-        g.order?.reserved ||
-        (g.restock?.allocated ?? 0) > 0,
-    );
+    const busy = all.some(blocksIdleWork);
     const candidate = chooseAutonomy(
       w,
       this.adapter,

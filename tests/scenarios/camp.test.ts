@@ -1,0 +1,521 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, vi } from "vitest";
+import { createApi } from "../../apps/server/api.ts";
+import { config } from "../../packages/engine/config.ts";
+import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
+import {
+  cabinNeeds,
+  shelterTable,
+} from "../../packages/engine/cognition/shelter.ts";
+import { Store } from "../../packages/engine/memory/store.ts";
+import { beijingDay } from "../../packages/engine/memory/action-ledger.ts";
+import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
+import {
+  beginReview,
+  campOwner,
+  campView,
+  reviewWindow,
+  siteUnavailable,
+} from "../../packages/engine/runtime/camp.ts";
+
+const p = (x: number, z = 0, y = 64) => ({ x, y, z });
+const pilot = {
+  version: "camp",
+  world: "simulation",
+  center: p(0),
+  workstations: [{ at: p(-2), block: "crafting_table" }],
+};
+const policy = {
+  buildZone: { dimension: "overworld", min: p(8), max: p(12, 4, 66) },
+  supplyZone: { dimension: "overworld", min: p(-9, -8), max: p(2, 5, 68) },
+  clearingLimit: 0,
+  clearingBlocks: [],
+};
+const environment = {
+  MC_WORLD: pilot.world,
+  SESSION_MODE: "dynamic",
+  ORDER_BRIDGE_TOKEN: randomUUID(),
+  SPAWN_PILOT: JSON.stringify(pilot),
+  SHELTER_POLICY: JSON.stringify(policy),
+  PILOT_SITE_REVIEW: "true",
+};
+const key = "pilot.shelter/camp";
+function fixture(opts: Record<string, string> = {}) {
+  const db = new Store(":memory:"),
+    adapter = new MockAdapter(),
+    cfg = config({ ...environment, ...opts });
+  adapter.start();
+  adapter.set(p(-1), "crafting_table");
+  adapter.set(p(-2), "crafting_table");
+  adapter.world.inventory = { oak_log: 16, torch: 1, bread: 4 };
+  const s = new Scheduler(cfg, adapter, db);
+  const g = s.submitShelter(
+    "在授权出生圈内自主选址建一座安全木屋",
+    campOwner,
+    "autonomy",
+  );
+  db.set(key, g.id);
+  const j = g.shelter!;
+  g.state = "paused";
+  g.reason = siteUnavailable;
+  j.waiting = "site";
+  j.waitingSince = Date.now() - 45000;
+  db.save(g);
+  const attach = (host: Scheduler) => {
+    host.session.allowed = () => true;
+    host.skills.confirmSession = async () => {};
+    host.skills.requestPermit = async () => {};
+  };
+  attach(s);
+  return {
+    s,
+    g,
+    j,
+    adapter,
+    db,
+    cfg,
+    attach,
+    async close() {
+      await s.close();
+      db.close();
+    },
+  };
+}
+
+test("automatic reviews require an explicit opt-in and the current dynamic pilot", async () => {
+  expect(() => config({ PILOT_SITE_REVIEW: "true" })).toThrow(
+    /PILOT_SITE_REVIEW/,
+  );
+  expect(() => config({ ...environment, SESSION_MODE: "always" })).toThrow();
+  expect(
+    config({ ...environment, PILOT_SITE_REVIEW: undefined }).PILOT_SITE_REVIEW,
+  ).toBe(false);
+  const f = fixture({ PILOT_SITE_REVIEW: "false" });
+  try {
+    expect(campView(f.s).enabled).toBe(false);
+    expect(beginReview(f.s, f.adapter.snapshot())).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test("choose only an approved workbench and budget the door, pick and shared sticks", async () => {
+  const f = fixture();
+  try {
+    expect(shelterTable(f.adapter, policy)).toEqual(p(-2));
+    f.adapter.set(p(-2), "air");
+    expect(shelterTable(f.adapter, policy)).toBeUndefined();
+    expect(cabinNeeds({}, false)).toMatchObject({
+      logs: 18,
+      coal: 1,
+      placement: 58,
+    });
+    expect(cabinNeeds({ torch: 1, oak_log: 15 }, true)).toMatchObject({
+      logs: 1,
+      coal: 0,
+      placement: 57,
+    });
+    expect(
+      cabinNeeds({ torch: 1, oak_door: 1, oak_planks: 55 }, false),
+    ).toMatchObject({ logs: 0, coal: 0, crafts: 0, placement: 57 });
+  } finally {
+    await f.close();
+  }
+});
+
+test("Beijing midnight cannot shorten the backoff, clocks and lifetime totals survive restart", async () => {
+  const f = fixture(),
+    j = f.j;
+  const now = Date.parse("2026-12-14T23:58:00+08:00");
+  try {
+    j.waitingSince = now;
+    const set = (total: number, today: number) =>
+      (j.review = {
+        at: now - 10,
+        day: beijingDay(now),
+        today,
+        total,
+        automatic: true,
+        version: "camp",
+      });
+    expect(reviewWindow(j, now)).toMatchObject({ nextAt: now + 30000 });
+    set(1, 1);
+    expect(reviewWindow(j, now)).toMatchObject({ nextAt: now + 300000 });
+    set(3, 3);
+    expect(reviewWindow(j, now)).toMatchObject({
+      nextAt: now + 1800000,
+      today: 3,
+    });
+    expect(reviewWindow(j, now + 1800000)).toMatchObject({
+      today: 0,
+      total: 3,
+      reason: undefined,
+    });
+    expect(reviewWindow(j, now - 1).reason).toMatch(/时间/);
+    set(9, 1);
+    expect(reviewWindow(j, now + 86400000).reason).toMatch(/已用完/);
+    set(2, 3);
+    expect(reviewWindow(j, now + 86400000).reason).toMatch(/核对/);
+    const earlier = now - 7200000;
+    j.waitingSince = earlier;
+    set(3, 3);
+    j.review!.at = earlier;
+    expect(reviewWindow(j, now)).toMatchObject({ nextAt: now + 120000 });
+  } finally {
+    await f.close();
+  }
+});
+
+type Fixture = ReturnType<typeof fixture>;
+const exclusions: Record<string, (f: Fixture) => void> = {
+  "unregistered order": ({ db }) => db.set(key, randomUUID()),
+  "different owner": ({ j }) => (j.owner = randomUUID()),
+  "player work": ({ g }) => (g.actor = "admin"),
+  "unconfirmed work": ({ g }) => (g.confirmed = false),
+  "prior placement": ({ j }) => (j.started = true),
+  "changed policy": ({ j }) => (j.policy = { ...j.policy, clearingLimit: 1 }),
+  "a cancelled task": ({ g }) => (g.state = "cancelled"),
+  "revised requirements": ({ j }) => j.revision++,
+  "a different reason": ({ g }) => (g.reason = "施工区出现玩家"),
+  "a different dimension": ({ g }) => (g.dimension = "the_nether"),
+  "absent player": ({ s }) => (s.session.allowed = () => false),
+  "death or danger": ({ adapter }) => (adapter.world.danger = true),
+  "short rations": ({ cfg, adapter }) => {
+    cfg.SELF_CARE = true;
+    adapter.world.inventory.bread = 0;
+  },
+  emergency: ({ g }) => (g.emergencyHold = true),
+  "expired budget": ({ g, cfg }) => (g.elapsed = cfg.GOAL_TIMEOUT_MS),
+  "legacy review": ({ g }) => (g.legacyReview = true),
+  "a prior rejected site": ({ j }) => j.rejectedSites.push("a"),
+  "disabled skills": ({ db }) => db.set("disabled", ["craftItem"]),
+  "pending receipt": ({ db }) => {
+    db.ledger.begin("other", "skill", {}, {});
+  },
+  "previous action": ({ g, db }) =>
+    db.ledger.finish(db.ledger.begin(g.id, "skill", {}, {})),
+  "reserved allowance": ({ db }) =>
+    db.ledger.finish(db.ledger.begin("other", "skill", {}, { placement: 8 })),
+  "competing work": ({ s, g }) =>
+    s.goals.set("busy", { ...g, id: "busy", state: "queued" }),
+  "retired authorization": ({ j }) => {
+    j.review = {
+      version: "old",
+      at: j.waitingSince!,
+      day: beijingDay(j.waitingSince!),
+      today: 1,
+      total: 1,
+      automatic: true,
+    };
+    j.waitingSince! -= 600000;
+    j.review.at = j.waitingSince!;
+    j.review.day = beijingDay(j.review.at);
+  },
+};
+test.each(Object.keys(exclusions))(
+  "no autonomous resurvey for %s",
+  async (name) => {
+    const f = fixture();
+    try {
+      expect(campView(f.s).canPause).toBe(true);
+      exclusions[name](f);
+      expect(beginReview(f.s, f.adapter.snapshot())).toBeUndefined();
+      expect(f.db.history(f.g.id).some((e) => e.kind === "camp.review")).toBe(
+        false,
+      );
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("a fruitless survey is read-only, with no model call or repeated wake on restart", async () => {
+  const { db, g, s, adapter, attach, cfg } = fixture();
+  adapter.set(p(10, 1), "bedrock");
+  const choose = vi.spyOn(s.llm, "chooseShelter");
+  const act = vi.spyOn(adapter, "act");
+  let second: Scheduler | undefined;
+  try {
+    adapter.events.emit("ready");
+    await vi.waitFor(() =>
+      expect(db.goal(g.id)?.shelter?.survey?.checked).toBe(1),
+    );
+    expect(g.reason).toBe(siteUnavailable);
+    expect(choose).not.toHaveBeenCalled();
+    expect(act).not.toHaveBeenCalled();
+    expect(g.steps).toBe(0);
+    const when = campView(s).review?.nextAt;
+    expect(when).toBe(g.shelter!.waitingSince! + 300_000);
+    await s.close();
+    const next = new MockAdapter();
+    next.start();
+    second = new Scheduler(cfg, next, db);
+    attach(second);
+    expect(campView(second).review).toMatchObject({ total: 1, nextAt: when });
+    expect(beginReview(second, next.snapshot())).toBeUndefined();
+    expect(db.goals()).toHaveLength(1);
+  } finally {
+    await (second ?? s).close();
+    db.close();
+  }
+});
+
+test("same order, exact door inputs and no pending charge after a complete build", async () => {
+  const f = fixture(),
+    { adapter, db, g, s } = f;
+  const act = vi.spyOn(adapter, "act");
+  try {
+    adapter.events.emit("ready");
+    await vi.waitFor(() => expect(g.state, g.reason).toBe("succeeded"), {
+      timeout: 5000,
+    });
+    expect(db.goals().map((x) => x.id)).toEqual([g.id]);
+    expect(campView(s).review?.total).toBe(1);
+    expect(act.mock.calls.map(([a]) => a)).toContainEqual({
+      id: "craftItem",
+      args: { item: "oak_door", table: p(-2) },
+    });
+    expect(db.ledger.usage("placement")).toMatchObject({ total: 57, held: 0 });
+    expect(db.ledger.pending()).toEqual([]);
+    expect(g.shelter!.built).toHaveLength(57);
+    expect(campView(s).summary).toContain("完工时");
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(["pause", "cancel", "emergency"] as const)(
+  "%s prevents future review even after a reset",
+  async (op) => {
+    const f = fixture();
+    try {
+      if (op === "emergency") {
+        f.s.emergency();
+        f.s.reset();
+      } else f.s.control(f.g.id, op);
+      expect(f.g.state).toBe(op === "cancel" ? "cancelled" : "paused");
+      expect(
+        beginReview(f.s, f.adapter.snapshot(), Date.now() + 86400000),
+      ).toBeUndefined();
+      expect(f.j.review).toBeUndefined();
+      expect(f.db.goal(f.g.id)?.emergencyHold).toBe(
+        op === "emergency" ? true : undefined,
+      );
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("a stop wins during a broad survey and incomplete counts never replace an observation", async () => {
+  const f = fixture({ SHELTER_POLICY: "" }),
+    { s, adapter, g } = f;
+  const read = adapter.blockAt.bind(adapter);
+  let reads = 0;
+  adapter.blockAt = (p) => {
+    if (++reads === 1) setImmediate(() => s.emergency());
+    return read(p);
+  };
+  try {
+    adapter.events.emit("ready");
+    await vi.waitFor(() => expect(g.emergencyHold).toBe(true));
+    expect(reads).toBeGreaterThan(0);
+    expect(reads).toBeLessThan(300000);
+    expect(g.shelter?.survey).toBeUndefined();
+    expect(g.shelter?.review?.total).toBe(1);
+    expect(g.steps).toBe(0);
+    expect(f.db.ledger.pending()).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("if the ground changes during the final permission check, no inventory or placement is booked", async () => {
+  const f = fixture(),
+    { adapter, s, g, db } = f;
+  s.skills.requestPermit = async () => {
+    adapter.set(p(10, 2), "bedrock");
+  };
+  try {
+    adapter.events.emit("ready");
+    await vi.waitFor(() =>
+      expect(g.shelter!.rejectedSites.length).toBeGreaterThan(0),
+    );
+    expect(db.ledger.pending()).toEqual([]);
+    expect(adapter.world.inventory.oak_log).toBe(16);
+    expect(g.steps).toBe(0);
+    expect(
+      beginReview(s, adapter.snapshot(), Date.now() + 3600000),
+    ).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test("the original quota covers the whole cabin before any gathering begins", async () => {
+  const f = fixture(),
+    { adapter, db, g, s } = f;
+  adapter.world.inventory.oak_log = 0;
+  db.ledger.finish(db.ledger.begin("prior", "skill", {}, { logs: 10 }));
+  const choose = vi.spyOn(s.llm, "chooseShelter");
+  try {
+    adapter.events.emit("ready");
+    await vi.waitFor(() => expect(g.reason).toContain("试点额度不足"));
+    expect(g.steps).toBe(0);
+    expect(choose).not.toHaveBeenCalled();
+    expect(db.ledger.usage("logs").total).toBe(10);
+    expect(campView(s).canPause).toBe(false);
+  } finally {
+    await f.close();
+  }
+});
+
+test("operator detail needs a token, while status questions cannot create player work or leak identifiers", async () => {
+  const f = fixture(),
+    { db, g, s } = f;
+  const token = randomUUID(),
+    api = await createApi(s, token);
+  try {
+    const url = "/api/camp",
+      headers = { authorization: "Bearer " + token };
+    expect((await api.inject({ url })).statusCode).toBe(401);
+    const panel = (await api.inject({ url, headers })).json();
+    expect(panel.goalId).toBe(g.id);
+    expect(panel.summary).toContain("上次没找到");
+    expect(panel.summary).not.toContain(g.id);
+    expect(panel.summary).not.toContain(campOwner);
+    s.session.allowed = () => false;
+    const turn = {
+      owner: randomUUID(),
+      session: randomUUID(),
+      player: "Visitor",
+      admin: false,
+      requestId: randomUUID(),
+      text: "营地进度",
+    };
+    const model = vi.spyOn(s.llm, "understandDialogue").mockResolvedValue({
+      model: "test",
+      value: {
+        decision: {
+          kind: "create",
+          steps: [{ kind: "shelter", request: "another" }],
+        },
+      },
+    });
+    s.dialogue.receive(turn);
+    s.dialogue.receive(turn);
+    expect(model).not.toHaveBeenCalled();
+    expect(
+      db.db.prepare("select reply from dialogue_turns").all(),
+    ).toHaveLength(1);
+    s.dialogue.receive({
+      ...turn,
+      requestId: randomUUID(),
+      text: "营地木屋怎么还没动工？",
+    });
+    s.session.allowed = () => true;
+    await s.dialogue.tick();
+    const replies = db.db
+      .prepare("select reply from dialogue_turns order by rowid")
+      .all();
+    expect(replies[1].reply).toContain("营地木屋");
+    expect(db.goals()).toHaveLength(1);
+    expect(db.db.prepare("select * from dialogue_orders").all()).toHaveLength(
+      0,
+    );
+    expect(
+      (
+        await api.inject({
+          method: "POST",
+          url: "/api/goals/" + g.id + "/pause",
+          headers,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(campView(s).canPause).toBe(false);
+  } finally {
+    await api.close();
+    await f.close();
+  }
+});
+
+test("delivery receipts keep their history without reserving supplies after completion", async () => {
+  const f = fixture();
+  try {
+    const id = randomUUID();
+    const order = {
+      ...f.g,
+      id,
+      shelter: undefined,
+      state: "paused" as const,
+      order: {
+        number: 2,
+        owner: randomUUID(),
+        item: "oak_log" as const,
+        count: 1,
+        reserved: true,
+        attempted: true,
+        progress: 1,
+        chest: { world: "simulation", dimension: "overworld", at: p(-5) },
+      },
+    };
+    f.s.goals.set(id, order);
+    expect(beginReview(f.s, f.adapter.snapshot())).toBeUndefined();
+    f.s.goals.set(id, { ...order, state: "succeeded" });
+    expect(beginReview(f.s, f.adapter.snapshot())).toBe(f.g);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(["queued", "running"] as const)(
+  "crash with a %s observation spends its ticket and observes a new backoff",
+  async (state) => {
+    const { s, adapter, g, db, cfg, attach } = fixture();
+    expect(beginReview(s, adapter.snapshot())).toBe(g);
+    g.state = state;
+    db.save(g);
+    await s.close();
+    const next = new MockAdapter();
+    next.start();
+    const recovered = new Scheduler(cfg, next, db);
+    attach(recovered);
+    try {
+      expect(db.goal(g.id)?.state).toBe("paused");
+      expect(campView(recovered).review?.total).toBe(1);
+      expect(beginReview(recovered, next.snapshot())).toBeUndefined();
+      expect(campView(recovered).review?.nextAt).toBeGreaterThan(
+        Date.now() + 290000,
+      );
+    } finally {
+      await recovered.close();
+      db.close();
+    }
+  },
+);
+
+test("the daily cap and lifetime cap stay on the original dormant order", async () => {
+  const { s, j, adapter, g, db, close } = fixture();
+  let now = Date.parse("2026-12-14T10:00:00+08:00");
+  j.waitingSince = now - 31000;
+  try {
+    for (let day = 0; day < 3; day++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        expect(beginReview(s, adapter.snapshot(), now)).toBe(g);
+        expect(j.review).toMatchObject({
+          total: day * 3 + attempt + 1,
+          today: attempt + 1,
+        });
+        j.waitingSince = now + 1;
+        now += 3600000;
+      }
+      expect(beginReview(s, adapter.snapshot(), now)).toBeUndefined();
+      now += 21 * 3600000;
+    }
+    expect(beginReview(s, adapter.snapshot(), now)).toBeUndefined();
+    expect(j.review?.total).toBe(9);
+    expect(db.ledger.pending()).toEqual([]);
+  } finally {
+    await close();
+  }
+});

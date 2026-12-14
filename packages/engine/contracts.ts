@@ -202,6 +202,7 @@ export interface MinecraftAdapter {
   snapshot(): World;
   blockAt(at: Pos): string | null;
   siteConflict?(min: Pos, max: Pos): string | undefined;
+  approvedTable?(at: Pos): boolean;
   ripeBerry?(at: Pos): boolean;
   lightAt(at: Pos): number | null;
   doorAt(at: Pos): DoorObservation | null;

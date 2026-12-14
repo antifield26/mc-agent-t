@@ -10,6 +10,7 @@ import {
 import { type Goal, terminal } from "../contracts.ts";
 import { bridge, queryOrder } from "./orders.ts";
 import { sendPrivateNotice } from "./private-notices.ts";
+import { campView } from "./camp.ts";
 import { shelterMessage } from "./shelter-job.ts";
 import { recipes, mining } from "../cognition/recipes.ts";
 import { reserved } from "../cognition/patrol.ts";
@@ -150,12 +151,22 @@ export class Dialogue {
           this.host.cfg.world,
           JSON.stringify(input),
         );
+      if (input.text === "营地进度") {
+        this.finish(input, "local", "camp_status", campView(this.host).summary);
+        return true;
+      }
       const direct = this.host.guide.quickControl(input);
       if (direct) this.finish(input, "local", "guide_control", direct);
       return !!direct;
     });
     this.tick();
-    return { message: handled ? "已收到带路操作。" : "已记下，等待理解。" };
+    return {
+      message: handled
+        ? input.text === "营地进度"
+          ? "已收到营地查询。"
+          : "已收到带路操作。"
+        : "已记下，等待理解。",
+    };
   }
   awaitingDecision(g: Goal) {
     // A dispatched deposit is reconciled by reading the existing receipt.
@@ -400,6 +411,7 @@ export class Dialogue {
       recentConversation: history,
       aidOffers: u.aidOffers ?? [],
       guide: h.guide.context(u),
+      camp: h.cfg.pilot ? campView(h, w).summary : undefined,
       selfCare: h.cfg.SELF_CARE ? h.survival.facts() : undefined,
       cooperation: h.restock.cooperationContext(u.owner),
       places: h.places.context(u),
@@ -425,13 +437,35 @@ export class Dialogue {
       routes: h.cfg.patrol?.routes.map((r) => r.name) ?? [],
       shelter: !!h.cfg.shelter,
     };
-    const model = await h.llm.understandDialogue(context, this.signal);
+    const campQuestion =
+      /(?:营地|自主|出生圈).{0,12}(?:木屋|小屋|选址|复勘|勘察)/u.test(u.text) &&
+      /[?？]|进度|如何|怎么|哪里|为什么|什么时候|何时|了吗|怎么样|上次|能否/u.test(
+        u.text,
+      );
+    const model = await h.llm
+      .understandDialogue(context, this.signal)
+      .catch((error) => {
+        if (!campQuestion) throw error;
+        return {
+          model: "local",
+          value: { decision: { kind: "camp_status" as const } },
+        };
+      });
     this.signal.throwIfAborted();
     const d = model.value.decision;
     const admin = await this.currentAdmin(u);
     this.signal.throwIfAborted();
     if (!h.session.allowed() || !h.adapter.snapshot().online)
       throw Error("等待复核现场");
+    if (d.kind === "camp_status" || campQuestion) {
+      this.finish(
+        u,
+        d.kind === "camp_status" ? model.model : "local",
+        "camp_status",
+        campView(h).summary,
+      );
+      return;
+    }
     let reply: string;
     if (d.kind === "self_care") {
       const reply = h.survival.answer(careDraft(context.selfCare, d));

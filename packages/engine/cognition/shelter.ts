@@ -153,11 +153,25 @@ function inspectSite(
   return clearing.sort((a, b) => b.at.y - a.at.y);
 }
 
-export function observeShelterSites(
+export const surveyCounts = () => ({
+  checked: 0,
+  footprints: 0,
+  entrances: 0,
+  protected: 0,
+  probes: 0,
+  accepted: 0,
+});
+export type SurveyCounts = ReturnType<typeof surveyCounts>;
+
+// Yield between terrain batches and individual pathfinder queries. The live
+// driver lets presence, stop and hazard events run between these slices.
+export function* shelterSurvey(
   adapter: MinecraftAdapter,
   w: World,
   policy: ShelterPolicy,
-): ShelterSite[] {
+  stats: SurveyCounts,
+  rejected: readonly string[] = [],
+): Generator<void, ShelterSite[]> {
   if (!w.online || w.dimension !== policy.buildZone.dimension) return [];
   const anchors: Pos[] = [];
   const { min, max } = policy.buildZone;
@@ -178,6 +192,7 @@ export function observeShelterSites(
         z <= Math.min(max.z - 4, w.at.z + radius);
         z++
       ) {
+        if (++stats.checked % 1024 === 0) yield;
         const at = { x, y, z };
         if (!inside(at, policy.buildZone) || !supported(adapter, at)) continue;
         const block = adapter.blockAt(at);
@@ -203,15 +218,18 @@ export function observeShelterSites(
     sliceMs = 55;
   let probesLeft = maxProbes,
     searchMs = maxProbes * sliceMs;
+  let visited = 0;
   for (const anchor of anchors) {
+    if (++visited % 32 === 0) yield;
     if (overlaps(anchor)) continue;
     const clearing = inspectSite(adapter, w, anchor, policy);
     if (!clearing) continue;
+    stats.footprints++;
     if (clearing.length) {
       withClearing.push({ anchor, clearing });
       continue;
     }
-    tryApproaches(anchor, clearing);
+    yield* tryApproaches(anchor, clearing);
     if (candidates.length === 6 || (candidates.length && probesLeft <= 0))
       break;
   }
@@ -220,7 +238,8 @@ export function observeShelterSites(
     searchMs = maxProbes * sliceMs;
     withClearing.sort((a, b) => a.clearing.length - b.clearing.length);
     for (const { anchor, clearing } of withClearing) {
-      if (!overlaps(anchor)) tryApproaches(anchor, clearing);
+      if (++visited % 8 === 0) yield;
+      if (!overlaps(anchor)) yield* tryApproaches(anchor, clearing);
       if (candidates.length === 6 || probesLeft <= 0) break;
     }
   }
@@ -228,7 +247,8 @@ export function observeShelterSites(
     (a, b) => a.clearing.length - b.clearing.length || a.distance - b.distance,
   );
 
-  function tryApproaches(anchor: Pos, clearing: ShelterSite["clearing"]) {
+  function* tryApproaches(anchor: Pos, clearing: ShelterSite["clearing"]) {
+    if (probesLeft <= 0 || searchMs <= 0) return;
     const options = facings
       .map((facing): ShelterSite => {
         const site = {
@@ -242,14 +262,21 @@ export function observeShelterSites(
         return site;
       })
       .filter(
-        (site) => approachOpen(adapter, site) && !siteConflict(adapter, site),
+        (site) => !rejected.includes(site.id) && approachOpen(adapter, site),
       )
       .sort((a, b) => a.distance - b.distance);
     for (const site of options) {
+      stats.entrances++;
+      if (siteConflict(adapter, site)) {
+        stats.protected++;
+        continue;
+      }
       if (adapter.observedPath) {
         if (probesLeft-- <= 0 || searchMs <= 0) return;
         const long = policy.buildZone.circle && site.distance > 24;
         const timeout = Math.min(searchMs, sliceMs * (long ? 4 : 1));
+        yield;
+        stats.probes++;
         const start = performance.now();
         const path = adapter.observedPath(entrance(site), false, true, timeout);
         searchMs -= Math.ceil(performance.now() - start);
@@ -258,9 +285,22 @@ export function observeShelterSites(
         const steps: unknown = JSON.parse(path);
         if (Array.isArray(steps)) site.pathLength = steps.length;
       }
+      stats.accepted++;
       candidates.push(site);
       return;
     }
+  }
+}
+
+export function observeShelterSites(
+  adapter: MinecraftAdapter,
+  w: World,
+  policy: ShelterPolicy,
+) {
+  const search = shelterSurvey(adapter, w, policy, surveyCounts());
+  for (;;) {
+    const result = search.next();
+    if (result.done) return result.value;
   }
 }
 
@@ -286,7 +326,9 @@ function supply(
       block,
       policy.supplyZone,
       excluded,
-      (at) => block === "oak_log" || roomToCollect(adapter, at),
+      (at) =>
+        (block === "oak_log" || roomToCollect(adapter, at)) &&
+        !adapter.siteConflict?.(at, at),
     );
     if (!at) return;
     if (!adapter.observedPath || adapter.observedPath(at, true)) return at;
@@ -298,11 +340,66 @@ export function observeShelterMaterials(
   w: World,
   policy: ShelterPolicy,
   skippedSupply: readonly Pos[] = [],
+  needed: readonly string[] = supplyBlocks,
 ) {
   const sources = {} as Record<(typeof supplyBlocks)[number], Pos | null>;
   for (const block of supplyBlocks)
-    sources[block] = supply(adapter, block, policy, skippedSupply) ?? null;
+    sources[block] = needed.includes(block)
+      ? (supply(adapter, block, policy, skippedSupply) ?? null)
+      : null;
   return { inventory: { ...w.inventory }, sources };
+}
+
+export function shelterTable(adapter: MinecraftAdapter, policy: ShelterPolicy) {
+  return (
+    adapter.find(
+      "crafting_table",
+      policy.buildZone,
+      [],
+      adapter.approvedTable,
+    ) ??
+    (adapter.approvedTable && policy.supplyZone !== policy.buildZone
+      ? adapter.find(
+          "crafting_table",
+          policy.supplyZone,
+          [],
+          adapter.approvedTable,
+        )
+      : undefined)
+  );
+}
+
+// Budget the complete unstarted wooden cabin. A door batch, pickaxe and
+// sticks share planks with the walls. One log yields four planks.
+export function cabinNeeds(inventory: World["inventory"], table: boolean) {
+  const need = (item: string, count = 1) =>
+    Math.max(0, count - (inventory[item] ?? 0));
+  const torch = need("torch"),
+    coal = torch && need("coal");
+  const pick =
+    coal &&
+    ["wooden_pickaxe", "stone_pickaxe", "iron_pickaxe"].every((k) => need(k))
+      ? 1
+      : 0;
+  const door = need("oak_door");
+  const station = Number(!table && !!(door || pick));
+  const sticks = Math.ceil(
+    need("stick", torch + pick * 2) / recipes.stick.makes,
+  );
+  const planks = need(
+    "oak_planks",
+    55 + door * 6 + pick * 3 + 2 * sticks + 4 * need("crafting_table", station),
+  );
+  const batches = Math.ceil(planks / recipes.oak_planks.makes);
+  const logs = need("oak_log", batches);
+  return {
+    logs,
+    coal,
+    placement: 57 + station,
+    torches: 1,
+    crafts:
+      door + torch + pick + sticks + need("crafting_table", station) + batches,
+  };
 }
 
 function matchingDoor(adapter: MinecraftAdapter, site: ShelterSite) {
@@ -428,12 +525,12 @@ export function nextShelterAction(
     throw new ShelterBlocked("site", "施工整地将超出剩余额度");
 
   const action = (a: Action): Plan => ({ action: a });
-  function table(): Plan | undefined {
-    const at = adapter.find("crafting_table", policy.buildZone);
+  function table(): Plan | Pos {
+    const at = shelterTable(adapter, policy);
     if (at)
       return distance(w.at, at) > 4
         ? action({ id: "moveTo", args: { at } })
-        : undefined;
+        : at;
     if (!w.inventory.crafting_table) return obtain("crafting_table", 1);
     for (let r = 1; r <= 5; r++)
       for (const [x, z] of [
@@ -448,7 +545,8 @@ export function nextShelterAction(
           inFootprint(at, plan.site.anchor) ||
           distance(at, entrance(plan.site)) < 2 ||
           !supported(adapter, at) ||
-          !isAir(adapter.blockAt(at))
+          !isAir(adapter.blockAt(at)) ||
+          adapter.siteConflict?.(at, at)
         )
           continue;
         return action({
@@ -465,13 +563,12 @@ export function nextShelterAction(
   function obtain(item: string, count: number): Plan {
     const recipe = Object.hasOwn(recipes, item) ? recipes[item] : undefined;
     if (recipe) {
-      if (recipe.table) {
-        const preparation = table();
-        if (preparation) return preparation;
-      }
       for (const [part, needed] of Object.entries(recipe.needs))
         if ((w.inventory[part] ?? 0) < needed) return obtain(part, needed);
-      return action({ id: "craftItem", args: { item } });
+      if (!recipe.table) return action({ id: "craftItem", args: { item } });
+      const station = table();
+      if (!("x" in station)) return station;
+      return action({ id: "craftItem", args: { item, table: station } });
     }
     const blocks = Object.hasOwn(mining, item)
       ? mining[item as keyof typeof mining].filter(

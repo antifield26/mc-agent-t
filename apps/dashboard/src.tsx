@@ -37,6 +37,144 @@ const time = (n: number) =>
     minute: "2-digit",
     second: "2-digit",
   });
+const resourceNames: Record<string, string> = {
+  logs: "原木",
+  stone: "石料",
+  coal: "煤",
+  iron: "铁",
+  berries: "浆果",
+  clearing: "整地",
+  placement: "放置",
+  torches: "火把",
+  road: "修路",
+  deposits: "入箱",
+  gifts: "赠与",
+};
+function Allowances({ data }: { data: Data["pilot"] }) {
+  return (
+    <section>
+      <div className="sectionHead">
+        <h2>试点额度</h2>
+        <small>{data.day} · 北京时间</small>
+      </div>
+      <table className="quotas" aria-label="试点额度使用情况">
+        <thead>
+          <tr>
+            <th scope="col">项目</th>
+            <th scope="col">今日</th>
+            <th scope="col">累计</th>
+            <th scope="col">预留</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(data.resources).map(([key, u]) => (
+            <tr key={key}>
+              <th scope="row" title={key}>
+                {resourceNames[key] ?? key}
+              </th>
+              <td>
+                {u.daily}/{u.dailyLimit}
+              </td>
+              <td>
+                {u.total}/{u.totalLimit}
+              </td>
+              <td>{u.held || "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {data.pending.map((row) => (
+        <Field
+          key={row.id}
+          title={row.kind}
+          value={row.goal + " · " + row.id}
+        />
+      ))}
+    </section>
+  );
+}
+function Camp({
+  data: c,
+  busy,
+  pause,
+}: {
+  data: Data["camp"];
+  busy: boolean;
+  pause: (id: string) => void;
+}) {
+  const { review: r, survey: s, goalId } = c;
+  const stamp = (n: number) =>
+    new Date(n).toLocaleString("zh-CN", {
+      timeZone: "Asia/Shanghai",
+      hour12: false,
+    });
+  if (!goalId || !r) return null;
+  return (
+    <section className="camp">
+      <div className="sectionHead">
+        <h2>营地木屋 · #{c.number}</h2>
+        <small className="pill">
+          {c.canPause ? "待复勘" : (states[c.state] ?? c.state)}
+        </small>
+      </div>
+      <strong>{c.reason}</strong>
+      <p>{c.observation}</p>
+      <div className="row">
+        <small>已核实放置</small>
+        <b>
+          {c.built} / {c.placements}
+        </b>
+      </div>
+      <progress aria-label="已核实放置" max={c.placements} value={c.built} />
+      <Field
+        title="自动复勘"
+        value={
+          c.enabled
+            ? "今日 " +
+              r.today +
+              "/" +
+              r.daily +
+              " · 累计 " +
+              r.total +
+              "/" +
+              r.limit
+            : "未启用"
+        }
+      />
+      {r.nextAt && (
+        <Field title="最早复勘 · 北京时间" value={stamp(r.nextAt)} />
+      )}
+      {c.canPause && (
+        <button type="button" disabled={busy} onClick={() => pause(goalId)}>
+          暂停自动复勘
+        </button>
+      )}
+      {s && (
+        <details>
+          <summary>上次勘察明细</summary>
+          <Field title="勘察时间 · 北京时间" value={stamp(s.at)} />
+          <Field
+            title="检查范围"
+            value={
+              s.checked.toLocaleString("zh-CN") +
+              " 个起点 · " +
+              s.footprints +
+              " 处占地合格"
+            }
+          />
+          <Field
+            title="入口与避让"
+            value={s.entrances + " 个入口 · " + s.protected + " 个未通过"}
+          />
+          <Field
+            title="探路结果"
+            value={s.probes + " 次探路 · " + s.accepted + " 处候选"}
+          />
+        </details>
+      )}
+    </section>
+  );
+}
 function SelfCare({ data: s }: { data: Data["survival"] }) {
   const { rations: r } = s;
   const recent = s.episode ?? s.lastRetreat;
@@ -478,25 +616,12 @@ function App() {
           </div>
         </section>
         {data.survival.enabled && <SelfCare data={data.survival} />}
-        {data.pilot.scope && (
-          <section>
-            <h2>试点额度</h2>
-            {Object.entries(data.pilot.resources).map(([key, v]) => (
-              <Field
-                key={key}
-                title={key}
-                value={`今日 ${v.daily}/${v.dailyLimit} · 累计 ${v.total}/${v.totalLimit} · 预留 ${v.held}`}
-              />
-            ))}
-            {data.pilot.pending.map((row) => (
-              <Field
-                key={row.id}
-                title={row.kind}
-                value={row.goal + " · " + row.id}
-              />
-            ))}
-          </section>
-        )}
+        <Camp
+          data={data.camp}
+          busy={busy}
+          pause={(id) => void post("goals/" + id + "/pause")}
+        />
+        {data.pilot.scope && <Allowances data={data.pilot} />}
         {data.spatial && (
           <section>
             <h2>公共路段与地标{data.spatial.historical && " · 离线记录"}</h2>

@@ -33,6 +33,7 @@ const idParam = z.object({ id: z.uuid() });
 const { version } = z
   .object({ version: z.string() })
   .parse(JSON.parse(readFileSync(resolve("package.json"), "utf8")));
+import { campView } from "../../packages/engine/runtime/camp.ts";
 export function overview(s: Scheduler) {
   const w = s.adapter.snapshot(),
     db = s.store;
@@ -53,6 +54,7 @@ export function overview(s: Scheduler) {
     routes: s.skills.exploration?.view() ?? [],
     spatial: s.skills.spatial?.summary(w.online) ?? null,
     survival: s.survival.view(w),
+    camp: campView(s, w),
     decision: db.get(
       "work.lastDecision",
       null as null | {
@@ -373,6 +375,7 @@ export async function createApi(s: Scheduler, token: string) {
     return { ok: true };
   });
   api.get("/api/state", () => overview(s));
+  api.get("/api/camp", () => campView(s));
   api.get("/api/patrol", () => s.patrol.view());
   api.post("/api/patrol/:op", (req) =>
     s.controlPatrol(

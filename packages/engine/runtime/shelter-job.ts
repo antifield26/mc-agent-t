@@ -3,6 +3,7 @@ import type {
   ShelterMaterial,
   ShelterPlan,
   ShelterPolicy,
+  SurveyCounts,
 } from "../cognition/shelter.ts";
 
 export class ShelterCommandError extends Error {}
@@ -106,6 +107,15 @@ export type ShelterJob = {
   pending?: ShelterJournal;
   waiting?: "input" | "model" | "verify" | "site";
   waitingSince?: number;
+  survey?: SurveyCounts & { at: number };
+  review?: {
+    version: string;
+    at: number;
+    day: string;
+    today: number;
+    total: number;
+    automatic: boolean;
+  };
   retryAt?: number;
   rejectedSites: string[];
   skippedSupply?: Pos[];

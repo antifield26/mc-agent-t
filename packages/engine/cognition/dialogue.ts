@@ -39,6 +39,7 @@ const steps = z.array(dialogueStep).min(1).max(8);
 export const dialogueDecision = z.strictObject({
   decision: z.discriminatedUnion("kind", [
     placeDecision,
+    z.strictObject({ kind: z.literal("camp_status") }),
     z.strictObject({
       kind: z.literal("self_care"),
       lead: z.enum(["vitals", "rations", "work", "retreat", "meal"]),

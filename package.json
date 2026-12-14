@@ -1,6 +1,6 @@
 {
   "name": "mc-agent-t",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Minecraft Java Edition agent runtime and operator console",
   "license": "MIT",
   "repository": "github:antifield26/mc-agent-t",
@@ -33,6 +33,8 @@
     "e2e:guide-terrain": "node --env-file-if-exists=.env scripts/orders-test.ts --guide-terrain --real-model",
     "e2e:spatial": "node --env-file-if-exists=.env scripts/orders-test.ts --spatial --real-model",
     "e2e:survival": "node --env-file-if-exists=.env scripts/orders-test.ts --survival --real-model",
+    "e2e:camp": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --real-model",
+    "e2e:upgrade-v0130": "node scripts/orders-test.ts --upgrade-v0130",
     "e2e:upgrade-v0120": "node scripts/orders-test.ts --upgrade-v0120",
     "e2e:upgrade-v0111": "node scripts/orders-test.ts --upgrade-v0111",
     "e2e:upgrade-v0110": "node scripts/orders-test.ts --upgrade-v0110",

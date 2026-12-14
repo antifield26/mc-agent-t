@@ -6,6 +6,7 @@ Fastify 在同一监听地址提供 REST、WebSocket 和构建后的 Dashboard�
 | --- | --- | --- |
 | 轻量验收 | GET /api/health | version、mode、session、online、username、configuredUsername、auth、world、dimension、stopped、model。离线 username 与 dimension 为空 |
 | 完整状态 | GET /api/state | 世界观测、目标、技能、记忆、模型、候选工作与等待原因、工作选择记录、路线及试点账本 |
+| 营地木屋 | GET /api/camp | 当前登记的自主木屋，含上次勘察、原单复勘计数和下一次最早时间。CLI 使用 `pnpm cli camp` |
 | 试点账本 | GET /api/pilot | 授权版本、北京时间账期、各资源每日与累计用量、原动作及待核预留 |
 | 补充试点总额 | POST /api/pilot/allowance | `resource`、正整数 `amount`、UUID `requestId`。重试复用同一编号 |
 | 探测模型 | POST /api/model/check | 强制只读工具调用，返回 model 与 verifiedAt（Unix 毫秒） |
@@ -47,6 +48,15 @@ Fabric 自由文本请求带有 `dialogue: true`、消息 `requestId`、认证�
 带路请求由模型返回 `kind=place`、`action=guide` 与地点指代。路线、权限和到达判定由引擎负责。出发前等待 `turn` 派发成功，途中等候与结案用 `guide`。出发与等候携带原认证会话，结案只绑定本人。自然语言的等候、继续、停止、状态和上次行程结果使用 `guide_control`。明确的「停止带路」会在收件时本地处理，阻止模型随后执行更早的请求。
 
 独立服务端的私有 `POST /presence` 在 `spawn.protectionRadius` 中给出当前出生施工保护半径。引擎核对授权版本、出生点、维度和实际保护范围，单趟途中半径变化会结束带路。没有半径读数时保留全部保护区限制。
+
+## 营地木屋
+
+管理令牌可读取 `GET /api/camp` 或 `GET /api/state` 中的 `camp`。未登记时只有 `enabled` 与 `summary`。登记后返回原任务 `goalId`、单号 `number`、`state`、已放置数 `built`、总数 `placements`、安排 `reason` 和 `canPause`。
+
+- `survey` 是上次完整勘察的汇总，含结束时间 `at`、检查起点数 `checked`、合格占地数 `footprints`、考察过的入口数 `entrances`、未通过避让的数量 `protected`、探路次数 `probes` 与候选数 `accepted`。旧单暂无明细时省略。计数只覆盖本轮实际搜索范围。
+- `review` 包含当日用量与上限 `today/daily`、整单用量与上限 `total/limit`，有记录时包含 `lastAt`，允许继续等待时包含 `nextAt`。时间是 Unix 毫秒数。已到期仍须检查 `reason` 与实时条件。
+- `canPause` 为真时，调用现有的 `POST /api/goals/<goalId>/pause` 可暂停尚在等候的原单。恢复和取消使用同一任务的操作接口。
+- `/lofii 营地进度` 直接读取面向玩家的摘要。自然语言识别为 `camp_status` 后重新读取摘要。两种方式都只私信本人，均不返回任务 UUID、玩家身份、坐标或原始日志。
 
 ## 自我照料
 

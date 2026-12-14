@@ -93,6 +93,7 @@ export function config(env: NodeJS.ProcessEnv) {
       MC_PLAYERS: z.string().default(""),
       MC_PLAYER_UUIDS: z.string().default(""),
       SPAWN_PILOT: z.string().optional(),
+      PILOT_SITE_REVIEW: flag,
       WORK_ZONE: z.string().optional(),
       PATROL_POLICY: z.string().optional(),
       PATROL_REVIEW_MS: z.coerce
@@ -294,6 +295,8 @@ export function config(env: NodeJS.ProcessEnv) {
       : "always");
   if (sessionMode === "dynamic" && !parsed.ORDER_BRIDGE_TOKEN)
     throw Error("Dynamic sessions require a Fabric bridge");
+  if (parsed.PILOT_SITE_REVIEW && (!pilot || sessionMode !== "dynamic"))
+    throw Error("PILOT_SITE_REVIEW requires SPAWN_PILOT and dynamic sessions");
   const rations = parsed.RATION_POLICY
     ? z
         .strictObject({

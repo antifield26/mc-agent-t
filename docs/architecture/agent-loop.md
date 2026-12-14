@@ -15,6 +15,12 @@
 
 调度入口见 [scheduler.ts](../../packages/engine/runtime/scheduler.ts)，候选排序见 [work-selection.ts](../../packages/engine/runtime/work-selection.ts)，技能派发与动作核对见 [skills.ts](../../packages/engine/runtime/skills.ts) 和 [action-recovery.ts](../../packages/engine/runtime/action-recovery.ts)。
 
+## 营地木屋如何继续
+
+[复勘调度](../../packages/engine/runtime/camp.ts)只在照料、其他工作和到期路段都让出控制权时判断。当前试点的原单必须是从未开始的自主木屋，且唯一等待原因是无地可建。入队时一并保存当日和累计次数。复勘中断也用掉该次机会，重启不会不断重扫。
+
+[选址](../../packages/engine/cognition/shelter.ts)分批读取已加载的地形，检查占地、入口与设施缓冲区，再按预算探路。[施工执行器](../../packages/engine/runtime/shelter-runner.ts)只保存完成的勘察。找不到地时不会调用选址模型。找到候选后，复核材料来源、原单步数和现有额度。模型从候选中选取方案，试点自主单遇到模型请求失败时沿用本地候选。写入前重读已建部分、占用、支撑、入口及施工许可。模型不能追加授权。
+
 ## 自我照料插在什么位置
 
 [生存判定](../../packages/engine/cognition/survival.ts)读取背包、体力、敌对生物和热源。[照料控制](../../packages/engine/runtime/survival.ts)在选择下一项工作前最多执行一次进食、一步移动或一次领粮，再取新观测。遇险时打断正在执行的动作，保留原目标和检查点。短撤逐格核对落脚点和威胁距离，普通动作和模型输出不能使用短撤的放行条件。

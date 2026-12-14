@@ -46,6 +46,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
+| 营地木屋与复勘 | `pnpm e2e:camp` 用真实模型验证无场地、重启、原单复勘、采木、工位制门、入户与夜间照明。配合 `pnpm e2e:upgrade-v0130` 核对成套升级和回退，旧版 JAR 放在 `artifacts/mc-agent-orders-0.13.0.jar`。 |
 | 生存与自我照料 | `pnpm e2e:survival` 核实领粮、丢失回执、进食、避险、原单交付与追问。另开两轮，分别加 `--with-pilot` 和 `--refill` 验证出生保护与缺货后分批领取。 |
 | 地标、路线与带路 | `pnpm e2e:spatial`、`pnpm e2e:guide-terrain`、`pnpm e2e:guide` 核实断路复走、地形、双人停等和抵达。 |
 | 跨登录协作和订单 | `pnpm e2e:cooperation`、`pnpm e2e:dialogue`、`pnpm e2e:dialogue-recovery` 核实分工、地点、改单及制作交付中断。 |
@@ -62,7 +63,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 使用独立检出目录构建。打包前确认本地标签和发行件属于同一版本，勿覆盖已验收的制品。
 
-发布时先更新根版本与 [CHANGELOG](CHANGELOG.md)，提交候选，并使用 `pnpm release:archive HEAD` 打包该提交。正式发布时为验收通过的同一提交创建 `v<版本>` 标签。随后 `pnpm release:archive` 可从该标签生成源码包、Fabric JAR、发布清单和 SHA-256。打包器在临时目录解开指定提交的归档，从其中的源码与构建脚本编译 Fabric JAR。构建完成后生成两份 SHA-256，最后发布清单。部署凭据、本地数据库和测试世界保存在运行环境。验收证据提交后，在有标签和发行件的工作区运行 `python scripts/verify-release.py <版本>`，示例见[生产手册](docs/deployment/production.md)。
+发布时先同步根版本、[模组版本](packages/fabric/fabric.mod.json)与 [CHANGELOG](CHANGELOG.md)，提交候选，并使用 `pnpm release:archive HEAD` 打包该提交。正式发布时为验收通过的同一提交创建 `v<版本>` 标签。随后 `pnpm release:archive` 可从该标签生成源码包、Fabric JAR、发布清单和 SHA-256。打包器在临时目录解开指定提交的归档，从其中的源码与构建脚本编译 Fabric JAR。构建完成后生成两份 SHA-256，最后发布清单。部署凭据、本地数据库和测试世界保存在运行环境。验收证据提交后，在有标签和发行件的工作区运行 `python scripts/verify-release.py <版本>`，示例见[生产手册](docs/deployment/production.md)。
 
 ## 工作区与文档维护
 

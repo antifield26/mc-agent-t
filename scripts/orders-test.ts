@@ -21,6 +21,7 @@ import mineflayer from "mineflayer";
 import { createServer as httpServer } from "node:http";
 import { Vec3 } from "vec3";
 import type { Goal } from "../packages/engine/contracts.ts";
+import { runCamp, pilotVersion } from "./camp-test.ts";
 import { runExploration } from "./exploration-test.ts";
 import { runGuide } from "./guide-test.ts";
 import { prepareTerrain, runGuideTerrain } from "./guide-terrain-test.ts";
@@ -35,6 +36,7 @@ import {
 } from "./cooperation-test.ts";
 
 const dir = await mkdtemp(resolve("data/fabric/fixture-"));
+const camp = process.argv.includes("--camp");
 const shelter = process.argv.includes("--shelter");
 const dialogueRecovery = process.argv.includes("--dialogue-recovery");
 const dialogue = dialogueRecovery || process.argv.includes("--dialogue");
@@ -64,6 +66,7 @@ const upgradeV7 = process.argv.includes("--upgrade-v070");
 const upgradeV8 = process.argv.includes("--upgrade-v080");
 const cooperativeUpgrade = (
   [
+    { version: "0.13.0", revision: 12 },
     { version: "0.12.0", revision: 12 },
     { version: "0.11.1", revision: 11 },
     { version: "0.11.0", revision: 11 },
@@ -78,6 +81,7 @@ const upgradeV5 = process.argv.includes("--upgrade-v050");
 const upgradePatrol = upgradeV5 || upgradeV6 || upgradeV7 || upgradeV8;
 const realModel =
   (cooperation ||
+    camp ||
     dialogue ||
     shelter ||
     patrol ||
@@ -173,6 +177,7 @@ await writeFile(
     agent: "lofii",
     ...chest,
     ...(survival ? { rations: rationPolicy, rationAnchor } : {}),
+    ...(camp ? { pilotVersion } : {}),
     ...(pilotWorld ? { pilotVersion: "replica-v080" } : {}),
     ...(guidance ? { pilotVersion: "guided-public-walk" } : {}),
   }),
@@ -337,6 +342,7 @@ const agentEnv: NodeJS.ProcessEnv = {
   ...fixtureEnv(),
   ADAPTER: "minecraft",
   SESSION_MODE:
+    camp ||
     cooperation ||
     (cooperativeUpgrade?.revision ?? 0) >= 11 ||
     dialogue ||
@@ -420,7 +426,13 @@ const agentEnv: NodeJS.ProcessEnv = {
   HTTP_HOST: "127.0.0.1",
   DB_PATH: join(dir, "agent.sqlite"),
   DEEPSEEK_API_KEY:
-    (cooperation || dialogue || patrol || duty || workChoice || pilotWorld) &&
+    (camp ||
+      cooperation ||
+      dialogue ||
+      patrol ||
+      duty ||
+      workChoice ||
+      pilotWorld) &&
     realModel
       ? modelKey
       : shelter
@@ -429,7 +441,13 @@ const agentEnv: NodeJS.ProcessEnv = {
           : "fixture-only"
         : "",
   DEEPSEEK_MODEL:
-    (cooperation || dialogue || patrol || duty || workChoice || pilotWorld) &&
+    (camp ||
+      cooperation ||
+      dialogue ||
+      patrol ||
+      duty ||
+      workChoice ||
+      pilotWorld) &&
     realModel
       ? modelId
       : shelter
@@ -674,6 +692,30 @@ fixtureTest: try {
     console.log(
       "M1 passed: EasyAuth, private response, stable account after relog",
     );
+  }
+  if (camp) {
+    assert(realModel, "camp requires --real-model");
+    await runCamp({
+      dir,
+      owner: again,
+      observer: b,
+      worker,
+      command,
+      until,
+      env: agentEnv,
+      admin,
+      wait: waitState,
+      center: async () => (await sendDelivery("presence", {})).spawn.at,
+      start: startAgent,
+      restart: async () => {
+        const ended = once(child!, "exit");
+        child!.kill();
+        await ended;
+        await delay(650);
+        await startAgent();
+      },
+    });
+    break fixtureTest;
   }
   if (pilotWorld) {
     const presence = await sendDelivery("presence", {});
