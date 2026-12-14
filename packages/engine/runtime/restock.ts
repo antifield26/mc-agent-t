@@ -793,6 +793,12 @@ export class Restocking {
     const disabled = this.engine.store.get<string[]>("disabled", []);
     if (available >= quantity) {
       if (disabled.includes("moveTo")) return { wait: waiting.tool };
+      const hold = this.engine.skills.exploration?.deliveryWait(
+        g.id,
+        rule.chest.at,
+        w,
+      );
+      if (hold) return { wait: hold };
       if (g.restock.approach === this.surroundings(rule.chest.at, w)) {
         const route = this.engine.adapter.observedPath?.(rule.chest.at, false);
         if (

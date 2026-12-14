@@ -7,6 +7,7 @@ import { Store } from "../../packages/engine/memory/store.ts";
 import { Exploration } from "../../packages/engine/runtime/exploration.ts";
 import { Restocking } from "../../packages/engine/runtime/restock.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
+import { selectWork } from "../../packages/engine/runtime/work-selection.ts";
 
 const chest = {
   world: "simulation",
@@ -18,14 +19,14 @@ const zone = {
   min: { x: -4, y: 63, z: -4 },
   max: { x: 4, y: 68, z: 4 },
 };
-const cfg = config({
+const environment = {
   ADAPTER: "minecraft",
   SESSION_MODE: "dynamic",
   MC_WORLD: chest.world,
   ORDER_BRIDGE_TOKEN: "isolated-cooperative-restock-test-token",
   ORDER_CHEST: JSON.stringify(chest),
   WORK_ZONE: JSON.stringify(zone),
-});
+};
 const participant = {
   owner: randomUUID(),
   session: randomUUID(),
@@ -51,7 +52,20 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function setup() {
+function setup(patrol = false) {
+  const cfg = config({
+    ...environment,
+    PATROL_POLICY: patrol
+      ? JSON.stringify({
+          id: "supply",
+          world: chest.world,
+          zone,
+          supplyZone: zone,
+          limits: { berryBushes: 1, torch: 0, cobblestone: 0 },
+          routes: [],
+        })
+      : undefined,
+  });
   const start = Date.now(),
     rule = randomUUID(),
     db = new Store(":memory:"),
@@ -397,6 +411,182 @@ test("external completion records zero agent receipts and historical stock stays
   );
   expect(unavailable).toContain("结案时箱里有 3 根");
   expect(unavailable).toContain("当前箱存待核实");
+});
+
+test("low food, an empty bag or a safety hold keeps berry gathering eligible", async () => {
+  const f = setup();
+  await f.service.syncForDispatch();
+  const batch = f.scheduler.goals.get(f.service.view().batch!.id!)!;
+  batch.restock!.allocated = 3;
+  const gather: Goal = {
+    ...batch,
+    id: randomUUID(),
+    actor: "patrol",
+    priority: 75,
+    restock: undefined,
+    intent: { kind: "single", skill: "observeWorld", args: {} },
+    maintenance: {
+      kind: "food",
+      policy: "supply",
+      policyVersion: "v1",
+      key: "berries",
+      item: "sweet_berries",
+      at: chest.at,
+      check: chest.at,
+      walk: [],
+      stage: "planned",
+      observation: "口粮",
+    },
+  };
+  const next = (food: number, berries: number, blocked = false) => {
+    const w = f.adapter.snapshot();
+    w.food = food;
+    w.inventory = { oak_log: 3, sweet_berries: berries };
+    return selectWork([batch, gather], w, {
+      priority: (g) => g.priority,
+      urgentWaiting: false,
+      awaitingReceipt: false,
+      urgent: () => false,
+      safetyWait: (g) => (blocked && g === batch ? "先补给" : undefined),
+    }).queue[0];
+  };
+  expect(next(19, 3)).toBe(batch);
+  expect(next(20, 0)).toBe(batch);
+  expect(next(13, 1)).toBe(gather);
+  expect(next(19, 0)).toBe(gather);
+  expect(next(20, 2, true)).toBe(gather);
+  batch.state = "paused";
+  expect(next(19, 3)).toBe(gather);
+  batch.state = "queued";
+  batch.restock!.allocated = 0;
+  expect(next(19, 3)).toBe(gather);
+});
+
+test.each(["walking", "eating"])(
+  "topping up berries while %s cannot displace a loaded delivery",
+  async (phase) => {
+    const f = setup(true),
+      s = f.scheduler,
+      a = f.adapter;
+    s.skills.confirmSession = async () => {};
+    a.world.at = { x: 4, y: 64, z: 0 };
+    a.world.inventory = { oak_log: 3, sweet_berries: 3 };
+    a.set(chest.at, "chest");
+    a.set({ x: 4, y: 64, z: 3 }, "sweet_berry_bush");
+    Object.assign(a, { observedPath: () => undefined });
+    f.world.reachable = false;
+    let triggered = false;
+    const actions: string[] = [];
+    const act = a.act.bind(a);
+    vi.spyOn(a, "act").mockImplementation(
+      async (action, signal, shelter, before) => {
+        if (action.id === "moveTo" && !triggered) {
+          triggered = true;
+          if (phase === "eating") {
+            a.world.food = 19;
+            await s.submit("进食", {
+              actor: "autonomy",
+              priority: 100,
+              intent: { kind: "single", skill: "eatFood", args: {} },
+            });
+          } else {
+            s.patrol.tick();
+            await new Promise((resolve) => setImmediate(resolve));
+          }
+          signal.throwIfAborted();
+        }
+        if (action.id === "eatFood") {
+          actions.push("meal at stock " + f.world.stock);
+          s.patrol.tick();
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+        if (action.id === "collectBlock") {
+          actions.push("berries at stock " + f.world.stock);
+          a.world.at = { x: 4, y: 64, z: 2 };
+        }
+        const value = await act(action, signal, shelter, before);
+        if (action.id === "moveTo" && a.world.at.x === 1)
+          f.world.reachable = true;
+        return value;
+      },
+    );
+    await s.restock.syncForDispatch();
+    const id = s.restock.view().batch!.id;
+    await s.submit("查看背包", {
+      priority: 1,
+      intent: { kind: "single", skill: "getInventory", args: {} },
+    });
+    await vi.waitFor(() =>
+      expect(actions.some((a) => a.startsWith("berries"))).toBe(true),
+    );
+    expect(actions).toEqual([
+      ...(phase === "eating" ? ["meal at stock 0"] : []),
+      "berries at stock 3",
+    ]);
+    expect(f.receipts.size).toBe(1);
+    expect(f.receipts.has(id)).toBe(true);
+    expect(s.skills.exploration!.known(chest.at)?.trip).toBeUndefined();
+  },
+);
+
+test("a displaced delivery holds without charging the unknown step on every poll, then resumes once at its origin", async () => {
+  const f = setup(),
+    s = f.scheduler,
+    a = f.adapter;
+  const travel = (s.skills.exploration = new Exploration(
+    f.db,
+    a,
+    s.skills,
+    zone,
+    "restock",
+  ));
+  s.skills.confirmSession = async () => {};
+  const origin = { x: 4, y: 64, z: 0 };
+  a.world.at = origin;
+  a.set(chest.at, "chest");
+  Object.assign(a, { observedPath: () => undefined });
+  f.world.reachable = false;
+  const walk = vi
+    .spyOn(s.skills, "walk")
+    .mockRejectedValueOnce(Error("interrupted"));
+  await f.dispatch(0);
+  const id = f.service.view().batch!.id;
+  const interrupted = travel.known(chest.at)?.trip;
+  expect(interrupted?.pending).toEqual({ x: 3, y: 64, z: 0 });
+  a.world.at = { x: 4, y: 64, z: 2 };
+  const run = vi.spyOn(travel, "approach");
+  for (const ms of [2000, 4000, 6000]) {
+    await f.dispatch(ms);
+    expect(f.service.view().batch).toMatchObject({
+      id,
+      state: "paused",
+      reason: "待核对 · 探路实走位置不明",
+    });
+    expect(travel.known(chest.at)?.trip).toEqual(interrupted);
+  }
+  expect(f.world.used).toBe(0);
+  expect(walk).toHaveBeenCalledTimes(1);
+  expect(run).not.toHaveBeenCalled();
+  await expect(
+    travel.approach(id, chest.at, true, true, AbortSignal.timeout(2000)),
+  ).rejects.toThrow("实走位置不明");
+  expect(travel.known(chest.at)?.trip).toEqual(interrupted);
+  a.world.at = origin;
+  const act = a.act.bind(a);
+  vi.spyOn(a, "act").mockImplementation(async (...args) => {
+    const result = await act(...args);
+    if (a.world.at.x === 1) f.world.reachable = true;
+    return result;
+  });
+  await f.dispatch(8000);
+  expect(f.receipts.size).toBe(1);
+  expect(f.receipts.has(id)).toBe(true);
+  expect(
+    f.db
+      .history(id)
+      .filter((e) => e.kind === "route.arrived")
+      .map((e) => e.detail),
+  ).toEqual([expect.objectContaining({ walked: 4 })]);
 });
 
 test("an interrupted approach ends only after the original batch receipt is recovered", async () => {

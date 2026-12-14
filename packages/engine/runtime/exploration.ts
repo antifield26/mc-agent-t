@@ -29,6 +29,14 @@ type Trip = {
   maxStepMs?: number;
   pendingWalk?: number;
 };
+function positionWait(trip: Trip, at: Pos) {
+  if (trip.pending) {
+    if (!same(at, trip.pending) && !same(at, trip.trail.at(-1)!))
+      return "待核对 · 探路实走位置不明";
+  } else if (trip.cargo && !trip.trail.some((p) => same(p, at))) {
+    return "待核对 · 已离开原探路位置";
+  }
+}
 type Route = {
   origin: Pos;
   target: Pos;
@@ -162,6 +170,12 @@ export class Exploration {
   }
   known(target: Pos) {
     return this.store.get<Route | null>(this.routeKey(target), null);
+  }
+  deliveryWait(goal: string, target: Pos, w: World) {
+    const route = this.store.get<Route | null>(this.routeKey(target, w), null);
+    const trip = route?.trip;
+    if (trip?.cargo && trip.delivery === goal && trip.active === undefined)
+      return positionWait(trip, w.at);
   }
   // A server receipt can settle a batch from within reach even when the
   // last step failed. Retire that trip in the receipt transaction without
@@ -324,6 +338,13 @@ export class Exploration {
       trip.ms += Math.max(0, Date.now() - trip.active);
       delete trip.active;
     }
+    // Polling from a third position cannot settle a pending step. Only
+    // charge the remaining distance once an endpoint can be established.
+    const hold = positionWait(trip, w.at);
+    if (hold) {
+      save();
+      throw Error(hold);
+    }
     if (trip.pending) {
       const from = trip.trail.at(-1)!;
       trip.walked += Math.max(
@@ -333,9 +354,6 @@ export class Exploration {
       if (same(w.at, trip.pending)) {
         if (trip.returning) trip.trail.pop();
         else trip.trail.push(w.at);
-      } else if (!same(w.at, from)) {
-        save();
-        throw Error("待核对 · 探路实走位置不明");
       }
       delete trip.pending;
       delete trip.pendingWalk;

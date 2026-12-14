@@ -37,6 +37,45 @@ type Fixture = {
 };
 
 export const pilotVersion = "camp-resurvey";
+export function verifyCabinPlan(
+  db: DatabaseSync,
+  id: string,
+  expected: {
+    requiredPlanks: number;
+    plankBatches: number;
+    logs: number;
+    coal: number;
+  },
+  realModel: boolean,
+) {
+  const observations = db
+    .prepare(
+      "SELECT json_extract(detail,'$.cabinPreparation') preparation FROM events WHERE kind='shelter.observation' AND goal=? ORDER BY id",
+    )
+    .all(id);
+  assert.equal(observations.length, 1);
+  assert.deepEqual(JSON.parse(String(observations[0].preparation)), {
+    requiredPlanks: expected.requiredPlanks,
+    planksPerLog: 4,
+    plankBatches: expected.plankBatches,
+    harvest: { oak_log: expected.logs, coal_ore: expected.coal },
+  });
+  const plan = db
+    .prepare(
+      "SELECT json_extract(detail,'$.model') model FROM events WHERE kind='shelter.plan' AND goal=?",
+    )
+    .all(id);
+  assert.equal(plan.length, 1);
+  if (realModel)
+    assert(typeof plan[0].model === "string" && plan[0].model !== "local");
+  const crafts = db
+    .prepare(
+      "SELECT count(*) n FROM events WHERE kind='shelter.action' AND goal=? AND json_extract(detail,'$.action.args.item')='oak_planks' AND json_extract(detail,'$.action.id')='craftItem'",
+    )
+    .get(id);
+  assert.equal(crafts?.n, expected.plankBatches);
+}
+
 export async function runCamp(f: Fixture) {
   const { command, worker, owner, observer, until, env } = f;
   const station = { x: 1, y: 69, z: -1 },
@@ -320,13 +359,14 @@ export async function runCamp(f: Fixture) {
     for (const turn of turns.slice(0, -1)) assert.equal(turn.model, "local");
     const last = turns.at(-1)!;
     assert(typeof last.model === "string" && last.model !== "local");
-    const plan = db
-      .prepare(
-        "SELECT json_extract(detail,'$.model') model FROM events WHERE kind='shelter.plan' AND goal=?",
-      )
-      .all(id);
-    assert.equal(plan.length, 1);
-    assert(typeof plan[0].model === "string" && plan[0].model !== "local");
+    verifyCabinPlan(
+      db,
+      id,
+      f.gather
+        ? { requiredPlanks: 66, plankBatches: 17, logs: 17, coal: 1 }
+        : { requiredPlanks: 61, plankBatches: 16, logs: 1, coal: 0 },
+      true,
+    );
     if (f.gather) {
       const attempts = db.prepare(
         "SELECT count(*) n FROM events WHERE kind='shelter.action' AND goal=? AND json_extract(detail,'$.action.id')=? AND coalesce(json_extract(detail,'$.action.args.item'), json_extract(detail,'$.action.args.block'))=?",
@@ -370,12 +410,6 @@ export async function runCamp(f: Fixture) {
         "oak_planks 4",
       );
       assert.equal(done.world.inventory.oak_planks, 3);
-      const crafts = db
-        .prepare(
-          "SELECT count(*) n FROM events WHERE kind='shelter.action' AND goal=? AND json_extract(detail,'$.action.args.item')='oak_planks' AND json_extract(detail,'$.action.id')='craftItem'",
-        )
-        .get(id);
-      assert.equal(crafts?.n, 16);
       assert.equal(
         db
           .prepare(

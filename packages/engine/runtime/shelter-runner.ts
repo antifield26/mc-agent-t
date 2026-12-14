@@ -388,6 +388,7 @@ async function choosePlan(
     sites: candidates,
     inventory,
     sources,
+    cabinPreparation: budget?.preparation,
     currentPlan: priorPlan,
     issue,
   };

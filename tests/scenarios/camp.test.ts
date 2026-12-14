@@ -229,6 +229,80 @@ test.each(Object.keys(exclusions))(
   },
 );
 
+test.each([
+  {
+    stock: { oak_log: 16, oak_door: 1, torch: 1 },
+    requiredPlanks: 55,
+    batches: 14,
+    logs: 0,
+    coal: 0,
+  },
+  {
+    stock: { oak_log: 1, oak_planks: 54, oak_door: 1, torch: 1 },
+    requiredPlanks: 55,
+    batches: 1,
+    logs: 0,
+    coal: 0,
+  },
+  {
+    stock: { oak_log: 15, torch: 1 },
+    requiredPlanks: 61,
+    batches: 16,
+    logs: 1,
+    coal: 0,
+  },
+  { stock: {}, requiredPlanks: 66, batches: 17, logs: 17, coal: 1 },
+])(
+  "the model sees the wood conversion and actual shortfall for $stock, and can still decline",
+  async ({ stock, requiredPlanks, batches, logs, coal }) => {
+    const f = fixture(),
+      { adapter, db, s, g } = f;
+    try {
+      adapter.world.inventory = { bread: 4 };
+      Object.assign(adapter.world.inventory, stock);
+      if (logs) {
+        adapter.set(p(-8, -5), "oak_log");
+        adapter.set(p(-8, -5, 65), "oak_leaves");
+      }
+      if (coal) adapter.set(p(-8, -2), "coal_ore");
+      const choose = vi.spyOn(s.llm, "chooseShelter").mockResolvedValue({
+        model: "fixture",
+        value: { kind: "blocked", reason: "暂不采用这处地形" },
+      });
+      const act = vi.spyOn(adapter, "act");
+      adapter.events.emit("ready");
+      await vi.waitFor(() => expect(g.reason).toBe("暂不采用这处地形"));
+      expect(choose).toHaveBeenCalledTimes(1);
+      expect(choose.mock.calls[0][0]).toMatchObject({
+        inventory: { bread: 4, ...stock },
+        sites: [{ alternatives: ["oak_planks"] }],
+        sources: {
+          oak_log: logs ? p(-8, -5) : null,
+          coal_ore: coal ? p(-8, -2) : null,
+        },
+        cabinPreparation: {
+          requiredPlanks,
+          planksPerLog: 4,
+          plankBatches: batches,
+          harvest: { oak_log: logs, coal_ore: coal },
+        },
+      });
+      expect(g.state).toBe("paused");
+      expect(g.shelter?.waiting).toBe("input");
+      expect(g.shelter?.plan).toBeUndefined();
+      expect(g.steps).toBe(0);
+      expect(
+        beginReview(s, adapter.snapshot(), Date.now() + 86400000),
+      ).toBeUndefined();
+      expect(act).not.toHaveBeenCalled();
+      expect(db.ledger.pending()).toHaveLength(0);
+      expect(db.ledger.usage("logs").total).toBe(0);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 test("a fruitless survey is read-only, with no model call or repeated wake on restart", async () => {
   const { db, g, s, adapter, attach, cfg } = fixture();
   adapter.set(p(10, 1), "bedrock");

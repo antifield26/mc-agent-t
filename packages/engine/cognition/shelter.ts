@@ -406,19 +406,28 @@ export function cabinNeeds(inventory: World["inventory"], table: boolean) {
   const sticks = Math.ceil(
     need("stick", torch + pick * 2) / recipes.stick.makes,
   );
-  const planks = need(
-    "oak_planks",
-    55 + door * 6 + pick * 3 + 2 * sticks + 4 * need("crafting_table", station),
-  );
-  const batches = Math.ceil(planks / recipes.oak_planks.makes);
+  const tables = need("crafting_table", station);
+  const requiredPlanks =
+    55 +
+    door * recipes.oak_door.needs.oak_planks +
+    pick * recipes.wooden_pickaxe.needs.oak_planks +
+    sticks * recipes.stick.needs.oak_planks +
+    tables * recipes.crafting_table.needs.oak_planks;
+  const planksPerLog = recipes.oak_planks.makes;
+  const batches = Math.ceil(need("oak_planks", requiredPlanks) / planksPerLog);
   const logs = need("oak_log", batches);
   return {
     logs,
     coal,
     placement: 57 + station,
     torches: 1,
-    crafts:
-      door + torch + pick + sticks + need("crafting_table", station) + batches,
+    crafts: door + torch + pick + sticks + tables + batches,
+    preparation: {
+      requiredPlanks,
+      planksPerLog,
+      plankBatches: batches,
+      harvest: { oak_log: logs, coal_ore: coal },
+    },
   };
 }
 

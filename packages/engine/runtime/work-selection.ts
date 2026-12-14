@@ -1,4 +1,5 @@
 import { terminal, type Goal, type World } from "../contracts.ts";
+import { foodStock } from "../cognition/patrol.ts";
 type Rules = {
   urgentWaiting: boolean;
   awaitingReceipt: boolean;
@@ -42,6 +43,23 @@ export function duty(goal: Goal) {
             ? "inspection"
             : goal.intent.kind));
 }
+// Gathering spare berries moves the worker away from its loaded trail.
+// Eating in place and gathering food when it is actually needed still take priority.
+export function deferFoodTopUp(job: Goal, carrier: Goal, w: World) {
+  return (
+    job.maintenance?.kind === "food" &&
+    job.maintenance.stage === "planned" &&
+    !!carrier.restock &&
+    carrier.restock.allocated > 0 &&
+    carrier.restock.attempt === undefined &&
+    (carrier.state === "queued" || carrier.state === "running") &&
+    !carrier.emergencyHold &&
+    carrier.world === w.world &&
+    carrier.dimension === w.dimension &&
+    !w.danger &&
+    (w.food === 20 || (w.food >= 14 && foodStock(w) > 0))
+  );
+}
 export function selectWork(goals: Goal[], w: World, rules: Rules) {
   const open = goals.filter((g) => !terminal(g.state));
   const interpreting = new Set(
@@ -80,6 +98,13 @@ export function selectWork(goals: Goal[], w: World, rules: Rules) {
       )
     )
       return "现场有危险";
+    if (
+      holder &&
+      deferFoodTopUp(g, holder, w) &&
+      !interpreting.has(holder) &&
+      !rules.safetyWait?.(holder)
+    )
+      return "带货途中，待本批交付后补足口粮";
     if (g.order && !g.order.attempted && rules.urgentWaiting)
       return "等待紧迫协助";
     if ((g.assistance || g.guide) && rules.awaitingReceipt)

@@ -21,7 +21,7 @@ import mineflayer from "mineflayer";
 import { createServer as httpServer } from "node:http";
 import { Vec3 } from "vec3";
 import type { Goal } from "../packages/engine/contracts.ts";
-import { runCamp, pilotVersion } from "./camp-test.ts";
+import { runCamp, pilotVersion, verifyCabinPlan } from "./camp-test.ts";
 import { runExploration } from "./exploration-test.ts";
 import { runGuide } from "./guide-test.ts";
 import { prepareTerrain, runGuideTerrain } from "./guide-terrain-test.ts";
@@ -769,6 +769,8 @@ fixtureTest: try {
         "replay original starting point",
       );
     }
+    // Normalize only the disposable replica, regardless of saved player data.
+    command("clear lofii");
     command("give lofii oak_log 16");
     command("give lofii torch 1");
     command("give lofii oak_door 1");
@@ -801,6 +803,21 @@ fixtureTest: try {
     assert.equal(g.state, "succeeded", g.reason);
     assert.equal(g.actor, "autonomy");
     assert.equal(g.shelter.built.length, 57);
+    assert.equal(result.pilot.resources.logs.total, 0);
+    assert.equal(result.pilot.resources.coal.total, 0);
+    assert.equal(result.world.inventory.oak_log, 2);
+    assert.equal(result.world.inventory.oak_planks, 1);
+    const db = new DatabaseSync(join(dir, "agent.sqlite"), { readOnly: true });
+    try {
+      verifyCabinPlan(
+        db,
+        g.id,
+        { requiredPlanks: 55, plankBatches: 14, logs: 0, coal: 0 },
+        realModel,
+      );
+    } finally {
+      db.close();
+    }
     const inspection = await joinGame("Inspector");
     await authenticate(inspection);
     command(

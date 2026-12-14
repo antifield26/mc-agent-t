@@ -6,7 +6,11 @@ import {
   waitingForReview,
   siteUnavailable,
 } from "./camp.ts";
-import { blocksIdleWork, selectWork } from "./work-selection.ts";
+import {
+  blocksIdleWork,
+  deferFoodTopUp,
+  selectWork,
+} from "./work-selection.ts";
 import { configurePilot } from "./pilot.ts";
 import { Exploration } from "./exploration.ts";
 import { Spatial } from "./spatial.ts";
@@ -675,6 +679,14 @@ export class Scheduler {
     };
   }
   private preemptFor(g: Goal) {
+    if (this.active?.goal.restock && g.maintenance?.kind === "food") {
+      const w = this.adapter.snapshot();
+      if (
+        deferFoodTopUp(g, this.active.goal, w) &&
+        !this.survival.wait(this.active.goal, w)
+      )
+        return;
+    }
     // Legacy autonomy queues meals as goals. Yield at the pickup boundary
     // instead of stranding the drop. Stops and danger interrupt independently.
     if (
