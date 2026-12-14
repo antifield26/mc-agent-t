@@ -46,7 +46,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
-| 生存与自我照料 | `pnpm e2e:survival` 实测登录、领粮后中断、进食、撤离、原单交付、真实 DeepSeek 问答与重启复核。`pnpm e2e:upgrade-v0120` 核验旧版成套升级、重启和回退。[发布门槛](docs/releases/v0.13.0.md#发布门槛) |
+| 生存与自我照料 | `pnpm e2e:survival` 实测登录、领粮后中断、进食、撤离、原单交付、真实 DeepSeek 问答与重启复核。`pnpm e2e:survival --with-pilot` 加上出生圈、原版出生保护和已登记的共用箱入口。两轮使用不同的隔离世界。`pnpm e2e:upgrade-v0120` 核验旧版成套升级、重启和回退。[发布门槛](docs/releases/v0.13.0.md#发布门槛) |
 | 地标与跨任务路线 | `pnpm e2e:spatial` 使用真实 DeepSeek 验证岔路、重启、带货、断路、复走和路况私信。`pnpm e2e:upgrade-v0111` 核对真实旧版私人行程、订单、私信、升级、重启和回退。[发布门槛](docs/releases/v0.12.0.md#发布门槛) |
 | 实际路面与旧版带路 | `pnpm e2e:guide-terrain` 用真实 DeepSeek 验证落叶、三层沙地、台阶和公共入口共享范围。`pnpm e2e:upgrade-v0110` 复验 v0.11.0 升级、重启及回退。[地形场景](docs/releases/v0.11.1.md) |
 | 记忆带路、改道、停等和到达核验 | `pnpm e2e:guide` 使用真实 DeepSeek 与两名普通测试玩家。`pnpm e2e:upgrade-v0101` 检查 v0.10.1 地点、订单、箱存和私信的升级、重启与成套回退。[v0.11.0 验收说明](docs/releases/v0.11.0.md#如何验收) |

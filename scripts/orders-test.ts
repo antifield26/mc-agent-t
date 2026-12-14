@@ -37,10 +37,11 @@ const dir = await mkdtemp(resolve("data/fabric/fixture-"));
 const shelter = process.argv.includes("--shelter");
 const dialogueRecovery = process.argv.includes("--dialogue-recovery");
 const dialogue = dialogueRecovery || process.argv.includes("--dialogue");
-const guideTerrain = process.argv.includes("--guide-terrain");
+const survival = process.argv.includes("--survival");
+const survivalPilot = survival && process.argv.includes("--with-pilot");
+const guideTerrain = survivalPilot || process.argv.includes("--guide-terrain");
 const spatial = process.argv.includes("--spatial");
 const guidance = spatial || guideTerrain || process.argv.includes("--guide");
-const survival = process.argv.includes("--survival");
 const cooperation =
   survival || guidance || process.argv.includes("--cooperation");
 const pilotWorld = process.argv.includes("--pilot-world"),
@@ -472,6 +473,7 @@ async function admin(path: string, method = "GET", payload?: unknown) {
 }
 let restockOffline = false;
 async function startAgent() {
+  const awaitingCut = !!cut && !lost;
   const preload = patrol
     ? ["--import", "./scripts/patrol-fault-fixture.ts"]
     : shelter
@@ -523,13 +525,17 @@ async function startAgent() {
   child.stdout?.resume();
   for (let n = 0; n < 200; n++) {
     const health = await admin("health").catch(() => undefined);
+    // A restored order can deposit before the first health poll returns.
+    // The fault proxy only sets lost on an actual server commit. The caller
+    // still verifies the exit, original receipt and resulting inventory.
+    if (awaitingCut && lost) return;
     if (
       health?.online ||
       (agentEnv.SESSION_MODE === "dynamic" &&
         health?.session?.state === "empty")
     )
       return;
-    if (child.exitCode !== null)
+    if (child.exitCode !== null || child.signalCode !== null)
       throw Error("Agent stopped: " + output.slice(-1200));
     await delay(200);
   }
@@ -806,7 +812,10 @@ fixtureTest: try {
   command("forceload add -32 -32 31 31");
   await delay(1000);
   command("fill -22 68 -22 22 68 22 minecraft:dirt");
-  command("setworldspawn 0 69 0");
+  // A non-OP can walk through spawn protection, but the designated chest
+  // for the survival pilot must lie beyond its vanilla interaction limit.
+  const spawnZ = survivalPilot ? -20 : 0;
+  command(`setworldspawn 0 69 ${spawnZ}`);
   command("setblock 0 69 2 minecraft:chest");
   command("item replace block 0 69 2 container.0 with minecraft:oak_log 2");
   command("fill 3 69 2 7 69 2 minecraft:oak_log");
@@ -908,7 +917,7 @@ fixtureTest: try {
     const presence = await sendDelivery("presence", {});
     const center = presence.spawn.at;
     assert.equal(presence.spawn.protectionRadius, 16);
-    assert.deepEqual(center, { x: 0, y: 69, z: 0 });
+    assert.deepEqual(center, { x: 0, y: 69, z: spawnZ });
     delete agentEnv.WORK_ZONE;
     agentEnv.SPAWN_PILOT = JSON.stringify({
       version: "guided-public-walk",
@@ -917,8 +926,8 @@ fixtureTest: try {
       protected: [
         {
           dimension: "overworld",
-          min: { x: -16, y: -64, z: -16 },
-          max: { x: 16, y: 319, z: 16 },
+          min: { x: -16, y: -64, z: spawnZ - 16 },
+          max: { x: 16, y: 319, z: spawnZ + 16 },
         },
         { dimension: "overworld", min: chest.at, max: chest.at },
         {

@@ -510,13 +510,24 @@ export async function executeShelter(
         return;
       }
       const { action } = next;
-      job.pending = journal(ctx, action, w);
-      if (job.pending) checkpoint();
       try {
-        await ctx.skills.run(action, signal, g.confirmed, g.id, {
-          ...job.policy,
-          clearingRemaining: job.policy.clearingLimit - job.cleared,
-        });
+        await ctx.skills.run(
+          action,
+          signal,
+          g.confirmed,
+          g.id,
+          {
+            ...job.policy,
+            clearingRemaining: job.policy.clearingLimit - job.cleared,
+          },
+          // Persist the baseline with the action ticket, after all async
+          // checks. An earlier interruption can change inventory (a meal)
+          // without having issued any construction action.
+          async () => () => {
+            job.pending = journal(ctx, action, ctx.adapter.snapshot());
+            if (job.pending) checkpoint();
+          },
+        );
         signal.throwIfAborted();
       } catch (error) {
         signal.throwIfAborted();
@@ -564,6 +575,8 @@ export async function executeShelter(
         }
         throw new ShelterWait("site", why);
       }
+      if (action.id !== "moveTo" && action.id !== "equipItem" && !job.pending)
+        throw new ShelterWait("verify", "缺少施工动作派发记录");
       if (job.pending && !(await waitForEffect(ctx, job.pending, signal)))
         throw new ShelterWait("verify", "动作结果或资源用量无法核实");
       commit(ctx, g, action);

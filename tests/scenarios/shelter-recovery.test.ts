@@ -190,6 +190,85 @@ test.each([
   },
 );
 
+test("a meal during the last permit check resumes the same shelter without a phantom write", async () => {
+  const cfg = { ...fixtureConfig(), SELF_CARE: true };
+  const adapter = new MockAdapter(cfg.world);
+  adapter.terrain.clear();
+  adapter.world.inventory = { oak_planks: 64, torch: 1, oak_door: 1, bread: 5 };
+  const store = new Store(":memory:");
+  const scheduler = new Scheduler(cfg, adapter, store);
+  vi.spyOn(scheduler.llm, "understandShelter").mockResolvedValue({
+    model: "fixture",
+    value: { kind: "build", material: "oak_planks", summary: "建造带灯小屋" },
+  });
+  vi.spyOn(scheduler.llm, "chooseShelter").mockImplementation(async (view) => ({
+    model: "fixture",
+    value: {
+      kind: "plan",
+      siteId: (view as { sites: { id: string }[] }).sites[0].id,
+      material: "oak_planks",
+    },
+  }));
+  let interrupted = false;
+  scheduler.skills.requestPermit = async (action) => {
+    if (action.id !== "placeBlock" || interrupted) return;
+    interrupted = true;
+    adapter.world.food = 16;
+  };
+  const pendingWhenEating: boolean[] = [];
+  store.events.on("change", (kind) => {
+    if (kind === "survival.eat") {
+      const [goal] = store.goals();
+      pendingWhenEating.push(
+        !!goal.shelter?.pending || !!store.ledger.pending(goal.id).length,
+      );
+    }
+  });
+  const set = adapter.set.bind(adapter);
+  let firstWrite;
+  vi.spyOn(adapter, "set").mockImplementationOnce((at, block) => {
+    const [saved] = store.goals();
+    firstWrite = {
+      action: saved.shelter?.pending?.action.id,
+      bread: saved.shelter?.pending?.inventory.bread,
+      tickets: store.ledger.pending(saved.id).map((s) => s.kind),
+    };
+    set(at, block);
+  });
+  scheduler.start();
+  try {
+    const g = scheduler.submitShelter(
+      "建一座带灯木屋",
+      randomUUID(),
+      "TestOwner",
+    );
+    await expect
+      .poll(() => ["succeeded", "paused", "failed"].includes(g.state), {
+        timeout: 5000,
+      })
+      .toBe(true);
+    expect(interrupted).toBe(true);
+    expect(pendingWhenEating).toEqual([false]);
+    expect(firstWrite).toEqual({
+      action: "placeBlock",
+      bread: 4,
+      tickets: ["skill"],
+    });
+    expect(g.state, g.reason).toBe("succeeded");
+    expect(adapter.world.inventory.bread).toBe(4);
+    expect(store.goals().map((saved) => saved.id)).toEqual([g.id]);
+    expect(
+      store.history(g.id, 500).filter((e) => e.kind === "survival.resume"),
+    ).toHaveLength(1);
+    expect(g.shelter!.built).toHaveLength(57);
+    expect(g.shelter!.pending).toBeUndefined();
+    expect(store.ledger.pending(g.id)).toEqual([]);
+  } finally {
+    await scheduler.close();
+    store.close();
+  }
+});
+
 test.each(["flexible", "specified"] as const)(
   "a material shortage is resolved under the original shelter order: %s",
   async (preference) => {
