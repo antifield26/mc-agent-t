@@ -211,7 +211,12 @@ export interface MinecraftAdapter {
     skip?: Pos[],
     accept?: (at: Pos) => boolean,
   ): Pos | undefined;
-  observedPath?(at: Pos, collect: boolean, exact?: boolean): string | undefined;
+  observedPath?(
+    at: Pos,
+    collect: boolean,
+    exact?: boolean,
+    timeoutMs?: number,
+  ): string | undefined;
   act(
     action: Action,
     signal: AbortSignal,

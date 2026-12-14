@@ -700,6 +700,31 @@ fixtureTest: try {
       center,
       protected: [],
     });
+    // Optionally replay a randomized spawn on a disposable copy. The
+    // fixture must already have clear standing room and solid ground there.
+    if (process.env.MC_TRIAL_OFFSET) {
+      const offset = JSON.parse(process.env.MC_TRIAL_OFFSET) as number[];
+      assert(
+        Array.isArray(offset) &&
+          offset.length === 3 &&
+          offset.every((n) => Number.isSafeInteger(n) && Math.abs(n) <= 16),
+      );
+      const start = new Vec3(
+        center.x + offset[0],
+        center.y + offset[1],
+        center.z + offset[2],
+      );
+      const block = (dy: number) => worker.bot.blockAt(start.offset(0, dy, 0));
+      await until(() => !!block(0), "load replica starting point");
+      assert.equal(block(-1)?.boundingBox, "block");
+      assert.equal(block(0)?.name, "air");
+      assert.equal(block(1)?.name, "air");
+      command(`tp lofii ${start.x + 0.5} ${start.y} ${start.z + 0.5}`);
+      await until(
+        () => worker.bot.entity.position.floored().equals(start),
+        "replay original starting point",
+      );
+    }
     command("give lofii oak_log 16");
     command("give lofii torch 1");
     command("give lofii oak_door 1");

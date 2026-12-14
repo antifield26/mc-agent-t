@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import {
+  careDraft,
+  dialogueDecision,
+} from "../../packages/engine/cognition/dialogue.ts";
+import {
   assess,
   careLimits,
   escapeStep,
@@ -352,6 +356,28 @@ test("model replies must cover current facts without duplicates, stale claims, o
     const { s, a } = f;
     Object.assign(a.world, { online: true, inventory: { apple: 4 } });
     const first = s.survival.facts().required;
+    const model = {
+      kind: "self_care",
+      lead: "rations",
+      vitals: "hunger_first",
+      rations: "count",
+      retreat: "action_first",
+      includeMeal: false,
+    } as const;
+    const ordered = careDraft(s.survival.facts(), model);
+    expect(s.survival.answer(ordered)).toEqual({
+      fromModel: true,
+      message: first[1][1] + first[0][1] + first[2][0],
+    });
+    expect(
+      dialogueDecision.safeParse({
+        decision: { ...model, lead: "private position" },
+      }).success,
+    ).toBe(false);
+    expect(
+      dialogueDecision.safeParse({ decision: { ...model, message: "secret" } })
+        .success,
+    ).toBe(false);
     const draft = first.map((group) => group.at(-1)!).reverse();
     expect(s.survival.answer(draft)).toEqual({
       fromModel: true,
@@ -375,6 +401,11 @@ test("model replies must cover current facts without duplicates, stale claims, o
     expect(changed.message).toContain("1/4");
     expect(changed.message).toContain("敌对生物");
     expect(changed.message).not.toContain("可以正常工作");
+    const riskReply = s.survival.answer(
+      careDraft(s.survival.facts(), { ...model, lead: "retreat" }),
+    );
+    expect(riskReply.fromModel).toBe(true);
+    expect(riskReply.message).toMatch(/^我先停下观察，是因为遇到了敌对生物/);
     a.world.online = false;
     expect(s.survival.answer(draft).message).not.toContain("/20");
   } finally {

@@ -41,7 +41,11 @@ export const dialogueDecision = z.strictObject({
     placeDecision,
     z.strictObject({
       kind: z.literal("self_care"),
-      sentences: z.array(phrase).min(1).max(5).optional(),
+      lead: z.enum(["vitals", "rations", "work", "retreat", "meal"]),
+      vitals: z.enum(["health_first", "hunger_first"]),
+      rations: z.enum(["fraction", "count"]),
+      retreat: z.enum(["cause_first", "action_first"]),
+      includeMeal: z.boolean(),
     }),
     z.strictObject({
       kind: z.literal("guide_control"),
@@ -85,6 +89,29 @@ export const dialogueDecision = z.strictObject({
   ]),
 });
 export type Decision = z.infer<typeof dialogueDecision>["decision"];
+// Let the model compose its answer using stable choices, without requiring
+// it to transcribe any measurements or punctuation. Only the original
+// observation is used here. The runtime validates it against a fresh one.
+export function careDraft(
+  facts: { required: string[][]; meal?: string } | undefined,
+  d: Extract<Decision, { kind: "self_care" }>,
+) {
+  if (!facts || facts.required.length < 3) return;
+  const [vitals, rations, work, retreat] = facts.required;
+  const choices = new Map<string, string>([
+    ["vitals", vitals[d.vitals === "health_first" ? 0 : 1]],
+    ["rations", rations[d.rations === "fraction" ? 0 : 1]],
+    ["work", work[0]],
+  ]);
+  if (retreat)
+    choices.set("retreat", retreat[d.retreat === "cause_first" ? 0 : 1]);
+  if (facts.meal && (d.includeMeal || d.lead === "meal"))
+    choices.set("meal", facts.meal);
+  const first = choices.get(d.lead);
+  if (!first) return [...choices.values()];
+  choices.delete(d.lead);
+  return [first, ...choices.values()];
+}
 export const itemName = {
   stone_pickaxe: "石镐",
   oak_log: "橡木原木",

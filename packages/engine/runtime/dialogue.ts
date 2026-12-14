@@ -4,6 +4,7 @@ import {
   type Decision,
   type DialogueStep,
   type aidOffers,
+  careDraft,
   itemName,
 } from "../cognition/dialogue.ts";
 import { type Goal, terminal } from "../contracts.ts";
@@ -433,7 +434,7 @@ export class Dialogue {
       throw Error("等待复核现场");
     let reply: string;
     if (d.kind === "self_care") {
-      const reply = h.survival.answer(d.sentences);
+      const reply = h.survival.answer(careDraft(context.selfCare, d));
       this.finish(u, model.model, d.kind, reply.message, reply.fromModel);
       return;
     }

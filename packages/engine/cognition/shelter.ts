@@ -197,7 +197,12 @@ export function observeShelterSites(
         Math.abs(site.anchor.x - anchor.x) < 5 &&
         Math.abs(site.anchor.z - anchor.z) < 5,
     );
-  let probesLeft = 24;
+  // A distant entrance can require more than one short pathfinder slice.
+  // Share the original time budget across the probes in each pass.
+  const maxProbes = 24,
+    sliceMs = 55;
+  let probesLeft = maxProbes,
+    searchMs = maxProbes * sliceMs;
   for (const anchor of anchors) {
     if (overlaps(anchor)) continue;
     const clearing = inspectSite(adapter, w, anchor, policy);
@@ -211,7 +216,8 @@ export function observeShelterSites(
       break;
   }
   if (!candidates.length) {
-    probesLeft = 24;
+    probesLeft = maxProbes;
+    searchMs = maxProbes * sliceMs;
     withClearing.sort((a, b) => a.clearing.length - b.clearing.length);
     for (const { anchor, clearing } of withClearing) {
       if (!overlaps(anchor)) tryApproaches(anchor, clearing);
@@ -241,8 +247,13 @@ export function observeShelterSites(
       .sort((a, b) => a.distance - b.distance);
     for (const site of options) {
       if (adapter.observedPath) {
-        if (probesLeft-- <= 0) return;
-        const path = adapter.observedPath(entrance(site), false, true);
+        if (probesLeft-- <= 0 || searchMs <= 0) return;
+        const long = policy.buildZone.circle && site.distance > 24;
+        const timeout = Math.min(searchMs, sliceMs * (long ? 4 : 1));
+        const start = performance.now();
+        const path = adapter.observedPath(entrance(site), false, true, timeout);
+        searchMs -= Math.ceil(performance.now() - start);
+        if (searchMs <= 0) probesLeft = 0;
         if (!path) continue;
         const steps: unknown = JSON.parse(path);
         if (Array.isArray(steps)) site.pathLength = steps.length;
@@ -486,6 +497,15 @@ export function nextShelterAction(
   for (const { item } of remaining) needed[item] = (needed[item] ?? 0) + 1;
   for (const [item, count] of Object.entries(needed))
     if ((w.inventory[item] ?? 0) < count) return obtain(item, count);
+  // Approach the surveyed entrance before asking the placement pathfinder
+  // to find a visible face. The next action checks the site again on arrival.
+  const door = entrance(plan.site);
+  if (
+    policy.buildZone.circle &&
+    inside(door, policy.buildZone, w.dimension) &&
+    distance(w.at, door) > 8
+  )
+    return action({ id: "moveTo", args: { at: door, exact: true } });
   if (pending.length)
     return action({ id: "clearShelterBlock", args: pending[0] });
   return action({ id: "placeBlock", args: remaining[0] });

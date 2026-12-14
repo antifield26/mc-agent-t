@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  entrance,
   nextShelterAction,
   observeShelterMaterials,
   observeShelterSites,
@@ -29,6 +30,57 @@ const policy: ShelterPolicy = {
   clearingBlocks: ["dirt"],
 };
 const raisedDirt: Pos = { x: 2, y: 64, z: 2 };
+
+test("long pilot approaches use the surveyed entrance and recheck the site before placement", () => {
+  const limits: number[] = [];
+  class RoutedAdapter extends MockAdapter {
+    observedPath(
+      _at: Pos,
+      collect: boolean,
+      exact?: boolean,
+      timeoutMs?: number,
+    ) {
+      expect(collect).toBe(false);
+      expect(exact).toBe(true);
+      limits.push(timeoutMs!);
+      return "[]";
+    }
+  }
+  const adapter = new RoutedAdapter();
+  adapter.start();
+  adapter.world.inventory = { oak_planks: 64, torch: 1, oak_door: 1 };
+  adapter.world.at = { x: -35, y: 64, z: 1 };
+  const distant = {
+    ...policy,
+    buildZone: {
+      ...buildZone,
+      min: { x: -40, y: 64, z: -1 },
+      max: { x: 5, y: 66, z: 5 },
+      circle: { x: 0, z: 0, radius: 96 },
+    },
+  };
+  const observed = observeShelterSites(adapter, adapter.snapshot(), {
+    ...policy,
+    buildZone: { ...buildZone, circle: distant.buildZone.circle },
+  });
+  expect(limits).toEqual([220]);
+  const plan = { site: observed[0], material: "oak_planks" as const };
+  const next = () =>
+    nextShelterAction(plan, adapter, adapter.snapshot(), distant, {
+      cleared: [],
+      built: [],
+    });
+  const at = entrance(plan.site);
+  expect(next()).toEqual({
+    action: { id: "moveTo", args: { at, exact: true } },
+  });
+  adapter.world.at = at;
+  expect(next()).toMatchObject({
+    action: { id: "placeBlock", args: { item: "torch" } },
+  });
+  adapter.set(raisedDirt, "chest");
+  expect(next).toThrow("施工格出现未授权的变化");
+});
 
 test("shelter observation favors clear ground and excludes unapproved obstructions", () => {
   const adapter = new MockAdapter();

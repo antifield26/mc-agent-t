@@ -352,7 +352,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
       return null;
     return { facing: parsedFacing.data, half, open, hinge };
   }
-  observedPath(at: Pos, collect: boolean, exact = false) {
+  observedPath(at: Pos, collect: boolean, exact = false, timeoutMs = 55) {
     const bot = this.bot;
     if (!bot || !this.live) return;
     const target = vec(at);
@@ -367,7 +367,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
       bot.entity.position,
       goal,
       {
-        timeout: 55,
+        timeout: timeoutMs,
         tickTimeout: 25,
         optimizePath: false,
       },
@@ -553,6 +553,13 @@ export class MineflayerAdapter implements MinecraftAdapter {
           )
             throw Error("复查步超出已确认路段");
           const previous = b.pathfinder.movements;
+          const dimension = b.game.dimension;
+          const reached = () =>
+            !signal.aborted &&
+            this.live &&
+            this.bot === b &&
+            b.game.dimension === dimension &&
+            distance(pos(b.entity.position), target) === 0;
           const rules = walkingRules(b, true, this.cfg.zone);
           const neighbours = rules.getNeighbors.bind(rules);
           rules.getNeighbors = (node) =>
@@ -564,13 +571,20 @@ export class MineflayerAdapter implements MinecraftAdapter {
             await go(target, 0);
             // Path updates can complete before the final position packet
             // after a stop. Never release the controls to the next step early.
-            await until(
-              () => distance(pos(b.entity.position), target) === 0,
-              900,
-            );
+            await until(reached, 900);
           } catch (error) {
-            if (!signal.aborted) this.stop();
-            throw error;
+            if (!signal.aborted && this.bot === b) this.stop();
+            // A late path recalculation can report NoPath after the final
+            // position update. Only accept an exact, stationary landing in
+            // the same session. Do not retry or credit a cancelled step.
+            if (
+              !(error instanceof Error) ||
+              error.name !== "NoPath" ||
+              !reached()
+            )
+              throw error;
+            await delay(150, undefined, { signal });
+            if (!reached() || !this.settled()) throw error;
           } finally {
             b.pathfinder.setMovements(previous);
           }

@@ -52,6 +52,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 | 基础采集、合成和方块放置 | `pnpm e2e --base` 或 `pnpm e2e --placement` |
 | Fabric 身份、委托、补货和入箱凭证 | `pnpm e2e:orders`、`pnpm e2e:restock` |
 | 自然语言庇护所、重新选址与断线续建 | `pnpm e2e:shelter`。模型配置及真实模型复验命令见 [v0.4.0 发布说明](docs/releases/v0.4.0.md) |
+| 出生圈自主建造 | `pnpm e2e:pilot` 读取 `MC_TRIAL_WORLD` 指定的停服世界副本。可以用 `MC_TRIAL_OFFSET` 重放随机出生落点，值为相对出生点的整数数组 `[dx,dy,dz]`，各轴偏移至多 16 格。夹具在 Agent 启动前确认脚下有支撑、脚部与头部为空气，不平整现场。 |
 | 营地值守、低血量接续与中断核对 | `pnpm e2e:patrol`，可加入 `--real-model` 使用真实模型；从 v0.4 的配套回退使用 `pnpm e2e:upgrade-v040` |
 | 旧版数据库与 Fabric 配套回退 | `pnpm e2e:upgrade` 从 v0.2.0 验证，`pnpm e2e:upgrade-v030` 从 v0.3.0 验证。需保留对应 Git 标签和旧版 Fabric JAR |
 

@@ -436,7 +436,7 @@ export class Survival {
           : "";
       required.push([
         `最近一次遇到${last.cause}，${move}。${resumed}`,
-        `上次是因为${last.cause}，我${move}。${resumed}`,
+        `我${move}，是因为遇到了${last.cause}。${resumed}`,
       ]);
     }
     return {
