@@ -50,6 +50,48 @@ test("a late NoPath needs an exact stationary landing without a second dispatch"
   );
 });
 
+test("an exact landing may take more than 150 ms to settle, with no retry", async () => {
+  const { act, entity, pathfinder } = crossing();
+  entity.velocity.x = 0.04;
+  const run = act();
+  const timer = setTimeout(() => {
+    entity.velocity.x = 0;
+  }, 225);
+  try {
+    await expect(run).resolves.toBeUndefined();
+    expect(pathfinder.goto).toHaveBeenCalledTimes(1);
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+test.each([
+  "stays in motion",
+  "leaves then returns",
+  "session ends",
+  "aborted while waiting",
+])("does not credit a delayed landing that %s", async (reason) => {
+  const { act, entity, bot, controller, pathfinder } = crossing();
+  entity.velocity.x = 0.04;
+  const run = act();
+  const a = setTimeout(() => {
+    if (reason === "leaves then returns") entity.position.x = 2.2;
+    if (reason === "session ends") bot.game.dimension = "the_end";
+    if (reason === "aborted while waiting") controller.abort();
+  }, 100);
+  const b = setTimeout(() => {
+    entity.position.x = 1.5;
+    if (reason !== "stays in motion") entity.velocity.x = 0;
+  }, 350);
+  try {
+    await expect(run).rejects.toThrow();
+    expect(pathfinder.goto).toHaveBeenCalledTimes(1);
+  } finally {
+    clearTimeout(a);
+    clearTimeout(b);
+  }
+});
+
 test.each(["pushed", "falling", "cancelled", "dimension", "GoalChanged"])(
   "a late landing does not count when %s",
   async (reason) => {

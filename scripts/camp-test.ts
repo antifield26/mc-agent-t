@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Bot } from "mineflayer";
@@ -16,6 +16,7 @@ type Fixture = {
   occupied: boolean;
   gather: boolean;
   drift: boolean;
+  cursor: boolean;
   lighting: boolean;
   resume: (id: string) => Promise<void>;
   owner: Session;
@@ -363,6 +364,35 @@ export async function runCamp(f: Fixture) {
         );
       }
     }
+    if (f.cursor) {
+      assert.equal(
+        await readFile(join(f.dir, "cursor-parked"), "utf8"),
+        "oak_planks 4",
+      );
+      assert.equal(done.world.inventory.oak_planks, 3);
+      const crafts = db
+        .prepare(
+          "SELECT count(*) n FROM events WHERE kind='shelter.action' AND goal=? AND json_extract(detail,'$.action.args.item')='oak_planks' AND json_extract(detail,'$.action.id')='craftItem'",
+        )
+        .get(id);
+      assert.equal(crafts?.n, 16);
+      assert.equal(
+        db
+          .prepare(
+            "SELECT count(*) n FROM events WHERE goal=? AND kind='skill.fail' AND json_extract(detail,'$.id')='craftItem'",
+          )
+          .get(id)?.n,
+        0,
+      );
+      assert.equal(
+        db
+          .prepare(
+            "SELECT count(*) n FROM events WHERE kind='connection.lost' AND json_extract(detail,'$')='Reconciling inventory with the server'",
+          )
+          .get()?.n,
+        0,
+      );
+    }
     const door = db
       .prepare(
         "SELECT json_extract(detail,'$.action.args.table') station FROM events WHERE kind='shelter.action' AND goal=? AND json_extract(detail,'$.action.id')='craftItem' AND json_extract(detail,'$.action.args.item')='oak_door'",
@@ -389,6 +419,7 @@ export async function runCamp(f: Fixture) {
     coal: done.pilot.resources.coal.total,
     fromBreadOnly: f.gather,
     toolRechecked: f.drift,
+    cursorRecovered: f.cursor,
     waitedForLighting: f.lighting,
     doorsCrafted: 3,
     doorInstalled: 1,

@@ -281,6 +281,19 @@ export class Spatial {
     return steps.slice(cut + 1);
   }
 
+  // Delivery privacy follows the destination, regardless of which
+  // movement strategy reached it. Collection trips use their existing scope.
+  publishSupply(view: RoadView, origin: Pos, target: Pos, steps: Crossing[]) {
+    const destination = this.cfg.chest;
+    const delivery =
+      (destination && same(destination.at, target)) ||
+      this.adapter.blockAt(target) === "chest";
+    this.publish(
+      view,
+      delivery ? this.publicApproach(origin, target, steps) : steps,
+    );
+  }
+
   // Long direct deliveries keep their existing movement and time budget.
   // Record only adjacent physics samples between dispatch and a confirmed
   // arrival at the communal chest. A pathfinder proposal is never evidence.
@@ -330,7 +343,7 @@ export class Spatial {
           distance(last, target) <= 1 &&
           this.adapter.blockAt(target) === "chest"
         )
-          this.publish(view, steps);
+          this.publishSupply(view, w.at, target, steps);
       },
     };
   }

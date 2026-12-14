@@ -380,6 +380,53 @@ test("a direct delivery requires a complete physical trace to the specified ches
   expect(book.summary().total).toBe(0);
 });
 
+test.each([
+  { origin: 2, target: 18, edges: 7, first: 10 },
+  { origin: 2, target: 7, edges: 0, first: 0 },
+  { origin: 0, target: 18, edges: 17, first: 0 },
+])(
+  "a native chest delivery from $origin shares only the eligible end of the trace",
+  ({ origin, target: dest, edges, first }) => {
+    const { a, config, store } = setup();
+    const target = at(dest);
+    config.chest = { at: target, dimension: "overworld", world: "simulation" };
+    const spatial = new Spatial(store, config, a, () => 16);
+    a.set(target, "chest");
+    a.world.at = at(origin);
+    const tracker = spatial.trackDelivery(a.snapshot(), target)!;
+    for (let x = origin + 1; x < dest; x++)
+      a.events.emit("walked", at(x), "overworld");
+    a.world.at = at(dest - 1);
+    tracker.finish(a.snapshot());
+    tracker.close();
+    expect(spatial.summary().walks).toBe(edges);
+    expect(
+      store.db
+        .prepare("SELECT x FROM road_edges ORDER BY x")
+        .all()
+        .map((r) => r.x),
+    ).toEqual(Array.from({ length: edges }, (_, i) => first + i));
+  },
+);
+
+test.each([0, 2])(
+  "a short loaded delivery from %i applies the chest approach boundary",
+  async (origin) => {
+    const { a, config, trips, store } = setup();
+    const target = at(10);
+    config.chest = { at: target, dimension: "overworld", world: "simulation" };
+    a.set(target, "chest");
+    a.world.at = at(origin);
+    await trips.approach("private-start", target, true, true, signal);
+    expect(a.world.at).toEqual(at(9));
+    const xs = store.db
+      .prepare("SELECT x FROM road_edges ORDER BY x")
+      .all()
+      .map((r) => r.x);
+    expect(xs).toEqual(origin === 0 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [7, 8]);
+  },
+);
+
 test("a paused sharing policy cannot publish or activate hints and does not rewrite prior evidence", () => {
   const { a, book, config, store, share } = setup();
   share("guide", west);

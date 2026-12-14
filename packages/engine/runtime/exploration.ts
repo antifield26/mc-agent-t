@@ -279,8 +279,7 @@ export class Exploration {
           if (!verified) throw Error("待核对 · 直达箱子的路面已变");
           steps.push(verified);
         }
-        const spatial = this.skills.spatial;
-        spatial?.publish(initial, spatial.publicApproach(w.at, target, steps));
+        this.skills.spatial?.publishSupply(initial, w.at, target, steps);
         if (r.failures) {
           r.next = 0;
           r.failures = 0;
@@ -401,7 +400,12 @@ export class Exploration {
             trip.continuous !== false &&
             crossings.length === trip.trail.length - 1
           )
-            this.skills.spatial?.publish(view, crossings);
+            this.skills.spatial?.publishSupply(
+              view,
+              trip.trail[0],
+              target,
+              crossings,
+            );
           if (!cargo && trip.continuous !== false) {
             r.paths = r.paths
               .filter((p) => !same(p.from, trip.trail[0]))

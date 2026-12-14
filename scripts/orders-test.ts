@@ -502,6 +502,10 @@ async function startAgent() {
     : shelter
       ? ["--import", "./scripts/shelter-fault-fixture.ts"]
       : [];
+  if (spatial && process.argv.includes("--miss-probe"))
+    preload.push("--import", "./scripts/spatial-probe-fixture.ts");
+  if (camp && process.argv.includes("--cursor-drift"))
+    preload.push("--import", "./scripts/camp-cursor-fixture.ts");
   if (camp && process.argv.includes("--tool-drift"))
     preload.push("--import", "./scripts/camp-tool-fixture.ts");
   if (workChoice && !realModel) {
@@ -704,6 +708,7 @@ fixtureTest: try {
       occupied: process.argv.includes("--occupied"),
       gather: process.argv.includes("--gather"),
       drift: process.argv.includes("--tool-drift"),
+      cursor: process.argv.includes("--cursor-drift"),
       lighting: process.argv.includes("--lighting"),
       resume: async (id) => {
         await admin("goals/" + id + "/resume", "POST", {});
@@ -1106,6 +1111,7 @@ fixtureTest: try {
       else if (spatial)
         await runSpatial({
           ...common,
+          missedProbe: process.argv.includes("--miss-probe"),
           restart: async () => {
             const ended = once(child!, "exit");
             child!.kill();

@@ -26,6 +26,7 @@ import {
   placeBlock,
 } from "./block-actions.ts";
 import { recipes } from "../cognition/recipes.ts";
+import { trackCraftResult } from "./craft-result.ts";
 import { easyAuthLogin } from "./easyauth.ts";
 import { burning, hostileMob, careLimits } from "../cognition/survival.ts";
 const pos = (p: Pos) => ({
@@ -583,8 +584,15 @@ export class MineflayerAdapter implements MinecraftAdapter {
               !reached()
             )
               throw error;
-            await delay(150, undefined, { signal });
-            if (!reached() || !this.settled()) throw error;
+            // A single 150 ms snapshot can still show residual velocity
+            // under load. Stop immediately if we leave the target cell.
+            let still = 0;
+            for (let i = 0; i < 8 && still < 2; i++) {
+              await delay(75, undefined, { signal });
+              if (!reached()) throw error;
+              still = this.settled() ? still + 1 : 0;
+            }
+            if (still < 2) throw error;
           } finally {
             b.pathfinder.setMovements(previous);
           }
@@ -707,8 +715,11 @@ export class MineflayerAdapter implements MinecraftAdapter {
             );
           });
           if (!r) throw Error("Recipe unavailable");
+          const dispatch = await beforeWrite?.(signal);
+          signal.throwIfAborted();
           const prior = count(a.args.item);
-          if (beforeWrite) (await beforeWrite(signal))();
+          const finish = trackCraftResult(b, a.args.item);
+          dispatch?.();
           try {
             await b.craft(
               r,
@@ -719,7 +730,12 @@ export class MineflayerAdapter implements MinecraftAdapter {
             );
             await b.waitForTicks(5);
             signal.throwIfAborted();
-            await until(() => count(a.args.item) > prior, 3500);
+            const complete = () =>
+              !b.inventory.selectedItem &&
+              count(a.args.item) === prior + expected.makes;
+            if (!complete())
+              await finish?.(signal, () => this.live && this.bot === b);
+            await until(complete, 3500);
           } catch (err) {
             // Re-read the authoritative inventory before another recipe can consume anything.
             if (!signal.aborted && this.bot === b) this.reconcileInventory();

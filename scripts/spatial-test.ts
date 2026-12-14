@@ -12,7 +12,7 @@ const arm = (x: number) =>
   [-3, -2, -1, 0].map((z) => cell(x, z)).concat([cell(0, 0), cell(0, 1)]);
 
 export async function runSpatial(
-  f: Fixture & { restart: () => Promise<void> },
+  f: Fixture & { restart: () => Promise<void>; missedProbe: boolean },
 ) {
   const player = f.owner,
     who = player.bot.username;
@@ -247,8 +247,8 @@ export async function runSpatial(
     ),
   );
   assert.deepEqual(Object.keys(stages), labels);
-  // Beyond the cargo round-trip budget the normal direct movement remains
-  // a single action. Only actual physics samples can add directed edges.
+  // A successful native probe yields one movement. A missed probe can
+  // still prove this exact direct path, checking one step at a time.
   f.command("tp " + who + " 2.5 69 3.5");
   f.command("tp lofii -0.5 69 -12.5");
   f.command("give lofii oak_log 2");
@@ -266,11 +266,41 @@ export async function runSpatial(
     (g) => g.restock && !far.goals.some((p) => p.id === g.id),
   )!;
   assert.equal(job.state, "succeeded", job.reason);
-  const directMoves = moves(job.id).length;
-  assert.equal(directMoves, 1);
+  const path = moves(job.id),
+    directMoves = path.length;
+  const recorded = db((sql) =>
+    sql
+      .prepare("SELECT detail FROM events WHERE goal=? AND kind='route.direct'")
+      .all(job.id),
+  );
+  if (f.missedProbe) assert.equal(recorded.length, 1);
+  if (recorded.length) {
+    assert.equal(recorded.length, 1);
+    assert.deepEqual(JSON.parse(String(recorded[0].detail)), {
+      walked: 15,
+      steps: 15,
+    });
+    assert.deepEqual(path, [
+      ...Array.from({ length: 13 }, (_, i) => cell(-1, i - 12)),
+      cell(0, 0),
+      cell(0, 1),
+    ]);
+  } else assert.equal(directMoves, 1);
   const learned = after.spatial!.walks - far.spatial!.walks;
-  assert(learned >= 10);
+  assert.equal(learned, 7);
+  assert.equal(
+    db(
+      (sql) =>
+        sql
+          .prepare(
+            "SELECT count(*) n FROM road_edges WHERE abs(x)+abs(z-2)>8 OR abs(u)+abs(w-2)>8",
+          )
+          .get()?.n,
+    ),
+    0,
+  );
   const direct = {
+    missedProbe: f.missedProbe,
     directMoves,
     verifiedSteps: learned,
     stock: await f.countChest("oak_log"),
