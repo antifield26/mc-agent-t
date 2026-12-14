@@ -34,6 +34,4 @@ The tested stack uses Minecraft Java 26.1.2, JDK 25, Fabric Loader 0.20.1, Fabri
 - [Player guide](player-guide.md) and [architecture](architecture/overview.md)
 - [Contributing](../CONTRIBUTING.md) and [private security reports](../SECURITY.md)
 
-The public history starts from a sanitized snapshot of v0.12.0. Earlier release hashes refer to the original builds. Historical tags, game files, deployment secrets and production backups are excluded.
-
 [MIT license](../LICENSE) · [中文主页](../README.md)

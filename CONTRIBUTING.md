@@ -40,30 +40,27 @@ pnpm build
 
 ## 隔离服验收
 
-公开历史始于 v0.12.0 源码快照。旧标签、旧版配套 JAR 及生产世界副本不会随克隆提供。升级回退测试需单独持有对应发行件。真实模型测试会发送测试对话并消耗 API 额度。首次贡献可先运行上方离线检查。
+升级与回退测试需要旧标签及配套发行件。[验收索引](docs/validation.md)标明公开仓库可复现的范围。真实模型测试会向供应商发送测试对话并消耗 API 额度。请只在独立世界使用虚构测试身份和数据。
 
 Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已接受的 EULA 文件。默认路径为 `data/live-fixture/server.jar` 和 `data/live-fixture/eula.txt`，可用 `MC_TEST_JAR` 和 `MC_TEST_EULA` 指定。Fabric 验收另外需要 Python 3.11 或更新版本，并先运行 `pnpm build:fabric`。
 
 | 变更 | 隔离验收 |
 | --- | --- |
-| 生存与自我照料 | `pnpm e2e:survival` 实测登录、领粮后中断、进食、撤离、原单交付、真实 DeepSeek 问答与重启复核。`pnpm e2e:survival --with-pilot` 加上出生圈、原版出生保护和已登记的共用箱入口。`pnpm e2e:survival --refill` 从普通面包缺货开始，核实私信、分两次补货和当天累计。三轮使用独立的隔离世界。`pnpm e2e:upgrade-v0120` 核验旧版成套升级、重启和回退。[发布门槛](docs/releases/v0.13.0.md#发布门槛) |
-| 地标与跨任务路线 | `pnpm e2e:spatial` 使用真实 DeepSeek 验证岔路、重启、带货、断路、复走和路况私信。`pnpm e2e:upgrade-v0111` 核对真实旧版私人行程、订单、私信、升级、重启和回退。[发布门槛](docs/releases/v0.12.0.md#发布门槛) |
-| 实际路面与旧版带路 | `pnpm e2e:guide-terrain` 用真实 DeepSeek 验证落叶、三层沙地、台阶和公共入口共享范围。`pnpm e2e:upgrade-v0110` 复验 v0.11.0 升级、重启及回退。[地形场景](docs/releases/v0.11.1.md) |
-| 记忆带路、改道、停等和到达核验 | `pnpm e2e:guide` 使用真实 DeepSeek 与两名普通测试玩家。`pnpm e2e:upgrade-v0101` 检查 v0.10.1 地点、订单、箱存和私信的升级、重启与成套回退。[v0.11.0 验收说明](docs/releases/v0.11.0.md#如何验收) |
-| 普通玩家邀请、共同补货与地点回忆 | `pnpm e2e:cooperation` 用真实 DeepSeek 在同一世界完成双登录，`pnpm e2e:upgrade-v091` 验证从 v0.9.1 升级、重启与成套回退。见 [v0.10.0 验收说明](docs/releases/v0.10.0.md)。 |
-| 自然语言下单、改案及跨登录通知 | `pnpm e2e:dialogue` 使用真实 DeepSeek 和四句现场措辞。`pnpm e2e:dialogue-recovery` 复核制作和交付中断。`pnpm e2e:upgrade-v080` 检查配套升级与回退。见 [v0.9.0 验收说明](docs/releases/v0.9.0.md) |
-| 基础采集、合成和方块放置 | `pnpm e2e --base` 或 `pnpm e2e --placement` |
-| Fabric 身份、委托、补货和入箱凭证 | `pnpm e2e:orders`、`pnpm e2e:restock` |
-| 自然语言庇护所、重新选址与断线续建 | `pnpm e2e:shelter`。模型配置及真实模型复验命令见 [v0.4.0 发布说明](docs/releases/v0.4.0.md) |
+| 生存与自我照料 | `pnpm e2e:survival` 核实领粮、丢失回执、进食、避险、原单交付与追问。另开两轮，分别加 `--with-pilot` 和 `--refill` 验证出生保护与缺货后分批领取。 |
+| 地标、路线与带路 | `pnpm e2e:spatial`、`pnpm e2e:guide-terrain`、`pnpm e2e:guide` 核实断路复走、地形、双人停等和抵达。 |
+| 跨登录协作和订单 | `pnpm e2e:cooperation`、`pnpm e2e:dialogue`、`pnpm e2e:dialogue-recovery` 核实分工、地点、改单及制作交付中断。 |
+| 基础采集、合成和放置 | `pnpm e2e --base` 或 `pnpm e2e --placement` |
+| Fabric 身份、委托、补货和入箱凭证 | `pnpm e2e:session`、`pnpm e2e:orders`、`pnpm e2e:restock` |
+| 庇护所、重新选址与断线续建 | `pnpm e2e:shelter`。真实模型配置见[庇护所复验](docs/releases/v0.4.0.md)。 |
 | 出生圈自主建造 | `pnpm e2e:pilot` 读取 `MC_TRIAL_WORLD` 指定的停服世界副本。可以用 `MC_TRIAL_OFFSET` 重放随机出生落点，值为相对出生点的整数数组 `[dx,dy,dz]`，各轴偏移至多 16 格。夹具在 Agent 启动前确认脚下有支撑、脚部与头部为空气，不平整现场。 |
-| 营地值守、低血量接续与中断核对 | `pnpm e2e:patrol`，可加入 `--real-model` 使用真实模型；从 v0.4 的配套回退使用 `pnpm e2e:upgrade-v040` |
-| 旧版数据库与 Fabric 配套回退 | `pnpm e2e:upgrade` 从 v0.2.0 验证，`pnpm e2e:upgrade-v030` 从 v0.3.0 验证。需保留对应 Git 标签和旧版 Fabric JAR |
+| 值守、探路、工作选择和恢复 | `pnpm e2e:patrol`、`pnpm e2e:duty`、`pnpm e2e:duty-reconnect`、`pnpm e2e:exploration`、`pnpm e2e:route-memory`、`pnpm e2e:work-choice`。真实模型另跑 `pnpm e2e:duty-model` 和 `pnpm e2e:work-model`。 |
+| 升级与回退 | 从 [package.json](package.json) 选择与旧版对应的 `e2e:upgrade` 脚本，核对订单、世界、私信、实物、SQLite 和服务端回执。 |
 
 新增生产入口时应验证配置缺失、认证失败、正常响应和关闭流程。修改游戏动作时，在隔离世界核对实际的方块或背包变化。
 
 ## 发布
 
-以下流程适用于后续正式发行。已有的验收 JSON 指向开源前的原始发行件，不要给本次快照补打同名旧标签。构建时请使用独立检出目录，避免覆盖原有同版本归档。
+使用独立检出目录构建。打包前确认本地标签和发行件属于同一版本，勿覆盖已验收的制品。
 
 发布时先更新根版本与 [CHANGELOG](CHANGELOG.md)，提交候选，并使用 `pnpm release:archive HEAD` 打包该提交。正式发布时为验收通过的同一提交创建 `v<版本>` 标签。随后 `pnpm release:archive` 可从该标签生成源码包、Fabric JAR、发布清单和 SHA-256。打包器在临时目录解开指定提交的归档，从其中的源码与构建脚本编译 Fabric JAR。构建完成后生成两份 SHA-256，最后发布清单。部署凭据、本地数据库和测试世界保存在运行环境。验收证据提交后，在有标签和发行件的工作区运行 `python scripts/verify-release.py <版本>`，示例见[生产手册](docs/deployment/production.md)。
 

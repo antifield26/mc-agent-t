@@ -22,8 +22,6 @@ MC-Agent-T 是一个用 TypeScript 和 Java 开发的 Minecraft Java Edition 生
 | 修改代码或复现隔离服验收 | [开发与发布约定](CONTRIBUTING.md) |
 | 了解长期开发目标和本版交付情况 | [项目愿景](PROJECT.md) · [版本与验收索引](docs/validation.md) |
 
-公开历史从 **v0.12.0** 的脱敏源码快照开始。旧版提交、标签、原始发行件和运营数据未上传。[历史验收记录](docs/validation.md)保留当时的结果与限制。公开快照含新的许可证和构建元数据，重新打包的摘要会与历史发行件不同。
-
 ## v0.13.0 生存与自我照料
 
 lofii 能在出发前查口粮，受威胁时沿实测安全的路短撤，确认现场恢复后续办原单。默认关闭。启用 `SELF_CARE` 后仍需单独授权共用箱领粮。首轮策略只取普通面包，保留箱底 4 个，每个北京时间自然日限领 4 个，累计 12 个。[行为与验收](docs/releases/v0.13.0.md) · [双端配置](docs/reference/configuration.md#生存与领粮)
