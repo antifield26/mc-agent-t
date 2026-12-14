@@ -17,7 +17,8 @@ export function resolveToken(db: string, configured?: string) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
   }
   const token = readFileSync(file, "utf8").trim();
-  if (token.length < 24) throw Error("Invalid local admin token file");
+  if (!/^[!-~]{24,1024}$/.test(token))
+    throw Error("Invalid local admin token file");
   return token;
 }
 export function authorized(candidate: unknown, token: string) {

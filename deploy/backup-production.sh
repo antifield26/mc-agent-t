@@ -3,7 +3,7 @@
 # services are stopped and stdout contains the private backup directory.
 set -Eeuo pipefail
 umask 077
-version=${1:?supply the incoming version, e.g. 0.9.1}
+version=${1:?supply the incoming version}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 root="$HOME/.local/share/mc-agent-t"
 exec 8>"$root/incoming/production-backup.lock"
@@ -105,8 +105,19 @@ dbpath, manifest, version, archive, jar = sys.argv[1:]
 # a link can pass SQLite integrity checks and still be impossible to restore.
 shared = Path.cwd() / "shared"
 for path in chain((shared,), shared.rglob("*")):
-    if path.is_symlink() and not path.resolve(strict=True).is_relative_to(shared):
-        sys.exit("shared backup depends on an external symlink: " + str(path.relative_to(Path.cwd())))
+    if path.is_symlink():
+        sys.exit("shared backup contains an unverified symlink: " + str(path.relative_to(Path.cwd())))
+# A tar entry by name does not establish that it contains the actual data.
+with tarfile.open("minecraft.tgz", "r:gz") as game:
+    if any(not (m.isfile() or m.isdir()) for m in game):
+        sys.exit("world archive contains a link or special file")
+    for name in ("world/level.dat", "mods/" + jar):
+        m = game.getmember(name)
+        if not m.isfile() or m.size == 0:
+            sys.exit("missing game data: " + name)
+    with game.extractfile("mods/" + jar) as stream:
+        if hashlib.file_digest(stream, "sha256").digest() != hashlib.sha256(Path(jar).read_bytes()).digest():
+            sys.exit("archive mod does not match the rollback pair")
 with sqlite3.connect(Path(dbpath).as_uri() + "?mode=ro", uri=True) as db:
     if db.execute("pragma integrity_check").fetchall() != [("ok",)]:
         sys.exit("backup database damaged")

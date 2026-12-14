@@ -26,10 +26,17 @@ def verify(version, directory):
             or manifest["version"] != version or evidence["version"] != version):
         raise ValueError("tag, acceptance record and manifest must identify the same release")
     names = [f"mc-agent-t-{version}.tar.gz", f"mc-agent-orders-{version}.jar"]
+    platform = evidence.get("platform", {})
+    if not isinstance(platform, dict) or any(
+            manifest.get(k) != platform[k] for k in ("minecraft", "fabricLoader", "fabricApi", "easyAuth", "jdk") if k in platform):
+        raise ValueError("release platform differs from the acceptance record")
     entries = []
     for name in names:
         with (directory / name).open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        checksum = directory / (name + ".sha256")
+        if checksum.exists() and checksum.read_bytes() != (digest + "  " + name + "\n").encode("ascii"):
+            raise ValueError("checksum file differs from release artifact: " + name)
         entries.append({"file": name, "sha256": digest})
     expected = sorted(entries, key=lambda entry: entry["file"])
     for record in (manifest, evidence):

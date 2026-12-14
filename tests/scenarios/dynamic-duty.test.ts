@@ -216,6 +216,11 @@ test("authenticated humans control login, grace cancellation and unknown-state r
     worker = true;
     await vi.advanceTimersByTimeAsync(500);
     expect(session.allowed()).toBe(true);
+    const now = Date.now();
+    vi.setSystemTime(now - 1);
+    expect(session.allowed()).toBe(false);
+    expect(session.view().state).toBe("unknown");
+    vi.setSystemTime(now);
     players = [];
     await vi.advanceTimersByTimeAsync(59500);
     expect(close).not.toHaveBeenCalled();

@@ -85,7 +85,11 @@ export function config(env: NodeJS.ProcessEnv) {
         .max(200)
         .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u)
         .optional(),
-      MC_WORLD: z.string().optional(),
+      MC_WORLD: z
+        .string()
+        .min(1)
+        .refine((s) => s === s.trim())
+        .optional(),
       MC_PLAYERS: z.string().default(""),
       MC_PLAYER_UUIDS: z.string().default(""),
       SPAWN_PILOT: z.string().optional(),
@@ -125,7 +129,12 @@ export function config(env: NodeJS.ProcessEnv) {
       DB_PATH: z.string().default("data/agent.sqlite"),
       API_KEY: z.string().optional(),
       MODEL: z.string().optional(),
-      ADMIN_TOKEN: z.string().min(24).optional(),
+      ADMIN_TOKEN: z
+        .string()
+        .min(24)
+        .max(1024)
+        .regex(/^[!-~]+$/)
+        .optional(),
       HTTP_HOST: z.string().default("127.0.0.1"),
       HTTP_PORT: z.coerce.number().int().min(1).max(65535).default(3180),
       MAX_STEPS: z.coerce.number().int().min(1).max(2000).default(400),
@@ -141,6 +150,8 @@ export function config(env: NodeJS.ProcessEnv) {
       API_KEY: env.DEEPSEEK_API_KEY?.trim() || env.API_KEY?.trim() || undefined,
       MODEL: env.DEEPSEEK_MODEL?.trim() || env.MODEL?.trim() || undefined,
     });
+  if (parsed.ADMIN_TOKEN && parsed.ADMIN_TOKEN === parsed.ORDER_BRIDGE_TOKEN)
+    throw Error("Admin and Fabric bridge tokens must be different");
   if (!!parsed.API_KEY !== !!parsed.MODEL)
     throw Error("Configure both DEEPSEEK_API_KEY and DEEPSEEK_MODEL");
   if (parsed.MC_AUTH === "microsoft" && parsed.MC_LOGIN_PASSWORD)

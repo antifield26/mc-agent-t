@@ -329,7 +329,9 @@ export class Registry {
           charges(a, owner?.maintenance?.kind === "road"),
           (id) => {
             dispatch?.();
-            if (ordinary || owner?.dialogue) {
+            // Shelter writes already have their own two-sided journal and
+            // never pass through the ordinary executioner's recover().
+            if (ordinary || (owner?.dialogue && !owner.shelter)) {
               owner.actionCheckpoint = { id, step: owner.steps };
               this.store.save(owner);
             }

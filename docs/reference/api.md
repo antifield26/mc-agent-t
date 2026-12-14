@@ -9,7 +9,7 @@ Fastify 在同一监听地址提供 REST、WebSocket 和构建后的 Dashboard�
 | 试点账本 | GET /api/pilot | 授权版本、北京时间账期、各资源每日与累计用量、原动作及待核预留 |
 | 补充试点总额 | POST /api/pilot/allowance | `resource`、正整数 `amount`、UUID `requestId`。重试复用同一编号 |
 | 探测模型 | POST /api/model/check | 强制只读工具调用，返回 model 与 verifiedAt（Unix 毫秒） |
-| 列出或查询目标 | GET /api/goals 或 /api/goals/:id | 目标列表，或单一目标及动作事件 |
+| 列出或查询目标 | GET /api/goals 或 /api/goals/:id | 当前世界的目标列表（按更新时间倒序），或单一目标及动作事件 |
 | 提交目标 | POST /api/goals | 必填 text（1–256 字符），可选 priority（0–100）、requestId（UUID）、intent。成功返回 201 和完整目标（含 id） |
 | 管理目标 | POST /api/goals/:id/:op | op 为 pause、resume、cancel，按当前状态校验。补货批次由规则管理。急停锁存的批次支持单独 resume |
 | 带路行程 | GET /api/goals/:id | `goal.guide` 含目的地、路程 `walked`、本人旧路步数 `reused`、公共路段步数 `shared`、其中跨任务步数 `transferred`、改道次数 `reroutes`、停等原因和双方到达站位。后加的步数可能缺省。管理接口只可取消该行程，暂停或继续由同行者本人操作 |

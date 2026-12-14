@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./fixture-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -204,7 +205,7 @@ function startFabric(location: string, jar?: string) {
       location,
       ...(jar ? ["--mod-jar", jar] : []),
     ],
-    { windowsHide: true, cwd: currentRoot },
+    { windowsHide: true, cwd: currentRoot, env: fixtureEnv() },
   );
   for (const stream of [process.stdout, process.stderr])
     stream.on("data", (data) => {
@@ -333,7 +334,7 @@ const proxyAddress = proxy.address();
 assert(proxyAddress && typeof proxyAddress === "object");
 const proxyPort = proxyAddress.port;
 const agentEnv: NodeJS.ProcessEnv = {
-  ...process.env,
+  ...fixtureEnv(),
   ADAPTER: "minecraft",
   SESSION_MODE:
     cooperation ||
@@ -1922,7 +1923,7 @@ fixtureTest: try {
       {
         encoding: "utf8",
         env: {
-          ...process.env,
+          ...fixtureEnv(),
           HTTP_PORT: String(agentPort),
           ADMIN_TOKEN: adminToken,
         },

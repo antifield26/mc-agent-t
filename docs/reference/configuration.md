@@ -10,7 +10,7 @@
 | MC_VERSION | 26.1.2 | 客户端协议版本，启动时检查已安装适配器的支持范围 |
 | MC_AUTH、MC_USERNAME | offline、MCAgentT | 离线使用专用白名单名；microsoft 首次使用交互终端完成设备登录 |
 | MC_LOGIN_PASSWORD | 未设置 | 使用 EasyAuth 的离线服可提供已登记游戏账号的密码。每次建立会话只发送一次固定登录命令，凭据保存在 Agent 所在主机 |
-| MC_WORLD | 真实模式 host:port，模拟模式 simulation | 记忆与目标引用的存档身份。重新生成存档后更换标识 |
+| MC_WORLD | 真实模式 host:port，模拟模式 simulation | 记忆与目标引用的存档身份。显式值不能为空或含首尾空白。重新生成存档后更换标识 |
 | MC_PLAYERS、MC_PLAYER_UUIDS | 已停用 | 旧配置可保留。游戏命令使用 Fabric 管理员入口 |
 | WORK_ZONE | 真实模式无；模拟模式有测试区 | 含端点的长方体，须包含授权施工及资源位置 |
 | ORDER_CHEST | 未设置 | Fabric 共用单箱的 world、dimension 与 at。需显式设置相同的 `MC_WORLD` 和桥令牌，箱子坐标及维度须在有效作业区内 |
@@ -27,7 +27,7 @@
 | SESSION_GRACE_MS | 60000 | 确认空服后保留连接的毫秒数，范围 0–600000 |
 | DB_PATH | data/agent.sqlite | SQLite 位置，父目录同时保存管理令牌；应位于支持 SQLite 文件锁的本地卷 |
 | HTTP_HOST、HTTP_PORT | 127.0.0.1、3180 | 管理接口与 Dashboard 监听地址 |
-| ADMIN_TOKEN | 自动生成 | 显式值至少 24 字符。监听非回环地址时必须显式提供；生成的令牌保存在数据库旁的 admin-token |
+| ADMIN_TOKEN | 自动生成 | 24–1024 个可见 ASCII 字符，不含空格，不能与桥令牌相同。监听非回环地址时必须显式提供；生成的令牌保存在数据库旁的 admin-token |
 | DEEPSEEK_API_KEY、DEEPSEEK_MODEL | 未设置 | 成对提供。旧名 API_KEY、MODEL 仍可用，同项优先取非空规范名 |
 
 ## 作业区与出生圈

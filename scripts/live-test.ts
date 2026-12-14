@@ -1,4 +1,5 @@
 // Disposable, loopback-only Java server. Supply the operator's existing EULA file.
+import { fixtureEnv } from "./fixture-env.ts";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, copyFile, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -52,6 +53,7 @@ await writeFile(
 );
 const server = spawn("java", ["-Xms256M", "-Xmx1024M", "-jar", jar, "nogui"], {
   cwd: dir,
+  env: fixtureEnv(),
   windowsHide: true,
   stdio: "pipe",
 });

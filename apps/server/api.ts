@@ -102,6 +102,8 @@ export function overview(s: Scheduler) {
   };
 }
 export async function createApi(s: Scheduler, token: string) {
+  if (s.cfg.ORDER_BRIDGE_TOKEN === token)
+    throw Error("Admin and Fabric bridge tokens must be different");
   const api = Fastify({ bodyLimit: 8192, logger: false });
   await api.register(websocket, { options: { maxPayload: 2048 } });
   api.setErrorHandler((e, req, reply) => {
@@ -223,13 +225,18 @@ export async function createApi(s: Scheduler, token: string) {
       .parse(req.body);
     const missing = { message: "找不到可查看的委托" };
     const denied = { message: "无法使用委托服务" };
+    if (scene && scene.world !== s.cfg.world) return denied;
     const query = /^查单\s*#?(\d{1,12})$/.exec(text);
     if (query) {
       const number = Number(query[1]);
       const summary = await s.dialogue.lookup(owner, number, true);
       if (summary) return { message: summary };
       const goal = [...s.goals.values()].find(
-        (g) => g.order?.owner === owner && g.order.number === number,
+        (g) =>
+          g.order?.owner === owner &&
+          g.order.number === number &&
+          g.order.chest.world === s.cfg.world &&
+          (g.world ?? s.cfg.world) === s.cfg.world,
       );
       if (goal) return { message: await queryOrder(s, goal) };
       const shelter = s.shelterOrder(number, owner);
@@ -353,7 +360,11 @@ export async function createApi(s: Scheduler, token: string) {
       })
       .parse(req.body);
     const g = s.goals.get(id);
-    if (g?.order?.owner === owner || g?.shelter?.owner === owner)
+    if (
+      (g?.world ?? g?.order?.chest.world) === s.cfg.world &&
+      ((g?.order?.owner === owner && g.order.chest.world === s.cfg.world) ||
+        g?.shelter?.owner === owner)
+    )
       s.store.log(
         g.shelter ? "shelter.notification" : "order.notification",
         { status, event: "accepted" },
@@ -394,7 +405,9 @@ export async function createApi(s: Scheduler, token: string) {
     };
   });
   api.post("/api/model/check", () => s.checkModel());
-  api.get("/api/goals", () => s.store.goals());
+  api.get("/api/goals", () =>
+    [...s.goals.values()].sort((a, b) => b.updated - a.updated),
+  );
   api.get("/api/goals/:id", (req) => {
     const { id } = idParam.parse(req.params);
     const goal = s.goals.get(id);

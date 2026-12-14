@@ -78,8 +78,12 @@ export class GameSession {
     )
       throw Error("世界或实测出生点与试点授权不符");
   }
+  private fresh() {
+    const age = Date.now() - this.checked;
+    return !!this.last && age >= 0 && age < 3000;
+  }
   players() {
-    return Date.now() - this.checked < 3000 ? (this.last?.players ?? []) : [];
+    return this.fresh() ? this.last!.players : [];
   }
   placeWitness() {
     const sample = this.last;
@@ -87,7 +91,7 @@ export class GameSession {
       !sample?.worker ||
       !sample.workerAt ||
       !sample.workerDimension ||
-      Date.now() - this.checked >= 3000
+      !this.fresh()
     )
       return;
     return {
@@ -139,7 +143,7 @@ export class GameSession {
     }
   }
   view() {
-    const fresh = Date.now() - this.checked < 3000 && !!this.last;
+    const fresh = this.fresh();
     let state:
       "always" | "unknown" | "grace" | "empty" | "ready" | "connecting";
     if (this.cfg.sessionMode === "always") state = "always";

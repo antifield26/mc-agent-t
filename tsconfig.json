@@ -5,6 +5,10 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,
@@ -15,6 +19,7 @@
     "types": ["node"]
   },
   "include": [
+    "vitest.config.ts",
     "packages/**/*.ts",
     "apps/**/*.ts",
     "apps/**/*.tsx",

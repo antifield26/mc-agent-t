@@ -158,24 +158,26 @@ async function waitForEffect(
 }
 
 function commit(ctx: Context, g: Goal, action: Action, recovered = false) {
-  ctx.skills.settleObserved(g.id);
-  const job = g.shelter!;
-  if (action.id === "clearShelterBlock") {
-    job.cleared++;
-    job.clearedCells.push(action.args.at);
-  }
-  if (action.id === "placeBlock" && action.args.item !== "crafting_table") {
-    job.started = true;
-    job.built.push({ at: action.args.at, item: action.args.item });
-  }
-  job.pending = undefined;
-  g.steps++;
-  ctx.store.save(g);
-  ctx.store.log(
-    "shelter.action",
-    { action, planVersion: job.planSequence, recovered },
-    g.id,
-  );
+  ctx.store.ledger.atomic(() => {
+    ctx.skills.settleObserved(g.id);
+    const job = g.shelter!;
+    if (action.id === "clearShelterBlock") {
+      job.cleared++;
+      job.clearedCells.push(action.args.at);
+    }
+    if (action.id === "placeBlock" && action.args.item !== "crafting_table") {
+      job.started = true;
+      job.built.push({ at: action.args.at, item: action.args.item });
+    }
+    job.pending = undefined;
+    g.steps++;
+    ctx.store.save(g);
+    ctx.store.log(
+      "shelter.action",
+      { action, planVersion: job.planSequence, recovered },
+      g.id,
+    );
+  });
 }
 
 function assertWorld(ctx: Context, g: Goal, w: World) {

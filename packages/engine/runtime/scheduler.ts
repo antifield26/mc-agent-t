@@ -144,7 +144,42 @@ export class Scheduler {
     this.llm = new Gateway(cfg.API_KEY, cfg.MODEL, (k, v) => store.log(k, v));
     this.library = new Library(store);
     this.stopped = store.get("emergency", false);
-    this.goals = new Map(store.goals().map((g) => [g.id, g]));
+    // A DB may outlive a save. Foreign work must neither reserve current
+    // inventory nor enter recovery, notification or dispatch on this server.
+    this.goals = new Map(
+      store
+        .goals()
+        .filter((g) =>
+          [
+            g.world,
+            g.order?.chest.world,
+            g.guide?.world,
+            g.assistance?.world,
+          ].every((world) => world === undefined || world === cfg.world),
+        )
+        .map((g) => [g.id, g]),
+    );
+    // Before the shelter journal became the only checkpoint, dialogue
+    // builds could retain a redundant reference after their step committed.
+    for (const g of this.goals.values()) {
+      const checkpoint = g.actionCheckpoint;
+      if (
+        g.shelter &&
+        g.dialogue &&
+        !g.shelter.pending &&
+        checkpoint &&
+        g.steps > checkpoint.step &&
+        !store.ledger.pending(g.id).length &&
+        store.db
+          .prepare(
+            "SELECT 1 FROM actions WHERE id=? AND goal=? AND kind='skill' AND state='verified'",
+          )
+          .get(checkpoint.id, g.id)
+      ) {
+        delete g.actionCheckpoint;
+        store.save(g);
+      }
+    }
     this.survival = new Survival(this);
     if (cfg.SELF_CARE) {
       this.skills.shortPath = (action, w, id) =>
@@ -552,7 +587,10 @@ export class Scheduler {
   }
   shelterOrder(number: number, owner: string) {
     return [...this.goals.values()].find(
-      (g) => g.shelter?.number === number && g.shelter.owner === owner,
+      (g) =>
+        g.world === this.cfg.world &&
+        g.shelter?.number === number &&
+        g.shelter.owner === owner,
     );
   }
   clarifyShelter(
@@ -675,6 +713,7 @@ export class Scheduler {
     if (
       (op === "cancel" &&
         (g.actionCheckpoint ||
+          g.shelter?.pending ||
           this.store.ledger
             .pending(g.id)
             .some(

@@ -37,6 +37,11 @@ class BackupGuards(unittest.TestCase):
             jar.write_bytes(b"isolated Fabric fixture")
             if scenario != "missing world":
                 (world / "level.dat").write_bytes(b"isolated world fixture")
+            if scenario == "linked world":
+                (world / "level.dat").unlink()
+                (world / "level.dat").symlink_to(jar)
+            if scenario == "empty world":
+                (world / "level.dat").write_bytes(b"")
             archive = incoming / "mc-agent-t-0.8.0.tar.gz"
             source = commit if scenario != "wrong source" else commit[:7] + "b" * 33
             with tarfile.open(archive, "w:gz", pax_headers={"comment": source}) as tar:
@@ -114,7 +119,11 @@ fi""",
             if scenario == "wrong source":
                 self.assertIn("archive commit mismatch", result.stderr)
             if scenario == "linked credentials":
-                self.assertIn("external symlink", result.stderr)
+                self.assertIn("unverified symlink", result.stderr)
+            if scenario == "linked world":
+                self.assertIn("link or special file", result.stderr)
+            if scenario == "empty world":
+                self.assertIn("missing game data", result.stderr)
 
     def test_player_arrives_before_stop(self):
         self.run_backup("late login")
@@ -133,6 +142,12 @@ fi""",
 
     def test_shared_credentials_must_be_recoverable_from_snapshot(self):
         self.run_backup("linked credentials")
+
+    def test_linked_world_does_not_pass_by_filename(self):
+        self.run_backup("linked world")
+
+    def test_zero_byte_world_does_not_pass_by_filename(self):
+        self.run_backup("empty world")
 
     def test_live_world_metadata_must_be_in_archive(self):
         self.run_backup("missing world")

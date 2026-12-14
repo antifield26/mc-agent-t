@@ -192,12 +192,51 @@ test("orders accept only local bridge requests and enforce identity scope even f
     expect(sent()).toHaveLength(0);
     await ack(owner);
     expect(sent()).toHaveLength(1);
+
+    // Loading another save must not serve its legacy commands, even to
+    // the same authenticated player, or link an ack to a foreign goal.
+    g.world = "other-save";
+    g.order!.chest = { ...g.order!.chest, world: g.world };
+    building.world = "other-save";
+    building.state = "paused";
+    building.shelter!.waiting = "site";
+    expect((await command(owner, "查单 #1", true)).json()).toEqual(missing);
+    expect((await command(owner, "查单 #3", true)).json()).toEqual(missing);
+    expect((await command(owner, "补充 3 改用木板", true)).json()).toEqual(
+      missing,
+    );
+    await ack(owner);
+    expect(sent()).toHaveLength(1);
+    expect(building.state).toBe("paused");
   } finally {
     await api.close();
     await s.close();
     db.close();
   }
 });
+test("a reopened database retains other saves without importing their queued work into this session", async () => {
+  const store = new Store(":memory:");
+  const old = new Scheduler(config(env), new MockAdapter(), store);
+  const g = await old.submit("采集1块圆石", { owner: randomUUID() });
+  g.order!.reserved = true;
+  store.save(g);
+  await old.close();
+  const next = new Scheduler(
+    config({ MC_WORLD: "new-save" }),
+    new MockAdapter("new-save"),
+    store,
+  );
+  try {
+    expect(next.goals.has(g.id)).toBe(false);
+    expect(next.workView().eligible).toEqual([]);
+    next.emergency();
+    expect(store.goal(g.id)).toEqual(JSON.parse(JSON.stringify(g)));
+  } finally {
+    await next.close();
+    store.close();
+  }
+});
+
 test("ambiguous delivery remains reserved, only permits receipt lookup and rejects wrong quantities", async () => {
   const adapter = new MockAdapter(),
     db = new Store(":memory:"),

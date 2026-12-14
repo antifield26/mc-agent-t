@@ -16,7 +16,25 @@ import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 import { Store } from "../../packages/engine/memory/store.ts";
 import { createApi } from "../../apps/server/api.ts";
+import { fixtureEnv } from "../../scripts/fixture-env.ts";
 import { FixturePorts } from "../../scripts/fixture-ports.ts";
+
+test("isolated processes inherit tooling without parent credentials or production policies", () => {
+  expect(
+    fixtureEnv({
+      Path: "bin",
+      HOME: "fixture",
+      MC_TEST_JAR: "test.jar",
+      MC_LOGIN_PASSWORD: "private",
+      DEEPSEEK_API_KEY: "private",
+      ADMIN_TOKEN: "private",
+      GH_TOKEN: "private",
+      SPAWN_PILOT: "live",
+      DB_PATH: "live",
+      NODE_OPTIONS: "unexpected",
+    }),
+  ).toEqual({ Path: "bin", HOME: "fixture", MC_TEST_JAR: "test.jar" });
+});
 
 test("a second fixture cannot take a reserved port while the first server restarts", async () => {
   const dir = mkdtempSync(join(tmpdir(), "mc-fixture-ports-"));
@@ -63,6 +81,21 @@ test("canonical DeepSeek configuration wins and older names remain supported", (
   ).toMatchObject({ API_KEY: "new", MODEL: "new-model" });
   expect(config({ API_KEY: "old", MODEL: "legacy" }).MODEL).toBe("legacy");
   expect(() => config({ DEEPSEEK_API_KEY: "key" })).toThrow("both");
+});
+
+test("invalid world IDs and unusable or shared administration credentials are rejected at startup", () => {
+  for (const MC_WORLD of ["", "   ", " example "])
+    expect(() => config({ MC_WORLD })).toThrow();
+  for (const ADMIN_TOKEN of [
+    " ".repeat(32),
+    "token with spaces".repeat(2),
+    "x".repeat(1025),
+  ])
+    expect(() => config({ ADMIN_TOKEN })).toThrow();
+  const same = "shared-credential-used-for-testing-123";
+  expect(() =>
+    config({ ORDER_BRIDGE_TOKEN: same, ADMIN_TOKEN: same }),
+  ).toThrow();
 });
 
 function toolResponse(skill: string) {
@@ -254,7 +287,16 @@ test("release sources and builder come from the archived commit", () => {
     );
     expect(manifest.commit).toBe(run("git", ["rev-parse", "HEAD"]).trim());
     run("git", ["tag", "v0.5.0"]);
-    run("git", ["add", "Main.java"]);
+    mkdirSync(join(cwd, "docs/releases"), { recursive: true });
+    writeFileSync(
+      join(cwd, "docs/releases/v0.5.0-evidence.json"),
+      JSON.stringify({
+        ...manifest,
+        candidate: manifest.commit,
+        platform: { minecraft: manifest.minecraft },
+      }),
+    );
+    run("git", ["add", "Main.java", "docs/releases"]);
     run("git", [
       "-c",
       "user.name=fixture",
@@ -266,6 +308,19 @@ test("release sources and builder come from the archived commit", () => {
       "-qm",
       "different source with the same version",
     ]);
+    const verify = () =>
+      run("python", [resolve("scripts/verify-release.py"), "0.5.0"]);
+    expect(verify()).toContain(manifest.artifacts[0].sha256);
+    const manifestPath = join(cwd, "artifacts/mc-agent-t-0.5.0.json");
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({ ...manifest, minecraft: "different" }),
+    );
+    expect(verify).toThrow("platform differs");
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    const checksum = join(cwd, "artifacts/mc-agent-orders-0.5.0.jar.sha256");
+    writeFileSync(checksum, "wrong");
+    expect(verify).toThrow("checksum file differs");
     expect(() =>
       run(process.execPath, [resolve("scripts/release.ts"), "HEAD"]),
     ).toThrow("Release version already tagged at");
