@@ -29,10 +29,11 @@ pnpm docs:check
 pnpm typecheck
 pnpm lint
 pnpm test
+pnpm test:rations
 pnpm build
 ```
 
-文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
+文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 的 `javac` 和 `java` 离线核对生产模组使用的口粮额度算法。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
 
 ## 隔离服验收
 
@@ -42,6 +43,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
+| 生存与自我照料 | `pnpm e2e:survival` 实测登录、领粮后中断、进食、撤离、原单交付、真实 DeepSeek 问答与重启复核。`pnpm e2e:upgrade-v0120` 核验旧版成套升级、重启和回退。[发布门槛](docs/releases/v0.13.0.md#发布门槛) |
 | 地标与跨任务路线 | `pnpm e2e:spatial` 使用真实 DeepSeek 验证岔路、重启、带货、断路、复走和路况私信。`pnpm e2e:upgrade-v0111` 核对真实旧版私人行程、订单、私信、升级、重启和回退。[发布门槛](docs/releases/v0.12.0.md#发布门槛) |
 | 实际路面与旧版带路 | `pnpm e2e:guide-terrain` 用真实 DeepSeek 验证落叶、三层沙地、台阶和公共入口共享范围。`pnpm e2e:upgrade-v0110` 复验 v0.11.0 升级、重启及回退。[地形场景](docs/releases/v0.11.1.md) |
 | 记忆带路、改道、停等和到达核验 | `pnpm e2e:guide` 使用真实 DeepSeek 与两名普通测试玩家。`pnpm e2e:upgrade-v0101` 检查 v0.10.1 地点、订单、箱存和私信的升级、重启与成套回退。[v0.11.0 验收说明](docs/releases/v0.11.0.md#如何验收) |

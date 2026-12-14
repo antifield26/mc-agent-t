@@ -5,6 +5,7 @@ type Rules = {
   urgent: (goal: Goal) => boolean;
   priority: (goal: Goal) => number;
   awaitingDecision?: (goal: Goal) => boolean;
+  safetyWait?: (goal: Goal) => string | undefined;
 };
 export function duty(goal: Goal) {
   if (goal.guide) return "guide";
@@ -45,6 +46,8 @@ export function selectWork(goals: Goal[], w: World, rules: Rules) {
   function waiting(g: Goal) {
     if (g.emergencyHold || g.state !== "queued") return g.reason || g.state;
     if (interpreting.has(g)) return "等待核对下单人新消息";
+    const unsafe = rules.safetyWait?.(g);
+    if (unsafe) return unsafe;
     const skill = g.intent.kind === "single" ? g.intent.skill : undefined;
     const eating = skill === "eatFood";
     if (w.danger && g.guide) return "现场有危险";

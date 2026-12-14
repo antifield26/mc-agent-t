@@ -30,7 +30,8 @@ node --env-file="$root/shared/agent.env" --env-file="$root/shared/credentials.en
 import json, sys
 s = json.load(sys.stdin)
 if (s["session"]["state"] != "empty" or s["session"]["count"] != 0
-        or s["active"] or s["restock"]["batch"] or s["patrol"]["outstanding"] or s.get("pilot", {}).get("pending")):
+        or s["active"] or s["restock"]["batch"] or s["patrol"]["outstanding"] or s.get("pilot", {}).get("pending")
+        or s.get("survival", {}).get("rations", {}).get("pending")):
     sys.exit("production has players, pending work or unconfirmed actions")
 '
 connections=$(ss -Htn state established '( sport = :25565 )')
@@ -56,6 +57,10 @@ test "$(systemctl --user show mc-agent-t -p MainPID --value)" = 0
 python3 - "$db" <<'PY'
 import json, sqlite3, sys
 with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
+    if db.execute("select 1 from sqlite_master where type='table' and name='settings'").fetchone():
+        for key, value in db.execute("select key, json from settings where key like ?", ('["survival.rations",%',)):
+            if json.loads(value).get("pending"):
+                sys.exit("unsettled ration claim")
     if db.execute("select 1 from sqlite_master where type='table' and name='actions'").fetchone():
         pending = db.execute("select id from actions where state='pending' limit 1").fetchone()
         if pending:

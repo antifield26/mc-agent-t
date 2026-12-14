@@ -906,6 +906,14 @@ export class Restocking {
             this.state(g, "succeeded", "库存已达到目标或授权额度用尽");
             return;
           }
+          if (this.engine.cfg.SELF_CARE) {
+            await this.engine.skills.confirmTransfer(g.id, signal);
+            if (
+              this.quantity(rule, observed) !== quantity ||
+              this.heldByOthers(g) !== held
+            )
+              continue;
+          }
           this.engine.store.ledger.begin(
             g.id,
             "restock.deposit",

@@ -14,6 +14,8 @@
 | MC_PLAYERS、MC_PLAYER_UUIDS | 已停用 | 旧配置可保留。游戏命令使用 Fabric 管理员入口 |
 | WORK_ZONE | 真实模式无；模拟模式有测试区 | 含端点的长方体，须包含授权施工及资源位置 |
 | ORDER_CHEST | 未设置 | Fabric 共用单箱的 world、dimension 与 at。需显式设置相同的 `MC_WORLD` 和桥令牌，箱子坐标及维度须在有效作业区内 |
+| SELF_CARE | false | 启用预警、进食、短撤和原任务复核。真实客户端须有固定世界及授权区域 |
+| RATION_POLICY | 未设置 | 单独授权从共用单箱领取普通面包。需要动态会话、已启用的自我照料和模组端的对应配置 |
 | ORDER_BRIDGE_TOKEN、ORDER_BRIDGE_PORT | 无令牌、3181 | 同机 Fabric 桥的凭据与回环端口。令牌长 32–128 字符，仅含 ASCII 字母、数字、下划线和短横线。补货规则由管理员在管理端创建并登记额度 |
 | SHELTER_POLICY | 未启用 | 庇护所施工授权 JSON。设定 `buildZone`、`supplyZone`、每单 `clearingLimit`（0 至 32）和必填数组 `clearingBlocks`（允许 `short_grass`、`dirt`）。独立地块下两区须在 `WORK_ZONE` 内且互不重叠。出生圈可使用默认范围，见下文 |
 | AUTONOMY | false | true 开启自主目标评分。生产首次登录保持 false |
@@ -33,6 +35,27 @@
 独立地块使用 `WORK_ZONE`，出生圈使用 `SPAWN_PILOT`，两者互斥。出生圈绑定 `MC_WORLD`、桥令牌及实际出生点，水平半径为 96 格。配置中省略 `SHELTER_POLICY` 时，试点使用出生圈作为施工与供料范围，默认每单最多清理 4 格草或泥土。开工仍需通过设施避让、保护区、现场与额度检查。[出生圈授权与额度](../releases/v0.8.0.md#出生圈和额度)
 
 独立地块示例为 `WORK_ZONE={"dimension":"overworld","min":{"x":0,"y":60,"z":0},"max":{"x":32,"y":85,"z":32}}`。先从状态页核实世界、维度、坐标及地块归属，然后再开放采集或放置。
+
+## 生存与领粮
+
+游戏内启用前，先核对 `MC_WORLD` 和 `WORK_ZONE` 或出生圈授权。开启 `SELF_CARE=true` 即可在本地判断危险、进食和续办。若配置了值守，暂停或撤回值守也会停止主动照料动作。采甜浆果继续使用 `PATROL_POLICY.supplyZone` 和 `limits.berryBushes`。单独开启自我照料不会授予取箱或采集权限。
+
+需要领粮时，确认 `SESSION_MODE=dynamic`、`ORDER_BRIDGE_TOKEN` 和 `ORDER_CHEST` 已配好。值守的 `foodReserve` 应为 4 或留空。将以下两行放在 Agent 的私有环境文件中。
+
+```dotenv
+SELF_CARE=true
+RATION_POLICY='{"floor":4,"daily":4,"total":12}'
+```
+
+在 Fabric 的 `config/mc-agent-orders.json` 中保留原有身份、世界、桥、单箱及试点设置，增加同值的 `"rations":{"floor":4,"daily":4,"total":12}`。有交付历史时，建议另加 `"rationAnchor":"已核实的交付回执 UUID"`，用原箱保存的交付标记验证首次领粮。没有锚点时，首次以登记位置的单箱为准。完成首次领取后，原箱还要与最新的领粮凭证匹配。两端停止并备份后一起更新，先启动游戏服，再启动 Agent。
+
+| 字段 | 范围 | 含义 |
+| --- | --- | --- |
+| `floor` | 1–1728 | 领取后至少保留的普通面包数 |
+| `daily` | 1–64 | 每个北京时间自然日的领取上限，零点换日 |
+| `total` | 1–4096，至少等于 `daily` | 整个试点累计上限。补充额度时在两端提高到新的**累计**上限 |
+
+每个物品算一份。随身普通面包、牛排、熟猪排、烤马铃薯、苹果、甜浆果和胡萝卜合计到 4 份即停。箱内其他食物、改名或带附加组件的面包不参与领取或箱底计数。箱存达到保留量或更低时不会继续扣减。撤销领粮授权时在两端移除额度配置并保留账本。不要通过删除 `mc-agent-orders/rations.json`、替换箱子或改动 SQLite 来重置额度。[异常处理与备份](../deployment/production.md#备份回退与恢复)
 
 ## 验证 DeepSeek
 

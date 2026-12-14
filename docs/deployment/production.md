@@ -6,9 +6,9 @@
 
 ## 准备版本目录
 
-> 下面使用历史版本演示配套校验。GitHub 初始快照不含这些旧标签与发行件，直接在新克隆中校验旧版会失败。首次试用请先按[开发约定](../../CONTRIBUTING.md#隔离服验收)构建和验证。部署自建版本时使用自己验收过的提交、标签和发行清单，回退目录与校验记录保存在私有环境。
+> 请从含有验收记录的主分支核验发布标签。将 Release 中的源码包、模组和 JSON 清单下载到 `artifacts/`。GitHub 自动生成的源代码压缩包与发布清单中的归档格式不同。旧版安装需自行保留原版成套发行件和回退点。
 
-本手册以 v0.11.1 升级至 v0.12.0 为例。先在有正式标签和验收记录的工作区运行 `python scripts/verify-release.py 0.12.0`（Python 3.11+）。它将本地标签、已提交的验收记录、发行清单和两份发行件的 SHA-256 逐一比对。把输出的两行以 UTF-8 无 BOM、LF 换行保存为 `accepted.sha256`，把 `git rev-parse 'v0.12.0^{commit}'` 的输出以相同格式保存为 `accepted.commit`。通过已核验指纹的 SSH，将两份校验文件、源码包、Fabric JAR、发行清单和配套的 `deploy/backup-production.sh` 送到目标账户的 `incoming/v0.12.0-<提交前七位>/`。以后的升级使用相应版本的标签和验收记录。升级使用主机已有的凭据。
+本手册以 v0.12.0 升级至 v0.13.0 为例。先在有正式标签和验收记录的工作区运行 `python scripts/verify-release.py 0.13.0`（Python 3.11+）。它将本地标签、已提交的验收记录、发行清单和两份发行件的 SHA-256 逐一比对。把输出的两行以 UTF-8 无 BOM、LF 换行保存为 `accepted.sha256`，把 `git rev-parse 'v0.13.0^{commit}'` 的输出以相同格式保存为 `accepted.commit`。通过已核验指纹的 SSH，将两份校验文件、源码包、Fabric JAR、发行清单和配套的 `deploy/backup-production.sh` 送到目标账户的 `incoming/v0.13.0-<提交前七位>/`。以后的升级使用相应版本的标签和验收记录。升级使用主机已有的凭据。
 
 以下命令从树莓派的 incoming 版本目录运行。首次安装可先用 `npm install --prefix "$HOME/.local/share/mc-agent-t/tools" --no-save --ignore-scripts pnpm@10.34.9` 准备 pnpm。生产主机已缓存锁文件依赖时可离线构建；首次填充缓存时运行 `pnpm install --frozen-lockfile --prod=false`。
 
@@ -16,7 +16,7 @@
 set -euo pipefail
 umask 077
 root="$HOME/.local/share/mc-agent-t"
-version=0.12.0
+version=0.13.0
 mkdir -p "$root"/{releases,shared/data,incoming,tools} "$HOME/.config/systemd/user"
 export PATH="/usr/local/bin:$root/tools/node_modules/.bin:$PATH"
 archive="mc-agent-t-$version.tar.gz"
@@ -65,8 +65,9 @@ systemctl --user status mc-agent-t.service --no-pager
 
 1. 按前文构建新版本目录，在旧服务仍运行时核对发行件和生产数据链接。
 2. 进入空服维护窗口，执行[备份、回退与恢复](#备份回退与恢复)中的停服备份，确认两份校验清单通过，记录快照路径。
-3. 在两项服务均已停止时，将旧 `mc-agent-orders` JAR 移出 `mods/`，安装 `$incoming/$mod`，保留其余模组。比对已安装 JAR 与发行件的 SHA-256，再按上文的 `current.next` 和 `mv -Tf` 两步切换程序目录。如有 unit 更新，安装后执行 `systemctl --user daemon-reload`。
-4. 先启动 Minecraft，等状态握手成功后启动 Agent，按下节验收。`shared/data` 保存 SQLite、管理令牌及可选的 Microsoft 缓存。
+3. 两项服务均已停止时，如需启用自我照料，请按[双端配置](../reference/configuration.md#生存与领粮)更新 `shared/agent.env` 和 Fabric 配置。确认登记的单箱仍可使用，并核对原有交付标记。仅启用自我照料时勿添加领粮策略。
+4. 将旧 `mc-agent-orders` JAR 移出 `mods/`，安装 `$incoming/$mod`，保留其余模组。比对已安装 JAR 与发行件的 SHA-256，再按上文的 `current.next` 和 `mv -Tf` 两步切换程序目录。如有 unit 更新，安装后执行 `systemctl --user daemon-reload`。
+5. 先启动 Minecraft，等状态握手成功后启动 Agent，按下节验收。`shared/data` 保存 SQLite、管理令牌及可选的 Microsoft 缓存。
 
 ## 值班与验收
 
@@ -85,7 +86,7 @@ journalctl --user -u mc-agent-t.service -n 40 --no-pager
 
 显式设置 `ADMIN_TOKEN` 时，CLI 必须使用与服务相同的配置。通过 `ssh -N -L 3180:127.0.0.1:3180 <运营账户>@<树莓派地址>` 转发端口后，在本机浏览器打开回环 3180，使用管理令牌登录。核对外网 Minecraft 状态、服务端玩家加入记录、Agent 版本和实际用户名，并在 EasyAuth 的认证超时窗口结束后复查。升级后核对同一批旧订单凭证及补货用量、余额和实际库存。用 `agentctl stop` 紧急停止任务，用 `systemctl --user stop mc-agent-t` 让 Bot 下线。
 
-从 v0.11.1 切换至 v0.12.0 时，SQLite 从修订 11 升至 12。首次启动时，`road_edges` 和 `landmark_observations` 都从空表开始。若已有玩家上线，按上线后的实测和行动记录复核新增行。离线时 `spatial.historical` 为 `true`。对照停服快照核对旧订单与目标的关联、个人路线、待发私信、补货余额及 Fabric 回执。检查箱前通路时，先核实通行权限，再用快照检查路面、脚下支撑和头顶净空。实际步行还须在游戏内复查危险和两人位置。用只读方式检查共用箱实物和模型连通性。空服时 `dynamic / empty` 且 lofii 离线是预期状态。多次认证登录和同行实测来自隔离服，生产观察单独记录。
+从 v0.12.0 升至 v0.13.0 时，SQLite 保持修订 12。核对订单关联、待发私信、个人路线、公共路段、地标、补货余额及 Fabric 原箱回执。空服时预期为 `dynamic / empty` 且 lofii 离线。确认管理端 `survival.enabled` 和 `rations.policy` 与实际授权一致，此时体力和随身食物读数为空。首位玩家认证后再看实时状态，按领粮记录与箱存核对实际发生的领取。检查模型连通性和对外状态握手时无需让角色上线。
 
 | 症状 | 检查与处理 |
 | --- | --- |
@@ -94,10 +95,12 @@ journalctl --user -u mc-agent-t.service -n 40 --no-pager
 | API 返回 401 | 确认操作的端口、数据库路径与 ADMIN_TOKEN 来源是同一服务 |
 | 数据库锁被占用 | 检查是否已有进程管理同一路径。停止重复实例后启动目标服务，保留数据库与锁文件 |
 | 世界切换或任务暂停 | 核对 MC_WORLD、维度与目标检查点。确认可以继续后，用 CLI resume 恢复对应目标 |
+| 领粮一直待核 | 查看 `survival.rations.pending`，核对对应的 Fabric 凭证、原箱标记、箱存与背包。保留原编号，暂停领粮并人工查明异常，勿删账或重发新领取 |
+| 口粮不足但不去箱子 | 检查认证会话、值守授权、箱前通路、剩余额度及 `rations.balance` 的观测日期。确认两端使用同一单箱，普通面包数量高于保留量 |
 
 ## 备份、回退与恢复
 
-在空服维护窗口，从对应版本的上传目录运行配套脚本。下面的命令沿用“准备版本目录”中设定的 `incoming` 和 `version`。它检查动态会话、游戏端口连接、未决任务和回执。停止 Agent 后，Minecraft 在同一条控制台指令中确认全服无人并正常停服。若复核时有人进服，或备份失败，脚本会重新启动原服务。脚本成功时两项服务都已停止。备份含凭据，目录权限为 700。[备份脚本](../../deploy/backup-production.sh)
+在空服维护窗口，从对应版本的上传目录运行配套脚本。下面的命令沿用“准备版本目录”中设定的 `incoming` 和 `version`。它检查动态会话、游戏端口连接、未决任务和回执。存在未核实的领粮申请时会阻止切换，Agent 停稳后还会复查数据库中的全部领粮检查点。停止 Agent 后，Minecraft 在同一条控制台指令中确认全服无人并正常停服。若复核时有人进服，或备份失败，脚本会重新启动原服务。脚本成功时两项服务都已停止。备份含凭据，目录权限为 700。[备份脚本](../../deploy/backup-production.sh)
 
 ```bash
 set -eu
@@ -110,6 +113,6 @@ backup=$(bash ./backup-production.sh "$version")
 
 停服检查未通过时，恢复旧 Agent 并等下一次维护窗口。备份完成后可按升级流程切换，或依次启动原 Minecraft 和原 Agent。
 
-从 v0.12.0 回退时，使用此次停服产生的 `pre-v0.12.0-*` 快照，恢复其中记录的 v0.11.1 Agent、Fabric 模组、修订号 11 的 SQLite 及其授权配置。旧版不能直接打开修订 12 的数据库。先在空服窗口停稳两项服务，另存切换后的世界、账本及数据库，核对快照之后的玩家进度。校验上述两份摘要后，整体替换 `shared`、世界、模组、EasyAuth、配置和账本，防止升级后新增的数据库或收据混入旧快照。还原备份的 systemd 用户单元并执行 `daemon-reload`，将 `current` 原子指向 `release-path` 记录的旧目录。先启动 Minecraft，再启动 Agent。复查 `health`、`tasks`、`model-check`、旧凭证和共用箱实物。恢复旧世界会撤销快照后的游戏进度，如已有玩家活动，应先确定需保留的进度。
+从 v0.13.0 回退时，使用此次停服产生的 `pre-v0.13.0-*` 快照，恢复其中记录的 v0.12.0 Agent、Fabric 模组、修订号 12 的 SQLite 及其授权配置。即使修订号相同，世界、背包、领粮与交付账本仍须成套恢复。先在空服窗口停稳两项服务，另存切换后的世界、账本及数据库，核对快照之后的玩家进度。校验上述两份摘要后，整体替换 `shared`、世界、模组、EasyAuth、配置和账本，防止升级后新增的数据库或收据混入旧快照。还原备份的 systemd 用户单元并执行 `daemon-reload`，将 `current` 原子指向 `release-path` 记录的旧目录。先启动 Minecraft，再启动 Agent。复查 `health`、`tasks`、`model-check`、旧凭证和共用箱实物。恢复旧世界会撤销快照后的游戏进度，如已有玩家活动，应先确定需保留的进度。
 
 切换记录应保存本次回退快照路径、世界归档摘要、目标提交和旧版本目录。历次回退点可从[版本与验收索引](../validation.md)进入对应生产切换记录查阅。清理历史备份前，先核对保留快照的归档摘要和数据库完整性，并确认其 `release-path` 对应的程序仍可用。

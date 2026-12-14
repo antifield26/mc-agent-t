@@ -40,6 +40,10 @@ export const dialogueDecision = z.strictObject({
   decision: z.discriminatedUnion("kind", [
     placeDecision,
     z.strictObject({
+      kind: z.literal("self_care"),
+      sentences: z.array(phrase).min(1).max(5).optional(),
+    }),
+    z.strictObject({
       kind: z.literal("guide_control"),
       operation: z.enum([
         "wait",

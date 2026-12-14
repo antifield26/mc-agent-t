@@ -41,6 +41,7 @@ type Host = ProvisionHost &
     | "llm"
     | "stopped"
     | "assistance"
+    | "survival"
     | "places"
     | "session"
   >;
@@ -706,7 +707,22 @@ export class Patrol {
       }
     }
     const candidates = await this.candidates(signal);
-    if (active.some((g) => g.maintenance && g.state !== "paused")) return;
+    const food = candidates.find((c) => c.kind === "food");
+    if (
+      active.some(
+        (g) =>
+          g.maintenance &&
+          g.state !== "paused" &&
+          !(
+            cfg.SELF_CARE &&
+            food &&
+            g.maintenance.kind !== "food" &&
+            g.state === "queued" &&
+            this.host.survival.wait(g, this.host.adapter.snapshot())
+          ),
+      )
+    )
+      return;
     if (!candidates.length) {
       if (Date.now() >= this.nextReview) {
         this.nextReview = Date.now() + cfg.PATROL_REVIEW_MS;
@@ -716,7 +732,6 @@ export class Patrol {
       this.lastEvent = "";
       return;
     }
-    const food = candidates.find((c) => c.kind === "food");
     if (food) {
       this.enqueue(food, food.observation);
       return;

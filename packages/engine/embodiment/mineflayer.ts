@@ -27,12 +27,25 @@ import {
 } from "./block-actions.ts";
 import { recipes } from "../cognition/recipes.ts";
 import { easyAuthLogin } from "./easyauth.ts";
+import { burning, hostileMob, careLimits } from "../cognition/survival.ts";
 const pos = (p: Pos) => ({
   x: Math.floor(p.x),
   y: Math.floor(p.y),
   z: Math.floor(p.z),
 });
 const vec = (p: Pos) => new Vec3(p.x, p.y, p.z);
+// The item package exposes component deltas at runtime but its public type
+// omits them. Reject modified or uninspectable food on the 26.1.2 adapter.
+function plainFood(item: Bot["heldItem"]) {
+  if (!item || !foods.includes(item.name)) return false;
+  const stack = item as typeof item & {
+    components?: unknown[];
+    removedComponents?: unknown[];
+  };
+  return (
+    stack.components?.length === 0 && stack.removedComponents?.length === 0
+  );
+}
 function walkingRules(bot: mineflayer.Bot, careful = false, zone?: Zone) {
   const moves = new pf.Movements(bot);
   moves.canDig = false;
@@ -55,22 +68,6 @@ function walkingRules(bot: mineflayer.Bot, careful = false, zone?: Zone) {
   }
   return moves;
 }
-const dangerous = new Set([
-  "zombie",
-  "skeleton",
-  "creeper",
-  "spider",
-  "cave_spider",
-  "witch",
-  "warden",
-  "drowned",
-  "husk",
-  "stray",
-  "blaze",
-  "pillager",
-  "vindicator",
-  "ravager",
-]);
 const tracked = [
   "oak_log",
   "stone",
@@ -80,6 +77,7 @@ const tracked = [
   "furnace",
   "lava",
   "fire",
+  "soul_fire",
   "sweet_berry_bush",
 ];
 export class MineflayerAdapter implements MinecraftAdapter {
@@ -215,7 +213,15 @@ export class MineflayerAdapter implements MinecraftAdapter {
       }
       this.stamp++;
       if (!this.live || this.stamp % 5) return;
-      const danger = this.risk(b);
+      const danger =
+        this.risk(b) ||
+        (c.SELF_CARE &&
+          Object.values(b.entities).some(
+            (e) =>
+              hostileMob(e.type, e.name) &&
+              distance(pos(e.position), pos(b.entity.position)) <=
+                careLimits.warning,
+          ));
       if (danger && !this.lastDanger) this.events.emit("hazard");
       this.lastDanger = danger;
     });
@@ -293,17 +299,23 @@ export class MineflayerAdapter implements MinecraftAdapter {
     if (b.targetDigBlock) b.stopDigging();
     if (b.usingHeldItem) b.deactivateItem();
   }
+  settled() {
+    const entity = this.bot?.entity;
+    return (
+      !!entity &&
+      !!entity.onGround &&
+      Math.hypot(entity.velocity.x, entity.velocity.z) < 0.015
+    );
+  }
   private risk(b: Bot) {
     return (
       b.health <= 6 ||
       Object.values(b.entities).some(
         (e) =>
-          dangerous.has(e.name ?? "") &&
+          hostileMob(e.type, e.name) &&
           distance(e.position, b.entity.position) < 7,
       ) ||
-      ["lava", "fire", "soul_fire"].includes(
-        b.blockAt(b.entity.position)?.name ?? "",
-      )
+      burning.has(b.blockAt(b.entity.position)?.name ?? "")
     );
   }
   blockAt(at: Pos) {
@@ -394,6 +406,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
       b = this.bot;
     if (!this.live || !b) return w;
     const blocks: World["blocks"] = [];
+    const heat: Pos[] = [];
     const seen = new Set<string>();
     const origin = b.entity.position.floored();
     for (let radius = 0; radius <= 5; radius++)
@@ -403,6 +416,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
           for (let y = -2; y <= 3; y++) {
             const at = origin.offset(x, y, z),
               block = b.blockAt(at, false);
+            if (block && burning.has(block.name)) heat.push(pos(at));
             if (
               block &&
               tracked.includes(block.name) &&
@@ -413,7 +427,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
             }
           }
         }
-    const entities = Object.values(b.entities)
+    const nearby = Object.values(b.entities)
       .filter(
         (e) => e !== b.entity && distance(e.position, b.entity.position) <= 32,
       )
@@ -421,16 +435,22 @@ export class MineflayerAdapter implements MinecraftAdapter {
         (a, c) =>
           distance(a.position, b.entity.position) -
           distance(c.position, b.entity.position),
-      )
-      .slice(0, 64)
-      .map((e) => ({
-        name: e.username ?? e.name ?? "unknown",
-        at: pos(e.position),
-        kind: e.type,
-      }));
+      );
+    const hostiles = nearby
+      .filter((e) => hostileMob(e.type, e.name))
+      .map((e) => pos(e.position));
+    const entities = nearby.slice(0, 64).map((e) => ({
+      name: e.username ?? e.name ?? "unknown",
+      at: pos(e.position),
+      kind: e.type,
+    }));
     const inventory: Record<string, number> = {};
-    for (const item of b.inventory.items())
+    const edible: Record<string, number> = {};
+    for (const item of b.inventory.items()) {
       inventory[item.name] = (inventory[item.name] ?? 0) + item.count;
+      if (plainFood(item))
+        edible[item.name] = (edible[item.name] ?? 0) + item.count;
+    }
     const equipment: Record<string, string> = {};
     for (const slot of ["head", "torso", "legs", "feet", "off-hand"]) {
       const item = b.inventory.slots[b.getEquipmentDestSlot(slot)];
@@ -449,15 +469,12 @@ export class MineflayerAdapter implements MinecraftAdapter {
       rain: b.isRaining,
       entities,
       inventory,
+      edible,
       equipment,
       blocks,
       danger: this.risk(b),
-      hazards: [
-        ...blocks
-          .filter((v) => ["lava", "fire"].includes(v.name))
-          .map((v) => v.at),
-        ...entities.filter((e) => dangerous.has(e.name)).map((e) => e.at),
-      ],
+      hostiles,
+      hazards: [...heat, ...hostiles],
       version: this.stamp,
       observedAt: Date.now(),
     };
@@ -545,6 +562,15 @@ export class MineflayerAdapter implements MinecraftAdapter {
           b.pathfinder.setMovements(rules);
           try {
             await go(target, 0);
+            // Path updates can complete before the final position packet
+            // after a stop. Never release the controls to the next step early.
+            await until(
+              () => distance(pos(b.entity.position), target) === 0,
+              900,
+            );
+          } catch (error) {
+            if (!signal.aborted) this.stop();
+            throw error;
           } finally {
             b.pathfinder.setMovements(previous);
           }
@@ -583,7 +609,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
             count,
             go,
             beforeWrite,
-            !!this.cfg.pilot,
+            !!this.cfg.pilot || this.cfg.SELF_CARE,
           );
           break;
         case "clearShelterBlock":
@@ -594,12 +620,29 @@ export class MineflayerAdapter implements MinecraftAdapter {
           await equip(a.args.item);
           break;
         case "eatFood": {
-          const item = foods.find((k) => count(k) > 0);
+          const plain = b.inventory.items().filter(plainFood);
+          const item = foods
+            .map((k) => plain.find((i) => i.name === k))
+            .find((i) => !!i);
           if (!item) throw Error("No food");
-          const prior = b.food;
-          await equip(item);
+          const prior = b.food,
+            held = count(item.name);
+          if (b.heldItem?.name !== item.name || !plainFood(b.heldItem))
+            await b.equip(item, "hand");
+          const commit = await beforeWrite?.(signal);
+          signal.throwIfAborted();
+          if (
+            !plainFood(b.heldItem) ||
+            b.heldItem?.name !== item.name ||
+            count(item.name) !== held
+          )
+            throw Error("Food stack changed");
+          commit?.();
           await b.consume();
-          await until(() => b.food > prior, 1500);
+          await until(
+            () => b.food > prior && count(item.name) === held - 1,
+            1800,
+          );
           break;
         }
         case "placeBlock": {

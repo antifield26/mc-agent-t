@@ -119,6 +119,8 @@ export function config(env: NodeJS.ProcessEnv) {
         .max(65535)
         .default(3181),
       AUTONOMY: flag,
+      SELF_CARE: flag,
+      RATION_POLICY: z.string().optional(),
       EXPERIMENT_RESTOCK_LIGHT: flag,
       DB_PATH: z.string().default("data/agent.sqlite"),
       API_KEY: z.string().optional(),
@@ -281,9 +283,36 @@ export function config(env: NodeJS.ProcessEnv) {
       : "always");
   if (sessionMode === "dynamic" && !parsed.ORDER_BRIDGE_TOKEN)
     throw Error("Dynamic sessions require a Fabric bridge");
+  const rations = parsed.RATION_POLICY
+    ? z
+        .strictObject({
+          floor: z.int().min(1).max(1728),
+          daily: z.int().min(1).max(64),
+          total: z.int().min(1).max(4096),
+        })
+        .parse(JSON.parse(parsed.RATION_POLICY))
+    : undefined;
+  if (
+    parsed.SELF_CARE &&
+    parsed.ADAPTER === "minecraft" &&
+    (!zone || !parsed.MC_WORLD)
+  )
+    throw Error("Self care requires an authorized zone and a fixed world");
+  if (
+    rations &&
+    (!parsed.SELF_CARE ||
+      !chest ||
+      sessionMode !== "dynamic" ||
+      (patrol && patrol.foodReserve !== 4) ||
+      rations.total < rations.daily)
+  )
+    throw Error(
+      "Bread allowances require self care, a dynamic session, the registered chest, a reserve of four and a valid lifetime limit",
+    );
   return {
     ...parsed,
     sessionMode,
+    rations,
     chest,
     pilot,
     shelter:

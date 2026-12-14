@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { PatrolPolicy } from "../config.ts";
 import {
   distance,
+  edibleCount,
   foods,
   inside,
   isAir,
@@ -16,7 +17,7 @@ import {
 export const policyVersion = (policy: PatrolPolicy) =>
   createHash("sha256").update(JSON.stringify(policy)).digest("hex");
 export const foodStock = (w: World) =>
-  foods.reduce((n, item) => n + (w.inventory[item] ?? 0), 0);
+  foods.reduce((n, item) => n + edibleCount(w, item), 0);
 const support = new Set([
   "stone",
   "dirt",

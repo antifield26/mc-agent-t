@@ -48,6 +48,14 @@ v0.11.0 的带路请求由模型返回 `kind=place`、`action=guide` 与地点�
 
 独立服务端的私有 `POST /presence` 在 `spawn.protectionRadius` 中给出当前出生施工保护半径。引擎核对授权版本、出生点、维度和实际保护范围，单趟途中半径变化会结束带路。没有半径读数时保留全部保护区限制。
 
+## 自我照料
+
+持管理令牌读取 `GET /api/state` 的 `survival`。`enabled` 表示策略是否启用，`online` 表示角色现场是否可用。离线时 `health`、`food`、`stock` 为 `null`。`target` 是随身目标，`limited` 表示近程限制，`reason` 给出当前原因。`episode`、`lastRetreat`、`lastMeal` 和 `lastResume` 分别表示本次预警、最近完成的撤离、已核验的进食与恢复派发时间。`interrupted` 为仍保留中断信息的任务数。时间戳以毫秒为单位。
+
+`survival.rations` 包含开关、额度策略、待核凭证号 `pending`、最近一笔 `last`、上次核实的箱存与当日及累计用量 `balance`，以及原因和下次检查时间。按 `balance.observedAt` 和 `balance.day` 判断时效。`pending` 存在时先核对旧凭证，禁止重新领取。余额是上次观测值，其他玩家仍可存取箱内物品。
+
+Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回环桥使用。管理端不提供绕过现场判断的直接领粮、移动或改账接口。`/lofii` 查询只返回可告知玩家的状态摘要。
+
 ## 公共路段与地标
 
 `GET /api/state` 和 `pnpm cli status` 中的 `spatial` 在没有配置值守或试点时为 `null`。离线时 `historical=true`，只用于回查。下列计数只含当前显示范围内仍保留的记录。

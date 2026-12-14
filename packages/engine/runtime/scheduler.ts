@@ -2,6 +2,7 @@ import { selectWork } from "./work-selection.ts";
 import { configurePilot } from "./pilot.ts";
 import { Exploration } from "./exploration.ts";
 import { Spatial } from "./spatial.ts";
+import { Survival } from "./survival.ts";
 import {
   observedCancelledDig,
   observedEffect,
@@ -16,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import {
   terminal,
   foods,
+  edibleCount,
   type Goal,
   type Intent,
   type MinecraftAdapter,
@@ -62,6 +64,7 @@ export class Scheduler {
   library: Library;
   restock: Restocking;
   patrol: Patrol;
+  survival: Survival;
   private checkingOrders?: Promise<void>;
   private nextOrderCheck = 0;
   goals: Map<string, Goal>;
@@ -94,13 +97,14 @@ export class Scheduler {
       }
       if (allowed) this.wake();
       else {
+        this.survival.cancel();
         this.patrol.invalidate();
         this.interrupt("queued", "等待已认证玩家与角色就绪");
       }
     });
     if (cfg.pilot) store.ledger.activate(cfg.pilot.version, cfg.pilot);
     this.skills = new Registry(adapter, store, cfg.zone);
-    if (cfg.zone && (cfg.pilot || cfg.patrol)) {
+    if (cfg.zone && (cfg.pilot || cfg.patrol || cfg.SELF_CARE)) {
       this.skills.spatial = new Spatial(
         store,
         cfg,
@@ -142,6 +146,32 @@ export class Scheduler {
     this.library = new Library(store);
     this.stopped = store.get("emergency", false);
     this.goals = new Map(store.goals().map((g) => [g.id, g]));
+    this.survival = new Survival(this);
+    if (cfg.SELF_CARE) {
+      this.skills.shortPath = (action, w, id) =>
+        this.survival.shortPath(action, w, this.goals.get(id));
+      this.skills.beforeAction = (action, w, id) => {
+        const g = this.active?.goal;
+        if (
+          !g ||
+          g.id !== id ||
+          (g.state !== "running" && g.actor !== "route-inspection")
+        )
+          return;
+        const why = this.survival.before(g, w, action);
+        if (why) {
+          this.survival.sense(w);
+          this.survival.interrupt(
+            g,
+            w,
+            why,
+            action && "at" in action.args ? action.args.at : undefined,
+          );
+          this.interrupt("queued", why);
+          throw Error(why);
+        }
+      };
+    }
     this.restock = new Restocking(
       this,
       (g, state, why) => this.state(g, state, why),
@@ -261,6 +291,7 @@ export class Scheduler {
       timeout: cfg.GOAL_TIMEOUT_MS,
     });
     adapter.events.on("disconnect", (msg) => {
+      this.survival.cancel();
       this.patrol.invalidate();
       this.store.log("connection.lost", msg);
       if (this.active && this.active.goal.state === "running")
@@ -276,10 +307,21 @@ export class Scheduler {
     );
     adapter.events.on("hazard", () => {
       this.patrol.invalidate();
-      this.interrupt("paused", "Danger detected");
-      this.adapter.stop();
       const w = adapter.snapshot();
-      if (w.online)
+      if (
+        cfg.SELF_CARE &&
+        w.online &&
+        w.dimension === cfg.zone?.dimension &&
+        w.world === cfg.world &&
+        w.health > 0
+      ) {
+        this.monitor(w);
+        this.wake();
+      } else {
+        this.interrupt("paused", "Danger detected");
+        this.adapter.stop();
+      }
+      if (w.online && w.hazards.length)
         store.remember({
           world: w.world,
           dimension: w.dimension,
@@ -291,6 +333,17 @@ export class Scheduler {
         });
       store.log("safety.danger", {});
     });
+  }
+  private monitor(w: World) {
+    if (this.closed || this.stopped || !this.session.allowed()) return;
+    this.survival.sense(w);
+    if (!this.active) return;
+    const g = this.active.goal;
+    if (g.state !== "running" && g.actor !== "route-inspection") return;
+    const reason = this.survival.wait(g, w);
+    if (!reason) return;
+    this.survival.interrupt(g, w, reason);
+    this.interrupt("queued", reason);
   }
   start() {
     this.legacyReview = this.library
@@ -306,6 +359,11 @@ export class Scheduler {
         this.assistance.tick();
         this.guide.tick();
         if (!this.session.allowed()) return;
+        if (this.cfg.SELF_CARE && !this.stopped) {
+          const live = this.adapter.snapshot();
+          this.monitor(live);
+          this.survival.tick(live);
+        }
         if (!this.stopped) this.skills.spatial?.refresh();
         this.dialogue.tick();
         this.restock.tick();
@@ -345,6 +403,7 @@ export class Scheduler {
   }
   async close() {
     this.closed = true;
+    this.survival.cancel();
     await this.legacyReview;
     clearInterval(this.timer);
     this.requests.abort();
@@ -360,6 +419,7 @@ export class Scheduler {
     );
     await Promise.all([
       this.pending,
+      this.survival.close(),
       this.assistance.close(),
       this.session.close(),
       this.restock.close(),
@@ -570,6 +630,8 @@ export class Scheduler {
       this.active &&
       !g.assistance &&
       !g.guide &&
+      (!this.cfg.SELF_CARE ||
+        !this.survival.wait(g, this.adapter.snapshot())) &&
       g.priority > this.active.goal.priority
     )
       this.interrupt("queued", "Preempted by higher priority");
@@ -641,6 +703,7 @@ export class Scheduler {
     if (
       state === "queued" &&
       this.active &&
+      !this.survival.wait(g, this.adapter.snapshot()) &&
       g.priority > this.active.goal.priority
     )
       this.interrupt("queued", "Preempted by higher priority");
@@ -650,6 +713,7 @@ export class Scheduler {
   controlPatrol(op: "pause" | "resume" | "revoke") {
     if (this.stopped && op === "resume") throw Error("Emergency stop latched");
     this.patrol.setMode(op);
+    if (op !== "resume") this.survival.cancel();
     this.guide.tick();
     for (const g of this.goals.values()) {
       if (
@@ -682,6 +746,7 @@ export class Scheduler {
   }
   emergency() {
     this.stopped = true;
+    this.survival.cancel();
     this.patrol.invalidate();
     this.requests.abort();
     this.requests = new AbortController();
@@ -903,11 +968,12 @@ export class Scheduler {
       urgent: (g) => !!this.assistance.urgent(g),
       priority: effectivePriority,
       awaitingDecision: (g) => this.dialogue.awaitingDecision(g),
+      safetyWait: (g) => this.survival.wait(g, w),
     });
     if (!queue.length) {
       const issue = this.patrol.idleCandidate();
-      if (issue)
-        queue.push({
+      if (issue) {
+        const inspection: Goal = {
           id: issue.id,
           actor: "route-inspection",
           intent: { kind: "single", skill: "observeWorld", args: {} },
@@ -922,7 +988,9 @@ export class Scheduler {
           reason: issue.reason ?? "空闲复查原路段",
           world: w.world,
           dimension: w.dimension,
-        });
+        };
+        if (!this.survival.wait(inspection, w)) queue.push(inspection);
+      }
     }
     const peers = queue.filter(
       (g) => effectivePriority(g) === effectivePriority(queue[0]),
@@ -992,6 +1060,8 @@ export class Scheduler {
         while (!this.closed && !this.stopped && this.session.allowed()) {
           const w = this.adapter.snapshot();
           if (!w.online) break;
+          if (this.cfg.SELF_CARE && (await this.survival.advance(w))) continue;
+          if (this.closed || this.stopped || !this.session.allowed()) break;
           if (this.cfg.EXPERIMENT_RESTOCK_LIGHT)
             await this.restock.syncForDispatch();
           const choice = this.candidates(),
@@ -1004,6 +1074,7 @@ export class Scheduler {
             !g ||
             g.state !== "queued" ||
             g.emergencyHold ||
+            this.survival.wait(g, this.adapter.snapshot()) ||
             this.closed ||
             this.stopped ||
             !this.session.allowed() ||
@@ -1021,6 +1092,7 @@ export class Scheduler {
             g.id,
           );
           if (g.order) g.order.reserved = true;
+          this.survival.resume(g);
           this.restockLight = undefined;
           await this.execute(g, this.adapter.snapshot());
         }
@@ -1126,8 +1198,6 @@ export class Scheduler {
           emergency: () => this.emergency(),
           state: (goal, state, why) => this.state(goal, state, why),
           yieldOrder: () => this.assistance.urgentWaiting(),
-          mayReport: () =>
-            !this.closed && !this.stopped && this.session.allowed(),
         },
         g,
         w,
@@ -1150,9 +1220,10 @@ export class Scheduler {
     if (!w.online) return;
     const all = [...this.goals.values()];
     const eat =
+      !this.cfg.SELF_CARE &&
       w.food < 20 &&
       (w.food < 14 || w.health < 16) &&
-      foods.some((k) => (w.inventory[k] ?? 0) > 0);
+      foods.some((k) => edibleCount(w, k) > 0);
     if (
       eat &&
       !all.some(

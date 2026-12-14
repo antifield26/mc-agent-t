@@ -26,6 +26,7 @@ const snapshot = z.object({
         dimension: z.string(),
         at: position,
         hungry: z.boolean(),
+        admin: z.boolean().optional(),
       }),
     )
     .max(1000),

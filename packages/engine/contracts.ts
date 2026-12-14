@@ -125,11 +125,15 @@ export type World = {
   health: number;
   food: number;
   inventory: Record<string, number>;
+  // Plain, unmodified food stacks only. Inventory still shows every item.
+  edible?: Record<string, number>;
   equipment: Record<string, string>;
   blocks: Block[];
   entities: Entity[];
   danger: boolean;
   hazards: Pos[];
+  // Independent of display-name aliases and the bounded list of visible entities.
+  hostiles?: Pos[];
   observedAt: number;
 };
 export type Zone = {
@@ -169,6 +173,8 @@ export const foods = [
   "sweet_berries",
   "carrot",
 ];
+export const edibleCount = (w: World, item: string) =>
+  (w.edible ?? w.inventory)[item] ?? 0;
 export type ChatInput = {
   player: string;
   text: string;
@@ -191,6 +197,7 @@ export interface MinecraftAdapter {
   start(): void;
   close(): void;
   stop(): void;
+  settled?(): boolean;
   reconcileInventory?(): void;
   snapshot(): World;
   blockAt(at: Pos): string | null;

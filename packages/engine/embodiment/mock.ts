@@ -202,6 +202,7 @@ export class MockAdapter implements MinecraftAdapter {
       case "eatFood": {
         const item = foods.find((f) => inv[f] > 0);
         if (!item || w.food >= 20) throw Error("Cannot eat");
+        if (beforeWrite) (await beforeWrite(signal))();
         add(item, -1);
         w.food = Math.min(20, w.food + 4);
         break;

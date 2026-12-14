@@ -158,11 +158,6 @@ try {
       throw Error(
         "Goal " + JSON.stringify(g) + " " + JSON.stringify(db.history(g.id, 6)),
       );
-    await until(
-      () => replies.some((line) => line.includes("完成 · " + g.reason)),
-      "Agent feedback to player",
-      6000,
-    );
     const marker = "verified_" + item;
     command(
       `execute store result score ${username} inventory_count run clear ${username} minecraft:` +
@@ -214,11 +209,6 @@ try {
         "Base " + JSON.stringify(g) + " " + JSON.stringify(db.history(g.id, 5)),
       );
     if (!g.anchor) throw Error("Base did not save its anchor");
-    await until(
-      () => replies.some((line) => line.includes("完成 · " + g.reason)),
-      "Base feedback",
-      6000,
-    );
     const cells = baseBlocks(g.anchor);
     const door = cells.find((c) => c.item === "oak_door")!;
     cells.push({ item: "oak_door", at: { ...door.at, y: door.at.y + 1 } });
@@ -258,6 +248,7 @@ try {
   });
   command("kick " + username + " reconnect-test");
   await until(() => lost && driver.snapshot().online, "Agent reconnect", 30000);
+  if (replies.length) throw Error("A console result leaked to public chat");
   console.log("Reconnected to the same test world");
 } finally {
   player?.end("Test complete");

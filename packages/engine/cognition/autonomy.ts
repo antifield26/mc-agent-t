@@ -1,6 +1,7 @@
 import {
   distance,
   foods,
+  edibleCount,
   inside,
   type Intent,
   type MinecraftAdapter,
@@ -17,7 +18,7 @@ export function chooseAutonomy(
   busy: boolean,
 ): Candidate | undefined {
   const candidates: Candidate[] = [];
-  const hasFood = foods.some((k) => w.inventory[k] > 0);
+  const hasFood = foods.some((k) => edibleCount(w, k) > 0);
   const present = (intent: Intent, score: number, priority = 10) => {
     candidates.push({ intent, score: score - (busy ? 25 : 0), priority });
   };

@@ -399,6 +399,7 @@ export class Dialogue {
       recentConversation: history,
       aidOffers: u.aidOffers ?? [],
       guide: h.guide.context(u),
+      selfCare: h.cfg.SELF_CARE ? h.survival.facts() : undefined,
       cooperation: h.restock.cooperationContext(u.owner),
       places: h.places.context(u),
       routines: h.library.active(),
@@ -431,6 +432,11 @@ export class Dialogue {
     if (!h.session.allowed() || !h.adapter.snapshot().online)
       throw Error("等待复核现场");
     let reply: string;
+    if (d.kind === "self_care") {
+      const reply = h.survival.answer(d.sentences);
+      this.finish(u, model.model, d.kind, reply.message, reply.fromModel);
+      return;
+    }
     if (d.kind === "guide_control") {
       h.store.ledger.atomic(() => {
         this.finish(
@@ -499,7 +505,13 @@ export class Dialogue {
     }
     this.finish(u, model.model, d.kind, reply);
   }
-  private finish(u: Speaker, model: string, kind: string, message: string) {
+  private finish(
+    u: Speaker,
+    model: string,
+    kind: string,
+    message: string,
+    modelReply?: boolean,
+  ) {
     this.db
       .prepare("UPDATE dialogue_turns SET reply=? WHERE id=?")
       .run(message, u.requestId);
@@ -507,6 +519,7 @@ export class Dialogue {
       id: u.requestId,
       model,
       kind,
+      modelReply,
     });
   }
   private apply(u: Speaker, d: Decision, admin: boolean) {

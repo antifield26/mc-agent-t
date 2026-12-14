@@ -78,7 +78,7 @@ final class DeliveryLedger {
         }
         return total;
     }
-    private static int room(ItemStack stack, ItemStack sample) {
+    static int room(ItemStack stack, ItemStack sample) {
         if (stack.isEmpty()) return sample.getMaxStackSize();
         return ItemStack.isSameItemSameComponents(stack,sample) ? stack.getMaxStackSize() - stack.getCount() : 0;
     }

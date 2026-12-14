@@ -207,6 +207,15 @@ export async function deliver(
       throw Error("重新核对订单修订");
     if (ctx.dialogue?.stockReserved(g))
       throw Error("待交付 · 现货已由其他任务占用");
+    if (ctx.cfg.SELF_CARE) {
+      await ctx.skills.confirmTransfer(g.id, signal);
+      if (
+        o.count !== request.count ||
+        ctx.dialogue?.awaitingDecision(g) ||
+        ctx.dialogue?.stockReserved(g)
+      )
+        throw Error("重新核对订单修订");
+    }
     const prepared: Goal = { ...g, order: { ...o, attempted: true } };
     ctx.store.ledger.begin(
       g.id,

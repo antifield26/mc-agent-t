@@ -6,7 +6,9 @@ import {
   distance,
   drop,
   foods,
+  edibleCount,
   isAir,
+  same,
   type Action,
   type BeforeWrite,
   type ClearingBlock,
@@ -81,6 +83,23 @@ export class Registry {
     goal: string,
   ) => Promise<void>;
   authorize?: (action: Action, goal: string) => void;
+  beforeAction?: (
+    action: Action | undefined,
+    world: World,
+    goal: string,
+  ) => void;
+  shortPath?: (action: Action, world: World, goal: string) => Pos[] | undefined;
+  // Transfers do not go through adapter.act. Use the same post-await
+  // safety fence before creating a new deposit or gift ticket.
+  async confirmTransfer(id: string, signal: AbortSignal) {
+    await this.confirmSession?.(signal, id);
+    signal.throwIfAborted();
+    const live = this.adapter.snapshot();
+    if (!live.online || !this.mayDispatch())
+      throw Error("等待已认证玩家与角色就绪");
+    this.beforeAction?.(undefined, live, id);
+    signal.throwIfAborted();
+  }
   settleObserved(goal: string) {
     for (const record of this.store.ledger
       .pending(goal)
@@ -178,6 +197,41 @@ export class Registry {
     beforeWrite?: BeforeWrite,
     step?: PlannedStep,
   ) {
+    return this.perform(
+      raw,
+      parent,
+      confirmed,
+      goal,
+      shelter,
+      beforeWrite,
+      step,
+    );
+  }
+  // The sole exception to the ordinary danger veto is an internal,
+  // one-cell step checked again after the async presence fence. No request
+  // field, model output or serialized skill can opt in to this path.
+  async careStep(at: Pos, signal: AbortSignal, check: (w: World) => void) {
+    return this.perform(
+      { id: "moveTo", args: { at, exact: true, adjacentOnly: true } },
+      signal,
+      true,
+      "",
+      undefined,
+      undefined,
+      undefined,
+      check,
+    );
+  }
+  private async perform(
+    raw: Action,
+    parent: AbortSignal,
+    confirmed: boolean,
+    goal: string,
+    shelter?: ShelterWork,
+    beforeWrite?: BeforeWrite,
+    step?: PlannedStep,
+    care?: (w: World) => void,
+  ) {
     const a = parseAction(raw.id, raw.args);
     parent.throwIfAborted();
     if (!this.mayDispatch()) throw Error("等待已认证玩家与角色就绪");
@@ -206,8 +260,15 @@ export class Registry {
       signal.throwIfAborted();
       const w = this.adapter.snapshot();
       if (!w.online) throw Error("Offline");
-      this.pre(a, w, confirmed, shelter);
+      if (!this.mayDispatch()) throw Error("等待已认证玩家与角色就绪");
+      if (this.store.get<string[]>("disabled", []).includes(a.id))
+        throw Error("Skill disabled");
+      if (care) care(w);
+      else this.beforeAction?.(a, w, goal);
+      signal.throwIfAborted();
+      this.pre(a, w, confirmed, shelter, !!care);
       this.authorize?.(a, goal);
+      const route = !care && goal ? this.shortPath?.(a, w, goal) : undefined;
       const ground =
         step && a.id === "moveTo"
           ? this.spatial?.before(step, w, a.args.at)
@@ -263,6 +324,8 @@ export class Registry {
                 if (!live.online) throw Error("Offline");
                 if (this.store.get<string[]>("disabled", []).includes(a.id))
                   throw Error("Skill disabled");
+                this.beforeAction?.(a, live, goal);
+                signal.throwIfAborted();
                 this.pre(a, live, confirmed, shelter);
                 this.authorize?.(a, goal);
                 book(live, commit);
@@ -281,7 +344,35 @@ export class Registry {
         (owner?.order || owner?.restock)
       )
         delivery = this.spatial?.trackDelivery(w, a.args.at);
-      if (!read)
+      if (route) {
+        // Normal pathfinding may take a long detour to a nearby target.
+        // Stay inside the measured short path while rations are low.
+        for (let i = 1; i < route.length; i++) {
+          const at = route[i],
+            move: Action = {
+              id: "moveTo",
+              args: { at, exact: true, adjacentOnly: true },
+            };
+          await this.confirmSession?.(signal, goal, move);
+          signal.throwIfAborted();
+          const live = this.adapter.snapshot();
+          if (
+            !live.online ||
+            !this.mayDispatch() ||
+            !same(live.at, route[i - 1]) ||
+            this.store.get<string[]>("disabled", []).includes("moveTo") ||
+            !this.spatial?.view(live, "supply", 0)?.map.step(live.at, at)
+          )
+            throw Error("近程通路已变化");
+          this.beforeAction?.(move, live, goal);
+          this.pre(move, live, confirmed);
+          this.authorize?.(move, goal);
+          await Promise.race([this.adapter.act(move, signal), aborted]);
+          signal.throwIfAborted();
+          this.verify(move, live, this.adapter.snapshot());
+        }
+      }
+      if (!read && !(route && a.id === "moveTo"))
         await Promise.race([
           this.adapter.act(a, signal, !!shelter, guard),
           aborted,
@@ -318,6 +409,17 @@ export class Registry {
       });
       return result;
     } catch (e) {
+      if (ticket && signal.aborted && ordinary && a.id === "moveTo") {
+        // A movement has no inventory or world write to reconcile. Replan
+        // from the next measured position, without crediting a completed step.
+        this.store.ledger.atomic(() => {
+          this.store.ledger.finish(ticket!, 0);
+          if (owner.actionCheckpoint?.id === ticket) {
+            delete owner.actionCheckpoint;
+            this.store.save(owner);
+          }
+        });
+      }
       if (ticket && signal.aborted && a.id === "collectBlock") {
         this.store.db
           .prepare(
@@ -344,9 +446,16 @@ export class Registry {
       this.locked = false;
     }
   }
-  private pre(a: Action, w: World, confirmed: boolean, shelter?: ShelterWork) {
+  private pre(
+    a: Action,
+    w: World,
+    confirmed: boolean,
+    shelter?: ShelterWork,
+    care = false,
+  ) {
     if (
       w.danger &&
+      !(care && a.id === "moveTo" && a.args.adjacentOnly && a.args.exact) &&
       ![
         "stopAllActions",
         "getInventory",
@@ -427,7 +536,7 @@ export class Registry {
       throw Error("Recipe outside allowlist");
     if (
       a.id === "eatFood" &&
-      (w.food >= 20 || !foods.some((k) => w.inventory[k] > 0))
+      (w.food >= 20 || !foods.some((k) => edibleCount(w, k) > 0))
     )
       throw Error("Cannot eat");
     if (
@@ -468,7 +577,13 @@ export class Registry {
         if (w.equipment.hand === a.args.item) return a.args.item;
         break;
       case "eatFood":
-        if (w.food > b.food) return w.food;
+        if (
+          w.food > b.food &&
+          foods.some(
+            (item) => (b.inventory[item] ?? 0) - (w.inventory[item] ?? 0) === 1,
+          )
+        )
+          return w.food;
         break;
       case "collectBlock":
         if (gained(drop[a.args.block] ?? a.args.block))

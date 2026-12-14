@@ -52,6 +52,7 @@ export function overview(s: Scheduler) {
     pilot: db.ledger.view(),
     routes: s.skills.exploration?.view() ?? [],
     spatial: s.skills.spatial?.summary(w.online) ?? null,
+    survival: s.survival.view(w),
     decision: db.get(
       "work.lastDecision",
       null as null | {

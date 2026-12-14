@@ -24,6 +24,7 @@ import { runExploration } from "./exploration-test.ts";
 import { runGuide } from "./guide-test.ts";
 import { runGuideTerrain } from "./guide-terrain-test.ts";
 import { runSpatial } from "./spatial-test.ts";
+import { runSurvival, rationPolicy } from "./survival-test.ts";
 import { runPatrol, fixturePatrol } from "./patrol-test.ts";
 import { runShelter, verifyActualRoom } from "./shelter-test.ts";
 import {
@@ -39,7 +40,9 @@ const dialogue = dialogueRecovery || process.argv.includes("--dialogue");
 const guideTerrain = process.argv.includes("--guide-terrain");
 const spatial = process.argv.includes("--spatial");
 const guidance = spatial || guideTerrain || process.argv.includes("--guide");
-const cooperation = guidance || process.argv.includes("--cooperation");
+const survival = process.argv.includes("--survival");
+const cooperation =
+  survival || guidance || process.argv.includes("--cooperation");
 const pilotWorld = process.argv.includes("--pilot-world"),
   workChoice = process.argv.includes("--work-choice");
 if (pilotWorld) {
@@ -57,6 +60,7 @@ const upgradeV7 = process.argv.includes("--upgrade-v070");
 const upgradeV8 = process.argv.includes("--upgrade-v080");
 const cooperativeUpgrade = (
   [
+    { version: "0.12.0", revision: 12 },
     { version: "0.11.1", revision: 11 },
     { version: "0.11.0", revision: 11 },
     { version: "0.10.1", revision: 10 },
@@ -173,6 +177,7 @@ const agentPort = await freePort();
 const bridgePort = await freePort();
 const token = randomBytes(32).toString("hex");
 const adminToken = randomBytes(32).toString("hex");
+const rationAnchor = randomUUID();
 const chest = {
   world: "fixture",
   dimension: "overworld",
@@ -186,6 +191,7 @@ await writeFile(
     bridgePort,
     agent: "lofii",
     ...chest,
+    ...(survival ? { rations: rationPolicy, rationAnchor } : {}),
     ...(pilotWorld ? { pilotVersion: "replica-v080" } : {}),
     ...(guidance ? { pilotVersion: "guided-public-walk" } : {}),
   }),
@@ -239,7 +245,9 @@ async function until(predicate: () => boolean, label: string, ms = 30000) {
 }
 const clients = new Set<mineflayer.Bot>();
 const credentials = new Map<string, string>();
-let cut: "/deliver" | "/restock/deliver" | "/aid/give" | undefined;
+let cut:
+  "/deliver" | "/restock/deliver" | "/aid/give" | "/rations/claim" | undefined;
+let originalClaim: unknown;
 let lost = false;
 let delayDelivery: Promise<void> | undefined;
 let delayReceipt: Promise<void> | undefined;
@@ -318,7 +326,14 @@ const proxy = httpServer(async (req, res) => {
     )
       stonePickaxeStockReads++;
     if (req.url === "/restock/deliver") forwarded = JSON.parse(result).status;
-    if (cut && req.url === cut && JSON.parse(result).status === "delivered") {
+    if (
+      cut &&
+      req.url === cut &&
+      JSON.parse(result).status ===
+        (cut === "/rations/claim" ? "claimed" : "delivered")
+    ) {
+      if (cut === "/rations/claim")
+        originalClaim = JSON.parse(Buffer.concat(chunks).toString());
       cut = undefined;
       lost = true;
       child?.kill();
@@ -342,7 +357,7 @@ const agentEnv: NodeJS.ProcessEnv = {
   ADAPTER: "minecraft",
   SESSION_MODE:
     cooperation ||
-    cooperativeUpgrade?.revision === 11 ||
+    (cooperativeUpgrade?.revision ?? 0) >= 11 ||
     dialogue ||
     duty ||
     dynamic ||
@@ -365,8 +380,10 @@ const agentEnv: NodeJS.ProcessEnv = {
   MC_VERSION: "26.1.2",
   MC_AUTH: "offline",
   AUTONOMY: "false",
+  SELF_CARE: String(survival),
+  RATION_POLICY: survival ? JSON.stringify(rationPolicy) : "",
   PATROL_POLICY:
-    cooperation || cooperativeUpgrade?.revision === 11
+    cooperation || (cooperativeUpgrade?.revision ?? 0) >= 11
       ? JSON.stringify(cooperationPolicy)
       : dialogue
         ? JSON.stringify({
@@ -783,7 +800,7 @@ fixtureTest: try {
     );
     break fixtureTest;
   }
-  if (!cooperation) command("op TestOwner");
+  if (!cooperation || survival) command("op TestOwner");
   command("forceload add -32 -32 31 31");
   await delay(1000);
   command("fill -22 68 -22 22 68 22 minecraft:dirt");
@@ -794,6 +811,53 @@ fixtureTest: try {
   command("tp TestOther 0.5 69 1.5");
   command("tp TestOwner -3.5 69 0.5");
   if (cooperation || cooperativeUpgrade) command("tp lofii 0.5 69 0.5");
+  if (survival) {
+    command("item replace block 0 69 2 container.0 with minecraft:oak_log 1");
+    command("give lofii oak_log 1");
+    command('give lofii minecraft:bread[minecraft:custom_name="keepsake"] 1');
+    await delay(500);
+    // Match the production upgrade: bind the first withdrawal to a
+    // delivery proof already held by this exact block entity.
+    const anchor = await sendDelivery("deliver", {
+      ...chest,
+      id: rationAnchor,
+      owner: again.bot.player.uuid,
+      item: "oak_log",
+      count: 1,
+    });
+    assert.equal(anchor.status, "delivered");
+    command("tp lofii 0.5 69 -6.5");
+    command("tp TestOther 2.5 69 1.5");
+    command("item replace block 0 69 2 container.1 with minecraft:bread 8");
+    command(
+      'item replace block 0 69 2 container.2 with minecraft:bread[minecraft:custom_name="keepsake"] 2',
+    );
+    command("gamerule minecraft:spawn_mobs false");
+    agentEnv.PATROL_POLICY = JSON.stringify({
+      ...cooperationPolicy,
+      routes: [],
+      assistance: undefined,
+    });
+    cut = "/rations/claim";
+    await delay(800);
+    const quote = await sendDelivery("rations/status", {
+      ...chest,
+      policy: rationPolicy,
+    });
+    assert.equal(quote.count, 4);
+    assert.equal(
+      (
+        await sendDelivery("rations/claim", {
+          ...chest,
+          policy: rationPolicy,
+          quote,
+          id: randomUUID(),
+          issuedAt: Date.now(),
+        })
+      ).status,
+      "unavailable",
+    );
+  }
   if (duty) command("setblock 1 70 3 light[level=15]");
   if (routeMemory || upgradeV6 || upgradeV7 || upgradeV8)
     for (const [x, z] of [
@@ -926,7 +990,35 @@ fixtureTest: try {
     };
     if (cooperation) {
       assert(realModel, "Cooperation acceptance requires real DeepSeek");
-      if (spatial)
+      if (survival)
+        await runSurvival({
+          ...common,
+          restartAfterClaim: async () => {
+            await until(
+              () =>
+                lost &&
+                !!child &&
+                (child.exitCode !== null || child.signalCode !== null),
+              "Fabric committed a withdrawal before the client lost its reply",
+              40000,
+            );
+            await delay(1400);
+            await startAgent();
+            return originalClaim;
+          },
+          restartGame: async () => {
+            await stopFixture();
+            output = "";
+            server = startFabric(fixture);
+            end = once(server, "exit");
+            await until(
+              () => output.includes("Done ("),
+              "restart a saved world",
+              150000,
+            );
+          },
+        });
+      else if (spatial)
         await runSpatial({
           ...common,
           restart: async () => {

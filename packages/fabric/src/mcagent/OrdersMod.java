@@ -40,6 +40,7 @@ public final class OrdersMod implements ModInitializer {
     private MinecraftServer server;
     private final PilotActions pilotActions = new PilotActions(()->settings);
     private DeliveryLedger ledger;
+    private RationLedger rations;
     private RestockLedger restocks;
     private final java.util.Map<ServerPlayer, UUID> sessions = new java.util.WeakHashMap<>();
     UUID session(ServerPlayer player) {
@@ -73,6 +74,7 @@ public final class OrdersMod implements ModInitializer {
             entry.addProperty("dimension", p.level().dimension().identifier().getPath());
             entry.add("at", JSON.toJsonTree(new Point(p.getBlockX(),p.getBlockY(),p.getBlockZ())));
             entry.addProperty("hungry", p.getFoodData().getFoodLevel() < 14);
+            entry.addProperty("admin", admin(p));
             humans.add(entry);
         }
         result.add("players", humans);
@@ -80,7 +82,8 @@ public final class OrdersMod implements ModInitializer {
     }
     private Assistance assistance;
     record Point(int x, int y, int z) {}
-    record Settings(String token, int agentPort, int bridgePort, String agent, String world, String dimension, Point at,String pilotVersion) {}
+    record Settings(String token, int agentPort, int bridgePort, String agent, String world, String dimension,
+                    Point at, String pilotVersion, RationLedger.Policy rations, String rationAnchor) {}
 
     static boolean authenticated(ServerPlayer player) {
         return player != null && ((PlayerAuth) player).easyAuth$isAuthenticated();
@@ -178,7 +181,7 @@ public final class OrdersMod implements ModInitializer {
         if (request.has("deliveryId")) {
             UUID id = UUID.fromString(request.get("deliveryId").getAsString());
             String kind = request.get("deliveryKind").getAsString();
-            if (!java.util.Set.of("turn","order","place","guide").contains(kind)) return status("review");
+            if (!java.util.Set.of("turn","order","place","guide","survival").contains(kind)) return status("review");
             Path directory = Path.of("mc-agent-orders","private-notices",kind);
             Files.createDirectories(directory);
             receipt = directory.resolve(id + ".json");
@@ -194,6 +197,8 @@ public final class OrdersMod implements ModInitializer {
         }
         ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
         if (!authenticated(owner)) return status("offline");
+        if (request.has("adminOnly") && request.get("adminOnly").getAsBoolean() && !admin(owner))
+            return status("offline");
         // Departure and wait messages are only meaningful to the original
         // party. A terminal report can safely follow its owner across logins.
         if (request.has("session") && !session(owner).toString().equals(request.get("session").getAsString()))
@@ -238,9 +243,12 @@ public final class OrdersMod implements ModInitializer {
                 throw new IllegalArgumentException("Invalid order configuration");
             pilotActions.open();
             assistance = new Assistance(server, settings, this::session);
+            if (settings.rations != null && settings.at == null)
+                throw new IllegalArgumentException("Rations require the registered delivery chest");
             if (settings.at != null) {
                 ledger = new DeliveryLedger(server, settings);
                 restocks = new RestockLedger(server, settings, ledger);
+                if (settings.rations != null) rations = new RationLedger(server, settings, ledger);
             }
             listener = HttpServer.create(new InetSocketAddress("127.0.0.1", settings.bridgePort), 8);
             listener.createContext("/", this::handle);
@@ -274,6 +282,11 @@ public final class OrdersMod implements ModInitializer {
                     if (request.has("requiresCompany") && request.get("requiresCompany").getAsBoolean() &&
                         (path.equals("/deliver") || path.equals("/restock/deliver")) && presence().getAsJsonArray("players").isEmpty()) return status("unavailable");
                     if ("/presence".equals(path)) return presence();
+                    if (path.startsWith("/rations/")) {
+                        if (rations == null || presence().getAsJsonArray("players").isEmpty())
+                            return status("unavailable");
+                        return rations.process(path, request);
+                    }
                     if ("/speaker".equals(path)) {
                         var identity = new net.minecraft.server.players.NameAndId(
                             UUID.fromString(request.get("owner").getAsString()), request.get("player").getAsString());

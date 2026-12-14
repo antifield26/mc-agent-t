@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   distance,
   foods,
+  edibleCount,
   inside,
   terminal,
   type Goal,
@@ -73,7 +74,7 @@ export class Assistance {
       (k) =>
         [
           k,
-          Math.max(0, (w.inventory[k] ?? 0) - reserved(k, [...goals.values()])),
+          Math.max(0, edibleCount(w, k) - reserved(k, [...goals.values()])),
         ] as const,
     );
     return {
@@ -134,6 +135,10 @@ export class Assistance {
     const w = adapter.snapshot();
     if (!w.online || w.world !== p.world || w.dimension !== p.zone.dimension)
       return;
+    if (cfg.SELF_CARE) {
+      const self = this.host.survival.view(w);
+      if (self.limited || self.episode || w.danger || w.food <= 16) return;
+    }
     for (const player of players) {
       const at = player.at,
         prev = this.previous.get(player.session);
@@ -148,7 +153,8 @@ export class Assistance {
       if (
         p.assistance.gift &&
         player.hungry &&
-        stock.total > p.assistance.reserve &&
+        stock.total >
+          Math.max(p.assistance.reserve, cfg.SELF_CARE ? p.foodReserve : 0) &&
         distance(w.at, at) <= 4
       )
         kinds.push("gift");
@@ -424,10 +430,14 @@ export class Assistance {
         );
         store.ledger.finish(g.receiptAction!);
       } else {
-        const reserve = cfg.patrol?.assistance?.reserve ?? 4;
+        const reserve = Math.max(
+          cfg.patrol?.assistance?.reserve ?? 4,
+          cfg.SELF_CARE ? (cfg.patrol?.foodReserve ?? 4) : 0,
+        );
         let path = "aid/receipt";
         if (!o.attempted) {
-          await this.host.session.confirm(signal);
+          if (cfg.SELF_CARE) await skills.confirmTransfer(g.id, signal);
+          else await this.host.session.confirm(signal);
           if (!this.enabled(o)) throw Error("邀请已失效");
           const stock = this.stock();
           if (

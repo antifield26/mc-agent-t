@@ -6,6 +6,8 @@ MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mi
 
 Use Node.js 26 and pnpm 10.34.9. The default simulation needs no game account, server or model key. Choose a fresh directory so an existing `.env` cannot select a live world.
 
+Version 0.13.0 adds optional self-care, short retreats and verified resumption. `SELF_CARE` defaults to `false`. Taking plain bread from the registered chest requires a separate policy on both sides. See the [configuration reference](reference/configuration.md#生存与领粮) and [release notes](releases/v0.13.0.md) in Chinese.
+
 ```sh
 git clone https://github.com/antifield26/mc-agent-t.git
 cd mc-agent-t

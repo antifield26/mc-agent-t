@@ -1,6 +1,7 @@
 import {
   distance,
   drop,
+  foods,
   isAir,
   same,
   type Action,
@@ -108,9 +109,7 @@ export function observedEffect(adapter: MinecraftAdapter, e: Evidence) {
     case "smeltIron":
       return delta("iron_ingot") === 1 && delta("raw_iron") === -1;
     case "eatFood":
-      return (
-        w.food > e.food && Object.keys(e.inventory).some((k) => delta(k) < 0)
-      );
+      return w.food > e.food && foods.some((k) => delta(k) === -1);
     case "equipItem":
       return w.equipment.hand === a.args.item;
     case "moveTo":

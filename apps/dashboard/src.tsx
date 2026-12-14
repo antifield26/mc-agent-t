@@ -37,6 +37,72 @@ const time = (n: number) =>
     minute: "2-digit",
     second: "2-digit",
   });
+function SelfCare({ data: s }: { data: Data["survival"] }) {
+  const { rations: r } = s;
+  const recent = s.episode ?? s.lastRetreat;
+  return (
+    <section>
+      <div className="sectionHead">
+        <h2>生存与补给</h2>
+        <small>{s.online ? "现场" : "离线"}</small>
+      </div>
+      <Field title="当前安排" value={s.reason} />
+      <Field
+        title="随身口粮"
+        value={s.stock === null ? "未实测" : s.stock + " / " + s.target + " 份"}
+      />
+      {r.policy && (
+        <Field
+          title="指定共用箱"
+          value={"只领普通面包，留 " + r.policy.floor + " 个"}
+        />
+      )}
+      {r.policy && r.balance && (
+        <Field
+          title={"用量 · " + r.balance.day + " 北京时间"}
+          value={
+            "当日 " +
+            r.balance.today +
+            "/" +
+            r.policy.daily +
+            " · 累计 " +
+            r.balance.used +
+            "/" +
+            r.policy.total
+          }
+        />
+      )}
+      {r.pending && <Field title="领取待核" value={r.pending} />}
+      {r.last && (
+        <Field
+          title="最近领取"
+          value={
+            r.last.count +
+            " 个，领取后箱存 " +
+            r.last.stockAfter +
+            " 个" +
+            (r.last.recovered ? " · 已核回执" : "")
+          }
+        />
+      )}
+      {s.lastMeal && (
+        <Field
+          title="最近进食"
+          value={"饱食度 " + s.lastMeal.before + " → " + s.lastMeal.after}
+        />
+      )}
+      {recent && (
+        <Field
+          title={s.episode ? "当前避险" : "最近避险"}
+          value={recent.cause + " · 实撤 " + recent.moved + " 格"}
+        />
+      )}
+      {s.interrupted > 0 && (
+        <Field title="等待复核" value={s.interrupted + " 项工作"} />
+      )}
+    </section>
+  );
+}
 function Field({ title, value }: { title: string; value: React.ReactNode }) {
   return (
     <div className="field">
@@ -357,7 +423,7 @@ function App() {
     <>
       <div className="metrics">
         <Field title="生命值" value={w.online ? w.health + " / 20" : "—"} />
-        <Field title="饥饿值" value={w.online ? w.food + " / 20" : "—"} />
+        <Field title="饱食度" value={w.online ? w.food + " / 20" : "—"} />
         <Field
           title="已启用技能"
           value={data.skills.filter((v) => v.enabled).length}
@@ -411,6 +477,7 @@ function App() {
             <code>{w.online ? w.entities.length : "—"}</code>
           </div>
         </section>
+        {data.survival.enabled && <SelfCare data={data.survival} />}
         {data.pilot.scope && (
           <section>
             <h2>试点额度</h2>

@@ -462,7 +462,7 @@ export async function verifyPrivateReplays(
 }
 
 type Upgrade = Fixture & {
-  legacyRevision: 9 | 10 | 11;
+  legacyRevision: 9 | 10 | 11 | 12;
   legacyVersion: string;
   holdReplies: (yes: boolean) => void;
   snapshot: () => Promise<void>;
@@ -511,7 +511,7 @@ export async function runCooperationUpgrade(f: Upgrade) {
     await say(f, f.owner, "把脚下记作老营门", (s) =>
       s.includes("给你记下了「老营门」"),
     );
-  if (f.legacyRevision === 11) {
+  if (f.legacyRevision >= 11) {
     f.command("tp " + f.owner.bot.username + " -2.5 69 1.5");
     await delay(1200);
     await say(f, f.owner, "请带我去老营门", (s) => s.includes("我来带你去"));
@@ -578,8 +578,18 @@ export async function runCooperationUpgrade(f: Upgrade) {
   const previousPlaces = f.legacyRevision >= 10 ? withDb(f.dir, placeRows) : [];
   const routes = (db: DatabaseSync) =>
     db.prepare("SELECT * FROM guide_routes ORDER BY rowid").all();
-  const privateRows = f.legacyRevision === 11 ? withDb(f.dir, routes) : [];
-  if (f.legacyRevision === 11) {
+  const privateRows = f.legacyRevision >= 11 ? withDb(f.dir, routes) : [];
+  const spatial = (db: DatabaseSync) => ({
+    edges: db.prepare("SELECT * FROM road_edges ORDER BY rowid").all(),
+    landmarks: db
+      .prepare("SELECT * FROM landmark_observations ORDER BY rowid")
+      .all(),
+  });
+  const priorMap =
+    f.legacyRevision >= 12
+      ? withDb(f.dir, spatial)
+      : { edges: [], landmarks: [] };
+  if (f.legacyRevision >= 11) {
     assert.equal(privateRows.length, 1);
     assert.equal(privateRows[0].owner, goal.order!.owner);
     assert(JSON.parse(String(privateRows[0].trail)).length >= 2);
@@ -610,14 +620,14 @@ export async function runCooperationUpgrade(f: Upgrade) {
       assert.equal(getPending(db)?.id, pending.id);
       if (f.legacyRevision >= 10)
         assert.deepEqual(placeRows(db), previousPlaces);
-      if (!previous || f.legacyRevision === 11)
+      if (!previous || f.legacyRevision >= 11)
         assert.deepEqual(routes(db), privateRows);
+      if (!previous || f.legacyRevision >= 12)
+        assert.deepEqual(spatial(db), priorMap);
       if (!previous) {
         for (const table of [
           "restock_cooperations",
           ...(f.legacyRevision === 9 ? ["player_places"] : []),
-          "road_edges",
-          "landmark_observations",
           "place_choices",
           "place_questions",
         ])
@@ -681,7 +691,8 @@ export async function runCooperationUpgrade(f: Upgrade) {
     schema: [f.legacyRevision, 12, 12, f.legacyRevision],
     preservedPlaces: previousPlaces.length,
     preservedPrivateRoutes: privateRows.length,
-    initialPublicEdges: 0,
+    initialPublicEdges: priorMap.edges.length,
+    initialLandmarks: priorMap.landmarks.length,
     originalGoal: goal.id,
     number: goal.order!.number,
     pendingMessage: pending.id,

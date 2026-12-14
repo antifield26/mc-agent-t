@@ -55,6 +55,10 @@ class BackupGuards(unittest.TestCase):
                 (root / "shared/credentials.env").symlink_to(secret)
             with sqlite3.connect(data / "agent.sqlite") as db:
                 db.execute("create table goals (json text not null)")
+                if scenario == "ration":
+                    db.execute("create table settings (key text primary key, json text not null)")
+                    db.execute("insert into settings values (?,?)", (
+                        '["survival.rations","fixture","worker"]', '{"pending":{"id":"claim"}}'))
                 if scenario == "unconfirmed":
                     g = {"id": "older-order", "state": "paused", "order": {"attempted": True}}
                     db.execute("insert into goals values (?)", (json.dumps(g),))
@@ -90,7 +94,7 @@ fi""",
                                     text=True, timeout=15)
             calls = (home / "calls").read_text()
             self.assertIn("systemctl --user stop mc-agent-t", calls)
-            self.assertEqual("execute unless entity @a run stop" in calls, scenario != "unconfirmed")
+            self.assertEqual("execute unless entity @a run stop" in calls, scenario not in ("unconfirmed", "ration"))
             if scenario == "complete":
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("systemctl --user start mc-agent-t", calls)
@@ -101,8 +105,10 @@ fi""",
                 return
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("systemctl --user start mc-agent-t", calls)
-            if scenario in ("late login", "unconfirmed"):
+            if scenario in ("late login", "unconfirmed", "ration"):
                 self.assertNotIn("tar -czf", calls)
+            if scenario == "ration":
+                self.assertIn("unsettled ration claim", result.stderr)
             if scenario == "unconfirmed":
                 self.assertIn("older-order", result.stderr)
             if scenario == "wrong source":
@@ -115,6 +121,9 @@ fi""",
 
     def test_unconfirmed_order_outside_dashboard_page(self):
         self.run_backup("unconfirmed")
+
+    def test_pending_ration_before_stopping_world(self):
+        self.run_backup("ration")
 
     def test_complete_offline_snapshot(self):
         self.run_backup("complete")

@@ -220,6 +220,26 @@ export class GuideMap {
   step(from: Pos, to: Pos) {
     return this.passage(from, to).state === "clear";
   }
+  // Only an escape may leave a burning cell. Even here require an observed
+  // solid floor, level ground, permitted headroom and a normal dry landing.
+  exit(from: Pos, to: Pos) {
+    if (this.step(from, to)) return true;
+    return (
+      from.y === to.y &&
+      guideCost(from, to) === 1 &&
+      this.allowed(from) &&
+      this.allowed(above(from)) &&
+      ["fire", "soul_fire", "lava"].includes(
+        this.adapter.blockAt(from) ?? "",
+      ) &&
+      isAir(this.adapter.blockAt(above(from))) &&
+      !this.excluded.some((area) =>
+        inside(above(from, -1), area, this.zone.dimension),
+      ) &&
+      supportsWalking(this.adapter.blockAt(above(from, -1))) &&
+      this.walkable(to)
+    );
+  }
 
   landings(destination: GuideDestination) {
     const { at, kind } = destination;

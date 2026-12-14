@@ -1,6 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  parseAction,
   type Action,
   type Goal,
   type Status,
@@ -24,7 +23,6 @@ type ExecutionContext = Pick<
 > & {
   state: (g: Goal, state: Status, reason: string) => void;
   yieldOrder?: () => boolean;
-  mayReport: () => boolean;
 };
 const reason = (e: unknown) =>
   e instanceof Error ? e.message : "Execution failed";
@@ -448,27 +446,8 @@ export async function executeGoal(
     }
   } finally {
     charge();
+    // Administrative results (including positions) belong in the console.
+    // Player-facing orders have their own authenticated delivery channel.
     ctx.store.save(g);
-    if (
-      (g.state === "succeeded" || g.state === "failed") &&
-      !g.order &&
-      !g.dialogue &&
-      ctx.mayReport() &&
-      ctx.adapter.snapshot().online
-    ) {
-      const msg = (g.state === "succeeded" ? "完成 · " : "失败 · ") + g.reason;
-      try {
-        await ctx.skills.run(
-          parseAction("chat", {
-            text: msg.slice(0, 178).replace(/[\r\n]/g, " "),
-          }),
-          signal,
-          false,
-          g.id,
-        );
-      } catch {
-        ctx.store.log("feedback.undelivered", { state: g.state }, g.id);
-      }
-    }
   }
 }
