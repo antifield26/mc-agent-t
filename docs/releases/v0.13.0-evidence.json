@@ -353,5 +353,63 @@
       "modelReply": true,
       "model": "deepseek-flash"
     }
+  },
+  "production": {
+    "date": "2026-12-14",
+    "from": "0.12.0",
+    "to": "0.13.0",
+    "verifiedSourceFiles": 192,
+    "fabricJarMatchedRelease": true,
+    "servicePair": {
+      "stoppedToPairStartedSeconds": 26,
+      "sinceServicesStartedSeconds": 129,
+      "agentJournalWarningPriorityOrAbove": 0,
+      "minecraftErrorOrFatal": 0,
+      "activeAndEnabled": true,
+      "restartCounters": [
+        0,
+        0
+      ]
+    },
+    "storage": {
+      "schema": [
+        12,
+        12
+      ],
+      "integrity": "ok",
+      "comparedDutySettings": 6,
+      "tablesUnchanged": 16,
+      "priorReceiptsAndChestMatched": true,
+      "credentialsUnchanged": true,
+      "verifiedPairedBackups": 2
+    },
+    "readiness": {
+      "mode": "dynamic",
+      "state": "empty",
+      "workerOnline": false,
+      "statusProtocolBeforeAndAfter": 775,
+      "anonymousStateAndPilot": 401,
+      "dashboardAssets": 2,
+      "modelProbeSucceeded": true,
+      "protectedAssetsChecked": true
+    },
+    "selfCare": {
+      "enabled": true,
+      "carriedFoodTarget": 4,
+      "bread": {
+        "floor": 4,
+        "daily": 4,
+        "total": 12
+      },
+      "liveVitalsWhileEmpty": null,
+      "emptyServerIssuedNoClaim": true,
+      "productionExercise": false
+    },
+    "stoppedTerrain": {
+      "staticOnly": true,
+      "moves": 40,
+      "cost": 44,
+      "creditedSteps": 0
+    }
   }
 }
