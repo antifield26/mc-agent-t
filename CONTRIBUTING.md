@@ -30,10 +30,13 @@ pnpm typecheck
 pnpm lint
 pnpm test
 pnpm test:rations
+pnpm test:escape
 pnpm build
 ```
 
 文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 的 `javac` 和 `java` 离线核对生产模组使用的口粮额度算法。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
+
+`test:escape` 在固定种子的 6,000 组小型地形上，将短撤决策与独立的最短路搜索逐例比较。它在本地运行，覆盖台阶、未知格、多处威胁、着火起点和熟路偏好。实际角色移动另由隔离服验证。
 
 ## 隔离服验收
 

@@ -16,6 +16,25 @@ import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 import { Store } from "../../packages/engine/memory/store.ts";
 import { createApi } from "../../apps/server/api.ts";
+import { FixturePorts } from "../../scripts/fixture-ports.ts";
+
+test("a second fixture cannot take a reserved port while the first server restarts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mc-fixture-ports-"));
+  const first = new FixturePorts(dir),
+    second = new FixturePorts(dir);
+  try {
+    const port = await first.reserve();
+    await expect(second.reserve(() => port)).rejects.toThrow(
+      "No loopback port",
+    );
+    first.close();
+    await expect(second.reserve(() => port)).resolves.toBe(port);
+  } finally {
+    first.close();
+    second.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("database ownership is exclusive until the process releases its handle", () => {
   const dir = mkdtempSync(join(tmpdir(), "mc-agent-lease-"));
@@ -175,10 +194,17 @@ test("an offline player cannot approve a goal through a signed chat event", asyn
   }
 });
 
+// Two real archive attempts spawn Git, Node, tar and Python. Bound each
+// subprocess as well as the test, including on slower Windows/ARM hosts.
 test("release sources and builder come from the archived commit", () => {
   const cwd = mkdtempSync(join(tmpdir(), "mc-release-test-"));
   const run = (command: string, args: string[]) =>
-    execFileSync(command, args, { cwd, encoding: "utf8", stdio: "pipe" });
+    execFileSync(command, args, {
+      cwd,
+      encoding: "utf8",
+      stdio: "pipe",
+      timeout: 20000,
+    });
   try {
     mkdirSync(join(cwd, "scripts"));
     writeFileSync(
@@ -251,4 +277,4 @@ test("release sources and builder come from the archived commit", () => {
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-});
+}, 30000);

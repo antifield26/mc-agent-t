@@ -30,6 +30,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      - run: pnpm test:escape
       - run: pnpm build
       - run: python scripts/check-rations.py
       - run: python -m unittest discover -s tests/ops

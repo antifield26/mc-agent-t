@@ -646,6 +646,80 @@ test.each(["stock", "today", "used", "inventory"] as const)(
     }
   },
 );
+test.each([
+  "pickup",
+  "presence",
+  "pushed again",
+  "teleport",
+  "new dimension",
+  "cancelled",
+])(
+  "cargo survey handles a changed origin during %s without dispatching a stale step",
+  async (reason) => {
+    const f = setup();
+    const { a, s } = f;
+    const controller = new AbortController();
+    try {
+      Object.assign(a.world, {
+        online: true,
+        at: p(4, 2),
+        inventory: { bread: 4, oak_log: 2 },
+      });
+      a.set(chest.at, "chest");
+      const travel = s.skills.exploration!;
+      const act = vi.spyOn(a, "act");
+      let checked = 0;
+      if (reason === "pickup" || reason === "cancelled") {
+        (a as MinecraftAdapter).settled = () => {
+          if (++checked === 3) {
+            a.world.at = p(4, 1);
+            if (reason === "cancelled") controller.abort();
+          }
+          return checked >= 3;
+        };
+      } else {
+        s.skills.confirmSession = async () => {
+          if (++checked === 1) {
+            a.world.at = reason === "teleport" ? p(12, 1) : p(4, 1);
+            if (reason === "new dimension") a.world.dimension = "the_nether";
+          } else if (reason === "pushed again" && checked === 2)
+            a.world.at = p(4, 0);
+        };
+      }
+      const walking = travel.approach(
+        "carrying",
+        chest.at,
+        true,
+        true,
+        controller.signal,
+      );
+      if (reason === "presence" || reason === "pickup") {
+        await walking;
+        expect(guideCost(a.world.at, chest.at)).toBe(1);
+        const first = act.mock.calls[0][0];
+        expect(first.id === "moveTo" && guideCost(p(4, 1), first.args.at)).toBe(
+          1,
+        );
+        expect(
+          f.db.history("carrying").find((e) => e.kind === "route.arrived")
+            ?.detail,
+        ).toMatchObject({
+          walked: reason === "presence" ? 5 : 4,
+        });
+        expect(travel.known(chest.at)?.trip).toBeUndefined();
+        if (reason === "presence")
+          expect(s.skills.spatial!.summary().total).toBe(0);
+      } else {
+        await expect(walking).rejects.toThrow();
+        expect(act).not.toHaveBeenCalled();
+        expect(travel.view().some((r) => r.trip?.pending)).toBe(false);
+      }
+      expect(a.world.inventory.oak_log).toBe(2);
+    } finally {
+      await f.close();
+    }
+  },
+);
 test("a missed native probe after retreat does not turn a fully observed direct delivery into repeated cargo surveys", async () => {
   const f = setup();
   try {

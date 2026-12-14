@@ -33,6 +33,7 @@ import type { PlannedStep, RoadView, Spatial } from "./spatial.ts";
 // The caller can resample the world before dispatch. Once a ticket exists,
 // any failure still needs the normal failure record and reconciliation.
 export class DispatchDeferred extends Error {}
+export class StepOriginChanged extends DispatchDeferred {}
 
 export const edits = new Set<SkillId>([
   "collectBlock",
@@ -266,6 +267,8 @@ export class Registry {
       if (care) care(w);
       else this.beforeAction?.(a, w, goal);
       signal.throwIfAborted();
+      if (step && !same(step.from, w.at))
+        throw new StepOriginChanged("待核对 · 移动前起点已变化");
       this.pre(a, w, confirmed, shelter, !!care);
       this.authorize?.(a, goal);
       const route = !care && goal ? this.shortPath?.(a, w, goal) : undefined;

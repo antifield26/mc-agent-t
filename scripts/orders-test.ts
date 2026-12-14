@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
-import { createServer } from "node:net";
+import { randomBytes, randomUUID } from "node:crypto";
+import { FixturePorts } from "./fixture-ports.ts";
 import {
   copyFile,
   cp,
@@ -147,34 +147,11 @@ await writeFile(
   join(dir, "config", "EasyAuth", "main.conf"),
   "premium-auto-login=false\nsession-timeout=0\n",
 );
-// Fabric binds its bridge only after loading the world. A port obtained by
-// listen(0) can be reused meanwhile by an outbound test client on Windows.
-const chosen = new Set<number>();
-async function freePort() {
-  for (let i = 0; i < 32; i++) {
-    const port = randomInt(16000, 30000);
-    if (chosen.has(port)) continue;
-    const socket = createServer().listen(port, "127.0.0.1");
-    try {
-      await once(socket, "listening");
-    } catch (e) {
-      if (
-        ["EADDRINUSE", "EACCES"].includes(
-          (e as NodeJS.ErrnoException).code ?? "",
-        )
-      )
-        continue;
-      throw e;
-    }
-    await new Promise<void>((done) => socket.close(() => done()));
-    chosen.add(port);
-    return port;
-  }
-  throw Error("No loopback port available for the isolated fixture");
-}
-const port = await freePort();
-const agentPort = await freePort();
-const bridgePort = await freePort();
+const ports = new FixturePorts(resolve("data/fabric/ports"));
+process.once("exit", () => ports.close());
+const port = await ports.reserve();
+const agentPort = await ports.reserve();
+const bridgePort = await ports.reserve();
 const token = randomBytes(32).toString("hex");
 const adminToken = randomBytes(32).toString("hex");
 const rationAnchor = randomUUID();

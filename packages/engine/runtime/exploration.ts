@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import {
   distance,
   inside,
@@ -12,7 +13,7 @@ import { supportsWalking } from "../cognition/patrol.ts";
 import { roadLimits, type Crossing } from "../memory/roads.ts";
 import { RoadChanged, type RoadView } from "./spatial.ts";
 import type { Store } from "../memory/store.ts";
-import type { Registry } from "./skills.ts";
+import { StepOriginChanged, type Registry } from "./skills.ts";
 
 type Trip = {
   cargo: boolean;
@@ -198,6 +199,22 @@ export class Exploration {
     idle: boolean,
     signal: AbortSignal,
   ) {
+    // Picking up a drop can finish before the final movement tick. Establish
+    // the start only after the player has stopped, before reserving a trail.
+    signal.throwIfAborted();
+    if (this.adapter.settled) {
+      if (!this.adapter.settled()) this.adapter.stop();
+      let stable = false;
+      for (let i = 0; i < 20; i++) {
+        const before = this.adapter.settled();
+        await delay(50, undefined, { signal });
+        if (before && this.adapter.settled()) {
+          stable = true;
+          break;
+        }
+      }
+      if (!stable) throw Error("探路前尚未停稳，等待复核起点");
+    }
     const w = this.adapter.snapshot(),
       k = this.routeKey(target);
     const initial = this.skills.spatial?.view(w, "supply", cargo ? 24 : 48);
@@ -487,12 +504,36 @@ export class Exploration {
             planned && !trip.returning,
           );
         } catch (e) {
-          if (!(e instanceof RoadChanged)) throw e;
+          if (!(e instanceof RoadChanged || e instanceof StepOriginChanged))
+            throw e;
           // The skill lock refused a changed surface before movement.
           // Keep elapsed time but do not invent distance after a restart.
           delete trip.pending;
           delete trip.pendingWalk;
           save();
+          if (e instanceof StepOriginChanged) {
+            const now = this.adapter.snapshot();
+            // A single drift during the first presence check is not a
+            // verified walk. Keep the clock and distance, never publish it.
+            if (
+              !view ||
+              !now.online ||
+              now.danger ||
+              now.world !== w.world ||
+              now.dimension !== w.dimension ||
+              trip.continuous === false ||
+              trip.returning ||
+              trip.trail.length !== 1 ||
+              trip.walked > 1 ||
+              cost(at, now.at) !== 1 ||
+              !view.map.step(at, now.at)
+            )
+              throw e;
+            trip.walked = Math.max(1, trip.walked);
+            trip.trail = [now.at];
+            trip.continuous = false;
+            save();
+          }
           if (++vetoes <= 3) continue;
           return defer();
         }

@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "docs:check": "python scripts/check-docs.py",
     "test:rations": "python scripts/check-rations.py",
+    "test:escape": "node scripts/check-escape.ts",
     "test": "vitest run --dir tests",
     "release:archive": "node scripts/release.ts",
     "build": "tsc -p tsconfig.build.json && vite build apps/dashboard",
