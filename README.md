@@ -27,7 +27,7 @@ MC-Agent-T 是一个用 TypeScript 和 Java 开发的 Minecraft Java Edition 生
 
 如果营地木屋因为找不到场地而尚未动工，lofii 可以记住原单，等玩家在线、身体状况允许且手头空闲时再看一次。它会重新检查地面、入口、设施和通路，核算木材、照明和工位，再决定能否施工。复勘找到地块却无法取得煤时，未开工的原单会等背包有可用的火把或煤，再按原时限复查。重启保留次数，管理员可以随时暂停。
 
-在已授权的出生圈内单独开启 `PILOT_SITE_REVIEW=true`。默认关闭，每个北京时间自然日最多 3 次，原单累计 9 次。查看控制台「营地木屋」或运行 `pnpm cli camp`。[配置与停用](docs/reference/configuration.md#营地木屋复勘) · [工程审计与验收方案](docs/releases/v0.14.0.md) · [生存与领粮](docs/reference/configuration.md#生存与领粮)
+在已授权的出生圈内单独开启 `PILOT_SITE_REVIEW=true`。默认关闭，每个北京时间自然日最多 3 次，原单累计 9 次。查看控制台「营地木屋」或运行 `pnpm cli camp`。[配置与停用](docs/reference/configuration.md#营地木屋复勘) · [工程审计与验收结果](docs/releases/v0.14.0.md) · [生存与领粮](docs/reference/configuration.md#生存与领粮)
 
 ## 在本机运行模拟世界
 
