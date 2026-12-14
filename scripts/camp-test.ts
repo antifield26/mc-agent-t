@@ -15,6 +15,7 @@ type Fixture = {
   dir: string;
   occupied: boolean;
   gather: boolean;
+  drift: boolean;
   resume: (id: string) => Promise<void>;
   owner: Session;
   observer: Session;
@@ -277,6 +278,43 @@ export async function runCamp(f: Fixture) {
       .all(id);
     assert.equal(plan.length, 1);
     assert(typeof plan[0].model === "string" && plan[0].model !== "local");
+    if (f.gather) {
+      const attempts = db.prepare(
+        "SELECT count(*) n FROM events WHERE kind='shelter.action' AND goal=? AND json_extract(detail,'$.action.id')=? AND coalesce(json_extract(detail,'$.action.args.item'), json_extract(detail,'$.action.args.block'))=?",
+      );
+      assert.equal(attempts.get(id, "craftItem", "wooden_pickaxe")!.n, 1);
+      assert.equal(attempts.get(id, "collectBlock", "coal_ore")!.n, 1);
+      assert.equal(g.shelter!.recheckTool, undefined);
+      if (f.drift) {
+        const failed = db
+          .prepare(
+            "SELECT id FROM events WHERE kind='skill.fail' AND goal=? AND json_extract(detail,'$.reason')='fixture: selected pick missing before dig'",
+          )
+          .all(id);
+        assert.equal(failed.length, 1);
+        const previous = db
+          .prepare(
+            "SELECT json_extract(detail,'$.action') previous FROM events WHERE goal=? AND kind='shelter.action' AND id<? ORDER BY id DESC LIMIT 1",
+          )
+          .get(id, failed[0].id);
+        assert.deepEqual(JSON.parse(String(previous?.previous)), {
+          id: "equipItem",
+          args: { item: "wooden_pickaxe" },
+        });
+        const transitions = db
+          .prepare(
+            `SELECT kind FROM events WHERE id>? AND (
+            (kind='connection.lost' AND json_extract(detail,'$')='Reconciling inventory with the server')
+            OR kind IN ('connection.ready','shelter.action')
+          ) ORDER BY id LIMIT 3`,
+          )
+          .all(failed[0].id);
+        assert.deepEqual(
+          transitions.map((r) => r.kind),
+          ["connection.lost", "connection.ready", "shelter.action"],
+        );
+      }
+    }
     const door = db
       .prepare(
         "SELECT json_extract(detail,'$.action.args.table') station FROM events WHERE kind='shelter.action' AND goal=? AND json_extract(detail,'$.action.id')='craftItem' AND json_extract(detail,'$.action.args.item')='oak_door'",
@@ -302,6 +340,7 @@ export async function runCamp(f: Fixture) {
     logs: done.pilot.resources.logs.total,
     coal: done.pilot.resources.coal.total,
     fromBreadOnly: f.gather,
+    toolRechecked: f.drift,
     doorsCrafted: 3,
     doorInstalled: 1,
     placements: 57,

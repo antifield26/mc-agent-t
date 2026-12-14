@@ -36,6 +36,18 @@ export async function clearShelterBlock(
   await b.dig(target);
 }
 
+// A low canopy can prevent standing on the drop. A path to any side
+// may already be complete while the drop is still out of pickup range.
+// Prefer nearby standing positions without bypassing guarded movements.
+export function pickupSides(sides: Vec3[], current: Vec3, drop: Vec3) {
+  const here = current.floored();
+  const close = sides.filter((cell) => {
+    const p = cell.equals(here) ? current : cell.offset(0.5, 0, 0.5);
+    return Math.max(Math.abs(p.x - drop.x), Math.abs(p.z - drop.z)) <= 1.2;
+  });
+  return close.length ? close : sides;
+}
+
 export async function harvestBlock(
   b: Bot,
   args: Extract<Action, { id: "collectBlock" }>["args"],
@@ -142,13 +154,18 @@ export async function harvestBlock(
           [-1, 0],
           [0, 1],
           [0, -1],
-        ]
-          .flatMap(([x, z]) =>
-            [0, -1].map((y) => feet.offset(x, y, z)).filter(standable),
-          )
-          .map((v) => new pf.goals.GoalBlock(v.x, v.y, v.z));
-        if (sides.length)
-          await b.pathfinder.goto(new pf.goals.GoalCompositeAny(sides));
+        ].flatMap(([x, z]) =>
+          [0, -1].map((y) => feet.offset(x, y, z)).filter(standable),
+        );
+        const choices = guardedWalk
+          ? pickupSides(sides, b.entity.position, dropped.position)
+          : sides;
+        if (choices.length)
+          await b.pathfinder.goto(
+            new pf.goals.GoalCompositeAny(
+              choices.map((v) => new pf.goals.GoalBlock(v.x, v.y, v.z)),
+            ),
+          );
       }
       signal.throwIfAborted();
       if (dy >= 1.5) {

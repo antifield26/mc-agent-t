@@ -403,6 +403,79 @@ test("camp summaries report the stored order state without quoting arbitrary rea
   }
 });
 
+test.each(["restored", "missing", "limited"] as const)(
+  "a pick lost from the client before digging is reconciled before any retry: %s",
+  async (outcome) => {
+    const f = fixture(),
+      { adapter, g, j, db } = f;
+    const ore = p(-8, -5);
+    adapter.set(ore, "coal_ore");
+    adapter.world.inventory = {
+      bread: 4,
+      oak_log: 17,
+      wooden_pickaxe: 1,
+      stick: 1,
+    };
+    adapter.world.equipment.hand = "wooden_pickaxe";
+    const act = adapter.act.bind(adapter);
+    let drift = true;
+    const issue = vi
+      .spyOn(adapter, "act")
+      .mockImplementation(async (...args) => {
+        const [a] = args;
+        if (drift && a.id === "collectBlock" && a.args.block === "coal_ore") {
+          drift = false;
+          delete adapter.world.inventory.wooden_pickaxe;
+          delete adapter.world.equipment.hand;
+          throw Error("tool missing before dig");
+        }
+        return act(...args);
+      });
+    const reload = vi.fn(() => {
+      if (outcome !== "limited") adapter.close();
+    });
+    Object.assign(adapter, { reconcileInventory: reload });
+    try {
+      adapter.events.emit("ready");
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expect(j.skippedSupply ?? []).toEqual([]);
+      expect(j.recheckTool).toBe("wooden_pickaxe");
+      expect(
+        db.goals().find((row) => row.id === g.id)?.shelter?.recheckTool,
+      ).toBe("wooden_pickaxe");
+      expect(adapter.blockAt(ore)).toBe("coal_ore");
+      expect(g.steps).toBe(0);
+      expect(db.ledger.pending()).toEqual([]);
+      expect(db.ledger.usage("coal").total).toBe(0);
+      if (outcome !== "limited") {
+        expect(g.state).toBe("queued");
+        if (outcome === "restored") adapter.world.inventory.wooden_pickaxe = 1;
+        adapter.start();
+      }
+      if (outcome === "restored") {
+        await vi.waitFor(() => expect(g.state).toBe("succeeded"), {
+          timeout: 4000,
+        });
+        expect(db.ledger.usage("coal").total).toBe(1);
+        expect(j.recheckTool).toBeUndefined();
+        expect(j.built.length).toBe(57);
+      } else {
+        await vi.waitFor(() => expect(g.state).toBe("paused"));
+        expect(g.reason).toContain("工具");
+        expect(g.steps).toBe(0);
+      }
+      expect(j.review?.total).toBe(1);
+      expect(
+        issue.mock.calls.some(
+          ([a]) => a.id === "craftItem" && a.args.item === "wooden_pickaxe",
+        ),
+      ).toBe(false);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 test("the original quota covers the whole cabin before any gathering begins", async () => {
   const f = fixture(),
     { adapter, db, g, s } = f;

@@ -35,6 +35,7 @@
     "e2e:survival": "node --env-file-if-exists=.env scripts/orders-test.ts --survival --real-model",
     "e2e:camp": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --real-model",
     "e2e:camp-supply": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --gather --real-model",
+    "e2e:camp-tool": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --gather --tool-drift --real-model",
     "e2e:camp-occupied": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --occupied --real-model",
     "e2e:upgrade-v0130": "node scripts/orders-test.ts --upgrade-v0130",
     "e2e:upgrade-v0120": "node scripts/orders-test.ts --upgrade-v0120",

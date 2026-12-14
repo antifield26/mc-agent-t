@@ -105,6 +105,7 @@ export type ShelterJob = {
   built: { at: Pos; item: string }[];
   started: boolean;
   pending?: ShelterJournal;
+  recheckTool?: string;
   waiting?: "input" | "model" | "verify" | "site";
   waitingSince?: number;
   survey?: SurveyCounts & { at: number };

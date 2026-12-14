@@ -502,6 +502,8 @@ async function startAgent() {
     : shelter
       ? ["--import", "./scripts/shelter-fault-fixture.ts"]
       : [];
+  if (camp && process.argv.includes("--tool-drift"))
+    preload.push("--import", "./scripts/camp-tool-fixture.ts");
   if (workChoice && !realModel) {
     agentEnv.DEEPSEEK_API_KEY = "fixture-only";
     agentEnv.DEEPSEEK_MODEL = "controlled";
@@ -701,6 +703,7 @@ fixtureTest: try {
       dir,
       occupied: process.argv.includes("--occupied"),
       gather: process.argv.includes("--gather"),
+      drift: process.argv.includes("--tool-drift"),
       resume: async (id) => {
         await admin("goals/" + id + "/resume", "POST", {});
       },

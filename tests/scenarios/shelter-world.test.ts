@@ -1,4 +1,6 @@
 import { expect, test, vi } from "vitest";
+import { Vec3 } from "vec3";
+import { pickupSides } from "../../packages/engine/embodiment/block-actions.ts";
 import {
   entrance,
   nextShelterAction,
@@ -98,6 +100,19 @@ test("shelter observation favors clear ground and excludes unapproved obstructio
   ).toEqual([]);
   adapter.set({ ...raisedDirt, y: 65 }, "oak_planks");
   expect(observeShelterSites(adapter, adapter.snapshot(), policy)).toEqual([]);
+});
+
+test("a guarded pickup under leaves does not settle for the side too far from a corner drop", () => {
+  const current = new Vec3(1.66, 64, 0.46),
+    drop = new Vec3(0.14, 64, 0.09);
+  const here = current.floored(),
+    near = new Vec3(-1, 64, 0),
+    other = new Vec3(0, 64, -1);
+  const sides = [here, near, other, new Vec3(0, 64, 1)];
+  expect(pickupSides(sides, current, drop)).toEqual([near, other]);
+  expect(pickupSides([here], current, drop)).toEqual([here]);
+  expect(pickupSides([], current, drop)).toEqual([]);
+  expect(pickupSides(sides, current, new Vec3(0.7, 64, 0.4))).toContain(here);
 });
 
 test("distant supplies share the original pathfinding budget and unproven paths stay excluded", () => {

@@ -158,6 +158,7 @@ function eligible(host: Host, g: CampGoal) {
     j.clearedCells.length ||
     j.built.length ||
     j.pending ||
+    j.recheckTool ||
     j.rejectedSites.length ||
     j.skippedSupply?.length ||
     g.anchor ||

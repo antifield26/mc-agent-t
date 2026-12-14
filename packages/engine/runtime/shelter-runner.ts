@@ -496,6 +496,12 @@ export async function executeShelter(
     }
     const world = ctx.adapter.snapshot();
     assertWorld(ctx, g, world);
+    if (job.recheckTool) {
+      if (!(world.inventory[job.recheckTool] > 0))
+        throw new ShelterWait("verify", "重读背包后仍未核实原工具，暂停备料");
+      job.recheckTool = undefined;
+      checkpoint();
+    }
     if (job.pending) {
       const entry = job.pending;
       const receipts = ctx.store.ledger
@@ -649,6 +655,27 @@ export async function executeShelter(
           issue = error.message;
           checkpoint();
           continue;
+        }
+        // A late hotbar update can hide a freshly crafted pick during the
+        // approach. If no write was issued, re-read the server inventory
+        // before excluding the ore or deciding to craft another tool.
+        const tool =
+          action.id === "equipItem"
+            ? action.args.item
+            : action.id === "collectBlock"
+              ? w.equipment.hand
+              : undefined;
+        if (
+          !job.pending &&
+          tool?.endsWith("_pickaxe") &&
+          w.inventory[tool] > 0 &&
+          (!after.inventory[tool] ||
+            (action.id === "collectBlock" && after.equipment.hand !== tool))
+        ) {
+          job.recheckTool = tool;
+          checkpoint();
+          ctx.adapter.reconcileInventory?.();
+          throw new ShelterWait("verify", "工具状态变化，需重读背包后再备料");
         }
         if (job.pending && (await waitForEffect(ctx, job.pending, signal))) {
           commit(ctx, g, action);
