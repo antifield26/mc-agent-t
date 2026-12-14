@@ -16,6 +16,7 @@ type Fixture = {
   occupied: boolean;
   gather: boolean;
   drift: boolean;
+  lighting: boolean;
   resume: (id: string) => Promise<void>;
   owner: Session;
   observer: Session;
@@ -68,7 +69,12 @@ export async function runCamp(f: Fixture) {
     "setblock -7 70 -2 minecraft:oak_leaves[persistent=true]",
     "setblock 11 69 -7 minecraft:bedrock",
     "clear lofii",
-    ...(f.gather ? grove : ["give lofii oak_log 15", "give lofii torch 1"]),
+    ...(f.gather
+      ? grove
+      : [
+          "give lofii oak_log 15",
+          ...(f.lighting ? [] : ["give lofii torch 1"]),
+        ]),
     "give lofii bread 4",
     "say camp_ready",
   ])
@@ -153,8 +159,49 @@ export async function runCamp(f: Fixture) {
     () => observer.bot.blockAt(new Vec3(11, 69, -7))?.name === "air",
     "ground restored",
   );
-  const attempts = f.occupied ? 2 : 1;
+  const attempts = f.occupied || f.lighting ? 2 : 1;
   let blockedAt: number | undefined, secondDeadline: number | undefined;
+  if (f.lighting) {
+    const shortage = await f.wait(
+      (s) => s.camp.review?.total === 1 && goal(s).state === "paused",
+      "the site is ready but lighting is missing",
+      45000,
+    );
+    assert.equal(goal(shortage).shelter?.waiting, "lighting");
+    assert.equal(goal(shortage).steps, 0);
+    assert.equal(goal(shortage).shelter?.plan, undefined);
+    assert.equal(shortage.camp.survey?.accepted, 1);
+    assert.equal(shortage.pilot.pending.length, 0);
+    assert(shortage.camp.canPause);
+    await ask("营地进度", "火把或煤");
+    secondDeadline = shortage.camp.review!.nextAt!;
+    assert.equal(
+      secondDeadline - goal(shortage).shelter!.waitingSince!,
+      300_000,
+    );
+    await f.restart();
+    const afterRestart = (await f.admin("camp")) as State["camp"];
+    assert.equal(afterRestart.review?.nextAt, secondDeadline);
+    console.log(
+      "Lighting unavailable. Waiting beyond the real five-minute backoff with no supplies.",
+    );
+    await delay(Math.max(0, secondDeadline - Date.now() + 5000));
+    const held = await f.wait(
+      (s) => s.session.state === "ready" && s.world.online,
+      "authenticated after waiting",
+    );
+    assert.equal(held.camp.review?.total, 1);
+    assert.equal(held.camp.state, "paused");
+    assert.match(held.camp.reason!, /火把或煤/);
+    assert.equal(goal(held).steps, 0);
+    assert.equal(held.pilot.resources.logs.total, 0);
+    assert.equal(held.pilot.resources.placement.total, 0);
+    assert.equal(held.pilot.pending.length, 0);
+    assert.equal(held.world.inventory.torch ?? 0, 0);
+    assert.equal(held.world.inventory.coal ?? 0, 0);
+    command("give lofii torch 1");
+    console.log("One fixture torch supplied. No resume command.");
+  }
   if (f.occupied) {
     const enter = async () => {
       command("tp TestOther 11.5 69 -6.5");
@@ -268,9 +315,10 @@ export async function runCamp(f: Fixture) {
         "SELECT json_extract(detail,'$.model') model FROM events WHERE kind='dialogue.understood' AND json_extract(detail,'$.kind')='camp_status' ORDER BY id",
       )
       .all();
-    assert.equal(turns.length, 2);
-    assert.equal(turns[0].model, "local");
-    assert(typeof turns[1].model === "string" && turns[1].model !== "local");
+    assert.equal(turns.length, f.lighting ? 3 : 2);
+    for (const turn of turns.slice(0, -1)) assert.equal(turn.model, "local");
+    const last = turns.at(-1)!;
+    assert(typeof last.model === "string" && last.model !== "local");
     const plan = db
       .prepare(
         "SELECT json_extract(detail,'$.model') model FROM events WHERE kind='shelter.plan' AND goal=?",
@@ -341,13 +389,16 @@ export async function runCamp(f: Fixture) {
     coal: done.pilot.resources.coal.total,
     fromBreadOnly: f.gather,
     toolRechecked: f.drift,
+    waitedForLighting: f.lighting,
     doorsCrafted: 3,
     doorInstalled: 1,
     placements: 57,
     torches: 1,
     steps: g.steps,
     midnightLightAndDoor: true,
-    privateQueries: ["local", "model"],
+    privateQueries: f.lighting
+      ? ["local", "local", "model"]
+      : ["local", "model"],
   };
   await writeFile(
     join(f.dir, "camp-evidence.json"),

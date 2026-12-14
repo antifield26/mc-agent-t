@@ -370,7 +370,9 @@ test.each([
       expect(g.steps).toBe(0);
       expect(choose).not.toHaveBeenCalled();
       expect(db.ledger.pending()).toEqual([]);
-      expect(g.shelter?.waiting).toBe("input");
+      expect(g.shelter?.waiting).toBe(
+        missing === "煤矿石" ? "lighting" : "input",
+      );
       expect(campView(s).summary).toContain(missing);
       g.reason = "private input " + g.id;
       expect(campView(s).summary).not.toContain(g.id);
@@ -380,6 +382,135 @@ test.each([
     }
   },
 );
+
+async function lightingWait() {
+  const f = fixture();
+  f.adapter.world.inventory = { bread: 4, oak_log: 17 };
+  f.adapter.events.emit("ready");
+  await vi.waitFor(() => expect(f.j.waiting).toBe("lighting"));
+  return f;
+}
+
+test.each(["coal", "torch"])(
+  "one unreserved %s unlocks the next full site review only after the current delay",
+  async (item) => {
+    const f = await lightingWait(),
+      { s, g, j, adapter, db } = f;
+    try {
+      const view = campView(s),
+        when = view.review!.nextAt!;
+      expect(when).toBe(j.waitingSince! + 300_000);
+      expect(view.summary).toContain("火把或煤");
+      expect(view.canPause).toBe(true);
+      expect(db.goal(g.id)?.shelter?.waiting).toBe("lighting");
+      const probe = (now = when) => beginReview(s, adapter.snapshot(), now);
+      expect(probe()).toBeUndefined();
+      expect(probe(when + 5_000)).toBeUndefined();
+      expect(j.review?.total).toBe(1);
+      adapter.world.inventory[item] = 1;
+      expect(probe(when - 1)).toBeUndefined();
+      adapter.world.danger = true;
+      expect(probe()).toBeUndefined();
+      adapter.world.danger = false;
+      s.session.allowed = () => false;
+      expect(probe()).toBeUndefined();
+      s.session.allowed = () => true;
+      expect(probe()).toBe(g);
+      expect(j.review?.total).toBe(2);
+      expect(db.ledger.pending()).toEqual([]);
+      expect(g.steps).toBe(0);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test.each([
+  "pause",
+  "stop",
+  "no automatic review",
+  "stale survey",
+  "no site",
+  "input",
+  "limit",
+  "already assigned",
+  "prior action",
+] as const)(
+  "lighting does not permit another automatic review after %s",
+  async (cause) => {
+    const f = await lightingWait(),
+      { g, j, s, adapter, db } = f;
+    try {
+      adapter.world.inventory.torch = 1;
+      switch (cause) {
+        case "pause":
+          s.control(g.id, "pause");
+          break;
+        case "stop":
+          s.emergency();
+          s.reset();
+          break;
+        case "no automatic review":
+          j.review!.automatic = false;
+          break;
+        case "stale survey":
+          j.survey!.at = j.review!.at - 1;
+          break;
+        case "no site":
+          j.survey!.accepted = 0;
+          break;
+        case "input":
+          j.waiting = "input";
+          break;
+        case "limit":
+          j.review!.total = 9;
+          break;
+        case "already assigned":
+          j.planSequence = 1;
+          break;
+        case "prior action":
+          db.ledger.finish(db.ledger.begin(g.id, "skill", {}, {}));
+          break;
+      }
+      expect(
+        beginReview(s, adapter.snapshot(), Date.now() + 86400000),
+      ).toBeUndefined();
+      expect(campView(s).canPause).toBe(false);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("a lighting wait survives restart and the next survey rejects a newly occupied site", async () => {
+  const { g, j, adapter, s, cfg, attach, db } = await lightingWait();
+  let restarted: Scheduler | undefined;
+  try {
+    const now = Date.now();
+    j.review!.at = now - 330_000;
+    j.review!.day = beijingDay(j.review!.at);
+    j.survey!.at = now - 329_000;
+    j.waitingSince = now - 328_000;
+    db.save(g);
+    await s.close();
+    adapter.start();
+    restarted = new Scheduler(cfg, adapter, db);
+    attach(restarted);
+    const act = vi.spyOn(adapter, "act");
+    expect(campView(restarted).reason).toContain("火把或煤");
+    expect(beginReview(restarted, adapter.snapshot())).toBeUndefined();
+    adapter.world.inventory.torch = 1;
+    adapter.set(p(10, 1), "bedrock");
+    adapter.events.emit("ready");
+    await vi.waitFor(() => expect(db.goal(g.id)?.reason).toBe(siteUnavailable));
+    expect(db.goal(g.id)?.shelter?.review?.total).toBe(2);
+    expect(act).not.toHaveBeenCalled();
+    expect(db.ledger.pending()).toEqual([]);
+  } finally {
+    await (restarted ?? s).close();
+    db.close();
+  }
+});
 
 test("camp summaries report the stored order state without quoting arbitrary reasons", async () => {
   const f = fixture();

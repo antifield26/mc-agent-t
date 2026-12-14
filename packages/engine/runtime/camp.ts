@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { reserved } from "../cognition/patrol.ts";
 import { inside, type Goal, type World } from "../contracts.ts";
 import { beijingDay, type Resource } from "../memory/action-ledger.ts";
 import { blocksIdleWork } from "./work-selection.ts";
@@ -14,6 +15,7 @@ const intervals = [30_000, 300_000, 1_800_000];
 const daily = 3,
   limit = 9;
 const cabinPlacements = 57;
+const needsLighting = "等背包有未预留的火把或煤";
 type Host = Pick<
   Scheduler,
   | "store"
@@ -66,12 +68,21 @@ export function interruptedReview(g: Goal) {
   );
 }
 
-export function waitingForSite(host: Host, g: Goal) {
+export function waitingForReview(host: Host, g: Goal) {
+  if (g.state !== "paused" || registered(host) !== g) return false;
+  const j = g.shelter!;
+  if (j.waiting === "site") return g.reason === siteUnavailable;
+  // A lighting wait is only created by a previous automatic site review.
+  // Never interpret a model reply or a manual pause as a retry condition.
   return (
-    g.state === "paused" &&
-    g.shelter?.waiting === "site" &&
-    g.reason === siteUnavailable &&
-    registered(host) === g
+    j.waiting === "lighting" &&
+    g.reason === missingCoal &&
+    j.review?.automatic === true &&
+    !!j.survey &&
+    j.survey.accepted > 0 &&
+    Number.isSafeInteger(j.survey.at) &&
+    j.survey.at >= j.review.at &&
+    j.survey.at <= (j.waitingSince ?? 0)
   );
 }
 
@@ -146,7 +157,7 @@ export function remaining(host: Pick<Host, "store">, name: Resource) {
 
 function eligible(host: Host, g: CampGoal) {
   const j = g.shelter;
-  if (!waitingForSite(host, g)) return "仅无可用场地的原单可以自动复勘";
+  if (!waitingForReview(host, g)) return "仅符合条件的无场地原单可以自动复勘";
   if (!host.cfg.PILOT_SITE_REVIEW) return "未启用自动复勘";
   if (!reviewAuthorized(host, g)) return "原单授权或值守状态待核对";
   if (
@@ -212,6 +223,15 @@ function unavailable(host: Host, g: Goal, w: World) {
     remaining(host, "torches") < 1
   )
     return "现有放置或照明额度不足";
+  if (g.shelter?.waiting === "lighting") {
+    const others = [...host.goals.values()].filter((other) => other !== g);
+    if (
+      !["torch", "coal"].some(
+        (item) => (w.inventory[item] ?? 0) > reserved(item, others),
+      )
+    )
+      return needsLighting;
+  }
 }
 
 // Called only from the idle branch of the serialized scheduler. The caller
@@ -219,7 +239,7 @@ function unavailable(host: Host, g: Goal, w: World) {
 export function beginReview(host: Host, w: World, now = Date.now()) {
   if (!host.cfg.PILOT_SITE_REVIEW) return;
   const g = registered(host);
-  if (!g || !waitingForSite(host, g)) return;
+  if (!g || !waitingForReview(host, g)) return;
   const time = reviewWindow(g.shelter, now);
   if (time.reason || eligible(host, g) || unavailable(host, g, w)) return;
   g.shelter.review = {
@@ -236,7 +256,12 @@ export function beginReview(host: Host, w: World, now = Date.now()) {
 function observation(j: ShelterJob) {
   const s = j.survey;
   if (!s) return "还没有留存勘察明细。";
-  if (s.accepted) return "上次勘察找到 " + s.accepted + " 处候选地。";
+  if (s.accepted) {
+    const seen = "上次勘察找到 " + s.accepted + " 处候选地。";
+    return j.waiting === "lighting"
+      ? seen + "当时没能确认授权范围内有可达的煤矿石。"
+      : seen;
+  }
   if (!s.checked) return "上次没能检查到授权范围内的地块。";
   if (!s.footprints) return "上次没找到支撑、净空和占用都合适的地块。";
   if (!s.entrances) return "上次没有找到能用的出入口。";
@@ -277,7 +302,7 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
   if (!g) return { enabled, summary: "当前没有登记自主营地木屋。" };
   const j = g.shelter,
     time = reviewWindow(j, Date.now());
-  const waiting = waitingForSite(host, g);
+  const waiting = waitingForReview(host, g);
   const block = waiting ? eligible(host, g) : undefined;
   const nextAt =
     waiting && !block && "nextAt" in time ? time.nextAt : undefined;
@@ -296,13 +321,18 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
         : "尚未动工";
   const when =
     nextAt && nextAt > Date.now()
-      ? "最早 " +
+      ? "最早复勘时间为 " +
         new Date(Math.ceil(nextAt / 1000) * 1000 + 8 * 3600000)
           .toISOString()
           .slice(5, 19)
           .replace("T", " ") +
         "（北京时间），还要等玩家在线且现场安全。"
       : "";
+  const seen =
+    observation(j) +
+    (nextAt && j.waiting === "lighting" && reason !== needsLighting
+      ? "复勘需要背包里有可用的火把或煤。"
+      : "");
   const summary =
     "营地木屋" +
     status +
@@ -311,10 +341,8 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
       ? ""
       : waiting && !j.survey
         ? "上次没找到可用场地。"
-        : observation(j)) +
-    reason +
-    "。" +
-    when;
+        : seen) +
+    (when || reason + "。");
   return {
     enabled,
     goalId: g.id,
@@ -324,9 +352,7 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
     placements: cabinPlacements,
     survey: j.survey,
     observation:
-      waiting && !j.survey
-        ? "上次没找到可用场地，旧单未记录明细。"
-        : observation(j),
+      waiting && !j.survey ? "上次没找到可用场地，旧单未记录明细。" : seen,
     reason,
     summary,
     canPause: waiting && !!nextAt,

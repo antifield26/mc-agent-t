@@ -274,7 +274,10 @@ export function* shelterSurvey(
       if (adapter.observedPath) {
         if (probesLeft-- <= 0 || searchMs <= 0) return;
         const long = policy.buildZone.circle && site.distance > 24;
-        const timeout = Math.min(searchMs, sliceMs * (long ? 4 : 1));
+        // A single possible plot has at most four approaches. Use more
+        // of the shared budget there, even while the pathfinder is cold.
+        const slices = long ? 4 : anchors.length === 1 ? 3 : 1;
+        const timeout = Math.min(searchMs, sliceMs * slices);
         yield;
         stats.probes++;
         const start = performance.now();

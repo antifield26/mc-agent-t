@@ -337,7 +337,10 @@ async function choosePlan(
   if (budget?.logs && !sources.oak_log)
     throw new ShelterWait("input", missingLogs);
   if (budget?.coal && !sources.coal_ore)
-    throw new ShelterWait("input", missingCoal);
+    throw new ShelterWait(
+      job.review?.automatic && !job.plan && !g.steps ? "lighting" : "input",
+      missingCoal,
+    );
   signal.throwIfAborted();
   const approved = (["oak_planks", "cobblestone"] as const).filter(
     (item) => (!required || required === item) && !failedMaterials.has(item),

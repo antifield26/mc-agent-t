@@ -704,6 +704,7 @@ fixtureTest: try {
       occupied: process.argv.includes("--occupied"),
       gather: process.argv.includes("--gather"),
       drift: process.argv.includes("--tool-drift"),
+      lighting: process.argv.includes("--lighting"),
       resume: async (id) => {
         await admin("goals/" + id + "/resume", "POST", {});
       },

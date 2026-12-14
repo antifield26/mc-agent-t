@@ -3,7 +3,7 @@ import {
   interruptedReview,
   campOwner,
   reviewAuthorized,
-  waitingForSite,
+  waitingForReview,
   siteUnavailable,
 } from "./camp.ts";
 import { blocksIdleWork, selectWork } from "./work-selection.ts";
@@ -746,7 +746,7 @@ export class Scheduler {
       (op === "pause" &&
         !["running", "queued"].includes(g.state) &&
         !(g.state === "paused" && g.shelter?.waiting === "model") &&
-        !waitingForSite(this, g))
+        !waitingForReview(this, g))
     )
       throw Error("Invalid transition");
     if (op === "resume") delete g.emergencyHold;
@@ -842,7 +842,7 @@ export class Scheduler {
       if (terminal(g.state) || g.emergencyHold) continue;
       const canWake =
         g.restock ||
-        waitingForSite(this, g) ||
+        waitingForReview(this, g) ||
         g.shelter?.waiting === "model" ||
         g.maintenance?.plan?.retryAt ||
         observationToRetry(g) ||

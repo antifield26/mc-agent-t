@@ -66,6 +66,10 @@ test("long pilot approaches use the surveyed entrance and recheck the site befor
     buildZone: { ...buildZone, circle: distant.buildZone.circle },
   });
   expect(limits).toEqual([220]);
+  const local = adapter.snapshot();
+  local.at = { x: -6, y: 64, z: 1 };
+  expect(observeShelterSites(adapter, local, policy)).toHaveLength(1);
+  expect(limits).toEqual([220, 165]);
   const plan = { site: observed[0], material: "oak_planks" as const };
   const next = () =>
     nextShelterAction(plan, adapter, adapter.snapshot(), distant, {

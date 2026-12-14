@@ -4,7 +4,7 @@ MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mi
 
 ## Camp progress in v0.14.0
 
-An authorized spawn pilot can revisit a stalled cabin site on the same order. Set `PILOT_SITE_REVIEW=true` to opt in. Checks require an authenticated player, a ready worker and the original authority. Each order allows up to three reviews per Beijing day and nine in total. They survive restarts. Ask `/lofii 营地进度` in game or use `pnpm cli camp` as the operator. See the [configuration reference](reference/configuration.md#营地木屋复勘) and [release notes](releases/v0.14.0.md) in Chinese.
+An authorized spawn pilot can revisit a stalled cabin site on the same order. Set `PILOT_SITE_REVIEW=true` to opt in. Checks require an authenticated player, a ready worker and the original authority. Each order allows up to three reviews per Beijing day and nine in total. The counters survive restarts. If an automatic review finds a plot but no accessible coal, the unstarted order waits for a spare torch or coal in the worker’s inventory before another scheduled review. Ask `/lofii 营地进度` in game or use `pnpm cli camp` as the operator. See the [configuration reference](reference/configuration.md#营地木屋复勘) and [release notes](releases/v0.14.0.md) in Chinese.
 
 ## Try the local simulation
 
