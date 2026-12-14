@@ -718,7 +718,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
           const dispatch = await beforeWrite?.(signal);
           signal.throwIfAborted();
           const prior = count(a.args.item);
-          const finish = trackCraftResult(b, a.args.item);
+          const finish = trackCraftResult(b, a.args.item, !!a.args.table);
           dispatch?.();
           try {
             await b.craft(
@@ -733,8 +733,9 @@ export class MineflayerAdapter implements MinecraftAdapter {
             const complete = () =>
               !b.inventory.selectedItem &&
               count(a.args.item) === prior + expected.makes;
-            if (!complete())
-              await finish?.(signal, () => this.live && this.bot === b);
+            // The predicted output can be correct even when the server
+            // still holds the unused ingredients on the cursor.
+            await finish?.(signal, () => this.live && this.bot === b);
             await until(complete, 3500);
           } catch (err) {
             // Re-read the authoritative inventory before another recipe can consume anything.

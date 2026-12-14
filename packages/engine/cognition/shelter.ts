@@ -330,16 +330,17 @@ function supply(
   const sliceMs = 55,
     attempts = 5;
   let searchMs = attempts * sliceMs;
+  const allowed = (at: Pos) =>
+    (block === "oak_log" || roomToCollect(adapter, at)) &&
+    !adapter.siteConflict?.(at, at);
+  let timedOut: Pos | undefined;
   for (let attempt = 0; attempt < attempts && searchMs > 0; attempt++) {
-    const at = adapter.find(
-      block,
-      policy.supplyZone,
-      excluded,
-      (at) =>
-        (block === "oak_log" || roomToCollect(adapter, at)) &&
-        !adapter.siteConflict?.(at, at),
-    );
+    const next = adapter.find(block, policy.supplyZone, excluded, allowed);
+    // Only revisit a slow distant source when there are no alternatives.
+    // A second probe must fit both original limits and prove the path.
+    const at = next ?? timedOut;
     if (!at) return;
+    if (!next && (adapter.blockAt(at) !== block || !allowed(at))) return;
     if (!adapter.observedPath) return at;
     const timeout = Math.min(
       searchMs,
@@ -347,7 +348,10 @@ function supply(
     );
     const start = performance.now();
     if (adapter.observedPath(at, true, false, timeout)) return at;
-    searchMs -= Math.ceil(performance.now() - start);
+    const spent = Math.ceil(performance.now() - start);
+    searchMs -= spent;
+    if (!next) return;
+    if (timeout > sliceMs && spent >= timeout) timedOut = at;
     excluded.push(at);
   }
 }

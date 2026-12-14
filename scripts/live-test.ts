@@ -1,4 +1,5 @@
 // Disposable, loopback-only Java server. Supply the operator's existing EULA file.
+import { parkRemainder } from "./remainder-fixture.ts";
 import { fixtureEnv } from "./fixture-env.ts";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, copyFile, writeFile } from "node:fs/promises";
@@ -137,6 +138,9 @@ try {
     "Fixture observed",
   );
   await delay(500);
+  const checkRemainder = process.argv.includes("--remainder")
+    ? parkRemainder(driver)
+    : undefined;
   command("scoreboard objectives add inventory_count dummy");
   for (const [text, item, n] of [
     ["帮我收集 8 个橡木原木。", "oak_log", 8],
@@ -178,6 +182,30 @@ try {
       5000,
     );
     console.log(text, g.state, driver.snapshot().inventory);
+  }
+  if (checkRemainder) {
+    checkRemainder();
+    command(
+      `execute store result score ${username} inventory_count run clear ${username} minecraft:oak_log 0`,
+    );
+    command(
+      `execute if score ${username} inventory_count matches 5 run say verified_remainder`,
+    );
+    await until(
+      () => output.includes("[Server] verified_remainder"),
+      "Server remainder",
+      5000,
+    );
+    const row = db.db
+      .prepare(
+        "SELECT count(*) n FROM events WHERE kind='skill.ok' AND json_extract(detail,'$.id')='craftItem' AND json_extract(detail,'$.args.item')='oak_planks'",
+      )
+      .get();
+    if (row?.n !== 3 || db.ledger.pending().length)
+      throw Error("Unverified craft count or pending action");
+    console.log(
+      "Verified held remainder, 6 returned, 5 left, 3 plank batches and no reconnect",
+    );
   }
   if (buildBase) {
     if (placementOnly) {

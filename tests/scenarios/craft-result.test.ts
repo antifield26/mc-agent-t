@@ -193,3 +193,101 @@ test("a busy cursor or window, a table recipe and missing sync support cannot en
   expect(start()).toBeUndefined();
   expect(click).not.toHaveBeenCalled();
 });
+
+function heldInput(split = false, modified = false) {
+  const f = fixture();
+  const { slots, stack, reply, bag } = f;
+  slots[36] = stack("oak_log", 7);
+  if (modified) slots[36].components.push(1);
+  if (split) slots[37] = stack("oak_log", 1);
+  const finish = f.start()!;
+  slots[36] = null;
+  slots[10] = stack("oak_planks", 54);
+  const remainder = stack("oak_log", 6);
+  reply.mockImplementation(async () => {
+    if (reply.mock.calls.length === 1) bag.selectedItem = remainder;
+  });
+  return {
+    ...f,
+    remainder,
+    settle: () => finish(f.controller.signal, f.alive),
+  };
+}
+
+test("unspent material can be returned only with the finished batch and its full ledger", async () => {
+  const { settle, bag, click, reply, slots, remainder } = heldInput();
+  await settle();
+  expect(reply).toHaveBeenCalledTimes(2);
+  expect(click.mock.calls).toEqual([[11, 0, 0]]);
+  expect(slots[11]).toBe(remainder);
+  expect(slots[10]?.count).toBe(54);
+  expect(bag.selectedItem).toBeNull();
+});
+
+test.each([
+  "missing product",
+  "extra product",
+  "old inputs",
+  "wrong count",
+  "other item",
+  "changed stack",
+  "no metadata",
+  "two sources",
+  "modified source",
+  "leftover grid",
+  "new session",
+  "busy window",
+  "cancelled",
+] as const)("does not touch a material remainder with %s", async (reason) => {
+  const { settle, click, slots, remainder, stack, bot, alive, controller } =
+    heldInput(reason === "two sources", reason === "modified source");
+  switch (reason) {
+    case "missing product":
+      slots[10] = stack("oak_planks", 50);
+      break;
+    case "extra product":
+      slots[10] = stack("oak_planks", 55);
+      break;
+    case "old inputs":
+      slots[36] = stack("oak_log", 6);
+      break;
+    case "wrong count":
+      remainder.count = 5;
+      break;
+    case "other item":
+      remainder.name = "birch_log";
+      break;
+    case "changed stack":
+      remainder.components.push(1);
+      break;
+    case "no metadata":
+      Reflect.deleteProperty(remainder, "removedComponents");
+      break;
+    case "leftover grid":
+      slots[3] = stack("oak_log", 1);
+      break;
+    case "new session":
+      alive.mockReturnValueOnce(true).mockReturnValue(false);
+      break;
+    case "busy window":
+      bot.currentWindow = {};
+      break;
+    case "cancelled":
+      controller.abort();
+      break;
+  }
+  if (reason === "cancelled")
+    await expect(settle()).rejects.toMatchObject({ name: "AbortError" });
+  else await settle();
+  expect(click).not.toHaveBeenCalled();
+});
+
+test("a changed count after storing the ingredient fails confirmation", async () => {
+  const { settle, click, slots, reply, bag, remainder } = heldInput();
+  reply.mockImplementation(async () => {
+    if (reply.mock.calls.length === 1) bag.selectedItem = remainder;
+    else slots[11] = null;
+  });
+  await expect(settle()).rejects.toThrow("did not confirm");
+  expect(click).toHaveBeenCalledTimes(1);
+});

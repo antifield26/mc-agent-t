@@ -250,3 +250,72 @@ test("the scoped registry and final room checks require observed clearing, door 
     store.close();
   }
 });
+
+test.each([
+  "confirmed",
+  "still unknown",
+  "budget exhausted",
+  "quick rejection",
+  "resource gone",
+  "new claim",
+] as const)(
+  "an isolated distant source may only use the remainder of its search budget: %s",
+  (outcome) => {
+    const at = { x: 1, y: 64, z: 12 };
+    const limits: number[] = [];
+    let elapsed = 0;
+    class OnlySource extends MockAdapter {
+      siteConflict() {
+        return outcome === "new claim" && limits.length > 0
+          ? "occupied"
+          : undefined;
+      }
+      observedPath(
+        _at: Pos,
+        collect: boolean,
+        exact?: boolean,
+        timeoutMs?: number,
+      ) {
+        expect(collect).toBe(true);
+        expect(exact).toBe(false);
+        limits.push(timeoutMs!);
+        if (limits.length === 1) {
+          elapsed +=
+            outcome === "quick rejection"
+              ? 7
+              : outcome === "budget exhausted"
+                ? 290
+                : 170;
+          if (outcome === "resource gone") this.set(at, "air");
+          return undefined;
+        }
+        return outcome === "still unknown" ? undefined : "[]";
+      }
+    }
+    const a = new OnlySource();
+    a.start();
+    a.set(at, "oak_log");
+    const single = {
+      ...policy,
+      supplyZone: { dimension: "overworld", min: at, max: at },
+    };
+    const timer = vi
+      .spyOn(performance, "now")
+      .mockImplementation(() => elapsed);
+    try {
+      const { sources } = observeShelterMaterials(
+        a,
+        a.snapshot(),
+        single,
+        [],
+        ["oak_log"],
+      );
+      expect(limits).toEqual(
+        ["confirmed", "still unknown"].includes(outcome) ? [165, 105] : [165],
+      );
+      expect(sources.oak_log).toEqual(outcome === "confirmed" ? at : null);
+    } finally {
+      timer.mockRestore();
+    }
+  },
+);

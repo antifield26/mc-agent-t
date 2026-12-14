@@ -93,7 +93,8 @@ export function observedEffect(adapter: MinecraftAdapter, e: Evidence) {
         e.block === a.args.block &&
         delta(drop[a.args.block] ?? a.args.block) > 0 &&
         (a.args.block === "sweet_berry_bush"
-          ? adapter.ripeBerry?.(a.args.at) === false
+          ? adapter.blockAt(a.args.at) === e.block &&
+            adapter.ripeBerry?.(a.args.at) === false
           : isAir(adapter.blockAt(a.args.at)))
       );
     case "clearShelterBlock":

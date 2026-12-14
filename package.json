@@ -24,6 +24,7 @@
     "cli": "node --env-file-if-exists=.env apps/cli/main.ts",
     "format": "prettier --write .",
     "e2e": "node scripts/live-test.ts",
+    "e2e:remainder": "node scripts/live-test.ts --remainder",
     "build:fabric": "python scripts/fabric.py build",
     "e2e:orders": "node scripts/orders-test.ts",
     "e2e:dialogue": "node --env-file-if-exists=.env scripts/orders-test.ts --dialogue --real-model",

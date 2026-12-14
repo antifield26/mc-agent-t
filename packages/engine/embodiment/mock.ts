@@ -21,6 +21,7 @@ export class MockAdapter implements MinecraftAdapter {
   world = initialWorld("simulation");
   terrain = new Map<string, string>();
   private doors = new Map<string, DoorObservation>();
+  private pickedBerries = new Set<string>();
   messages: string[] = [];
   latency = 1;
   constructor(world = "simulation") {
@@ -54,12 +55,19 @@ export class MockAdapter implements MinecraftAdapter {
     const key = JSON.stringify([p.x, p.y, p.z]);
     this.terrain.set(key, block);
     this.doors.delete(key);
+    this.pickedBerries.delete(key);
     this.world.version++;
   }
   blockAt(p: Pos) {
     return (
       this.terrain.get(JSON.stringify([p.x, p.y, p.z])) ??
       (p.y < 64 ? "dirt" : "air")
+    );
+  }
+  ripeBerry(at: Pos) {
+    return (
+      this.blockAt(at) === "sweet_berry_bush" &&
+      !this.pickedBerries.has(JSON.stringify([at.x, at.y, at.z]))
     );
   }
   doorAt(at: Pos) {
@@ -138,8 +146,12 @@ export class MockAdapter implements MinecraftAdapter {
           !w.equipment.hand?.endsWith("_pickaxe")
         )
           throw Error("Pickaxe required");
+        if (block === "sweet_berry_bush" && !this.ripeBerry(at))
+          throw Error("Berry bush is not ripe");
         if (beforeWrite) (await beforeWrite(signal))();
-        this.set(at, "air");
+        if (block === "sweet_berry_bush")
+          this.pickedBerries.add(JSON.stringify([at.x, at.y, at.z]));
+        else this.set(at, "air");
         add(drop[block] ?? block, 1);
         break;
       }

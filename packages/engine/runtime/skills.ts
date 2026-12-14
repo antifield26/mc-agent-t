@@ -421,12 +421,9 @@ export class Registry {
       const result = this.verify(a, w, after);
       if (step && ground && a.id === "moveTo")
         this.spatial?.after(step, after, a.args.at, ground);
-      if (
-        ticket &&
-        evidence &&
-        (this.store.ledger.scope || owner?.dialogue) &&
-        (edits.has(a.id) || a.id === "craftItem")
-      ) {
+      // A block update can arrive before the hotbar debit. Starting
+      // another recipe in that gap can leave materials on the cursor.
+      if (ticket && evidence && (edits.has(a.id) || a.id === "craftItem")) {
         for (
           let ticks = 0;
           ticks < 15 && !observedEffect(this.adapter, evidence);

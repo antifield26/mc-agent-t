@@ -16,22 +16,41 @@ function counts(bag: Bag) {
   return items;
 }
 
-// Finish the same authorized inventory recipe if its final put-away was
-// lost. A reconnect with a stack on the cursor can drop it on the ground.
-export function trackCraftResult(bot: Client, item: string) {
+type Stack = NonNullable<Bag["selectedItem"]> & {
+  components?: unknown[];
+  removedComponents?: unknown[];
+};
+
+function plain(stack: Stack) {
+  return (
+    stack.components?.length === 0 && stack.removedComponents?.length === 0
+  );
+}
+
+// Complete an inventory recipe without a second craft. The server can
+// keep either the product or unused input on the cursor when the client
+// already predicts the final inventory. Disconnecting can drop that stack.
+export function trackCraftResult(bot: Client, item: string, atTable = false) {
   const bag = bot.inventory;
   const recipe = recipes[item];
   if (bot.currentWindow || bag.selectedItem)
     throw Error("Inventory busy before crafting");
-  if (!recipe || recipe.table || !bot._syncWindow) return;
+  if (!recipe || atTable || recipe.table || !bot._syncWindow) return;
   const sync = bot._syncWindow.bind(bot);
-  const prior = counts(bag);
+  const expected = counts(bag);
+  const allowed = new Map([[item, recipe.makes]]);
   for (const [input, needed] of Object.entries(recipe.needs)) {
-    const left = (prior.get(input) ?? 0) - needed;
+    const left = (expected.get(input) ?? 0) - needed;
     if (left < 0) return;
-    if (left) prior.set(input, left);
-    else prior.delete(input);
+    if (left) {
+      expected.set(input, left);
+      // With multiple source stacks the recipe need not have used the
+      // stack that would explain this particular remainder.
+      const sources = bag.items().filter((stack) => stack.name === input);
+      if (sources.length === 1 && plain(sources[0])) allowed.set(input, left);
+    } else expected.delete(input);
   }
+  expected.set(item, (expected.get(item) ?? 0) + recipe.makes);
   const valid = (signal: AbortSignal, live: () => boolean) => {
     signal.throwIfAborted();
     return live() && !bot.currentWindow && bot.inventory === bag;
@@ -40,22 +59,17 @@ export function trackCraftResult(bot: Client, item: string) {
     if (!valid(signal, live)) return;
     await sync(bag);
     if (!valid(signal, live)) return;
-    const held = bag.selectedItem as
-      | (NonNullable<Bag["selectedItem"]> & {
-          components?: unknown[];
-          removedComponents?: unknown[];
-        })
-      | null;
+    const held = bag.selectedItem as Stack | null;
     if (
       !held ||
-      held.name !== item ||
-      held.count !== recipe.makes ||
-      held.components?.length !== 0 ||
-      held.removedComponents?.length !== 0 ||
-      bag.slots.slice(0, 5).some(Boolean) ||
-      !isDeepStrictEqual(counts(bag), prior)
+      allowed.get(held.name) !== held.count ||
+      !plain(held) ||
+      bag.slots.slice(0, 5).some(Boolean)
     )
       return;
+    const combined = counts(bag);
+    combined.set(held.name, (combined.get(held.name) ?? 0) + held.count);
+    if (!isDeepStrictEqual(combined, expected)) return;
     // Only a free main storage slot. No merging, dropping, workbench
     // clicks, additional crafting or pickup of nearby items.
     const slot = bag.slots.findIndex(
@@ -65,13 +79,13 @@ export function trackCraftResult(bot: Client, item: string) {
     if (slot < 0) return;
     await bot.clickWindow(slot, 0, 0);
     if (!valid(signal, live))
-      throw Error("Session ended while storing craft result");
+      throw Error("Session ended while storing craft stack");
     await sync(bag);
-    prior.set(item, (prior.get(item) ?? 0) + recipe.makes);
     if (
       !valid(signal, live) ||
       bag.selectedItem ||
-      !isDeepStrictEqual(counts(bag), prior)
+      bag.slots.slice(0, 5).some(Boolean) ||
+      !isDeepStrictEqual(counts(bag), expected)
     )
       throw Error("Server did not confirm the craft result");
   };
