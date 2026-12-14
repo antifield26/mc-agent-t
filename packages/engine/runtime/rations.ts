@@ -127,7 +127,12 @@ export class Rations {
   }
   async check(w: World, signal: AbortSignal) {
     const { rations: policy, chest } = this.cfg;
-    if (!policy || !chest || Date.now() < this.retry || this.quote) return;
+    if (!policy || !chest || Date.now() < this.retry) return;
+    if (this.quote && this.state.balance) {
+      const age = Date.now() - this.state.balance.observedAt;
+      if (age >= 0 && age < 5000) return;
+      this.quote = undefined;
+    }
     if (this.pending) {
       await this.recover(signal);
       return;

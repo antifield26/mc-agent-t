@@ -47,6 +47,20 @@ function trail() {
   return points;
 }
 
+export function prepareTerrain(command: Fixture["command"]) {
+  const points = trail();
+  command("fill -17 64 -22 1 71 1 air");
+  command("fill -17 66 -22 1 66 1 bedrock");
+  for (const [i, { x, y, z }] of points.entries()) {
+    if (i === 3) {
+      command(`setblock ${x} ${y - 4} ${z} stone`);
+      command(`fill ${x} ${y - 3} ${z} ${x} ${y - 1} ${z} sand`);
+    } else command(`setblock ${x} ${y - 1} ${z} grass_block`);
+    if (litter.has(i)) command(`setblock ${x} ${y} ${z} leaf_litter`);
+  }
+  return points[0];
+}
+
 export async function runGuideTerrain(f: Fixture) {
   const points = trail(),
     player = f.owner,
@@ -66,15 +80,7 @@ export async function runGuideTerrain(f: Fixture) {
   f.command("tp TestOther 1.5 69 3.5");
   f.command("tp TestOwner 2.5 69 4.5");
   f.command("tp lofii 3.5 69 4.5");
-  f.command("fill -17 64 -22 1 71 1 air");
-  f.command("fill -17 66 -22 1 66 1 bedrock");
-  for (const [i, { x, y, z }] of points.entries()) {
-    if (i === 3) {
-      f.command(`setblock ${x} ${y - 4} ${z} stone`);
-      f.command(`fill ${x} ${y - 3} ${z} ${x} ${y - 1} ${z} sand`);
-    } else f.command(`setblock ${x} ${y - 1} ${z} grass_block`);
-    if (litter.has(i)) f.command(`setblock ${x} ${y} ${z} leaf_litter`);
-  }
+  prepareTerrain(f.command);
   await delay(700);
   const start = points[0];
   for (const actor of ["lofii", "TestOwner"])

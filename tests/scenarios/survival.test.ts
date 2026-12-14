@@ -615,6 +615,136 @@ test.each(["stock", "today", "used", "inventory"] as const)(
     }
   },
 );
+test("a missed native probe after retreat does not turn a fully observed direct delivery into repeated cargo surveys", async () => {
+  const f = setup();
+  try {
+    const { s, a } = f;
+    Object.assign(a.world, {
+      at: p(-2, -17),
+      inventory: { oak_log: 2, bread: 4 },
+      online: true,
+    });
+    a.set(chest.at, "chest");
+    (a as MinecraftAdapter).observedPath = () => undefined;
+    const g = walkTo(chest.at);
+    g.order = {
+      owner: randomUUID(),
+      number: 1,
+      item: "oak_log",
+      count: 2,
+      chest,
+      attempted: false,
+      progress: 2,
+      reserved: true,
+    };
+    s.goals.set(g.id, g);
+    const travel = s.skills.exploration!;
+    expect(travel.needsSurvey(chest.at, false)).toBe(true);
+    const act = vi.spyOn(a, "act");
+    await travel.approach(
+      g.id,
+      chest.at,
+      true,
+      true,
+      AbortSignal.timeout(5000),
+    );
+    expect(guideCost(a.world.at, chest.at)).toBe(1);
+    expect(act).toHaveBeenCalledTimes(20);
+    expect(
+      act.mock.calls.every(
+        ([step]) => step.id === "moveTo" && step.args.adjacentOnly,
+      ),
+    ).toBe(true);
+    expect(travel.known(chest.at)).toBeNull();
+    expect(a.world.inventory.oak_log).toBe(2);
+  } finally {
+    await f.close();
+  }
+});
+test.each([
+  { start: p(-23, -24), move: true, label: "48 complete cells" },
+  { start: p(-24, -24), move: false, label: "49 cells" },
+  { start: p(0, -8), move: false, label: "9 cells when hurt", health: 10 },
+  { start: p(0, -7), move: true, label: "8 cells when hungry", food: 6 },
+  { start: p(0, -8), move: false, label: "9 cells when hungry", food: 6 },
+  {
+    start: p(0, -12),
+    move: false,
+    label: "distant entrance blocked during confirmation",
+    block: true,
+  },
+  {
+    start: p(0, -12),
+    move: false,
+    label: "injury during confirmation",
+    hurt: true,
+  },
+])("a measured supply trip respects $label", async (c) => {
+  const f = setup(env);
+  const { a, s } = f;
+  vi.spyOn(s.session, "allowed").mockReturnValue(true);
+  const status = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () =>
+      Response.json({ ...quote().q, carried: 0, count: 4 }),
+    );
+  try {
+    Object.assign(a.world, {
+      online: true,
+      at: c.start,
+      food: c.food ?? 20,
+      health: c.health ?? 20,
+    });
+    a.set(chest.at, "chest");
+    s.skills.confirmSession = async () => {
+      if (c.block) a.set(p(0, 1), "stone");
+      if (c.hurt) a.world.health = 9;
+    };
+    expect(await s.survival.advance(a.snapshot())).toBe(c.move);
+    expect(guideCost(a.world.at, c.start)).toBe(c.move ? 1 : 0);
+    expect(status).toHaveBeenCalledTimes(1);
+  } finally {
+    status.mockRestore();
+    await f.close();
+  }
+});
+test("the supply quote expires on the way and a player taking the last surplus stops the trip", async () => {
+  const f = setup(env);
+  const { s, a } = f;
+  const now = Date.now();
+  vi.spyOn(s.session, "allowed").mockReturnValue(true);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const stock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({ ...quote().q, carried: 0, count: 4 }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ ...quote().q, carried: 0, stock: 4, count: 0 }),
+    );
+  try {
+    Object.assign(a.world, { online: true, at: p(0, -12) });
+    a.set(chest.at, "chest");
+    s.skills.confirmSession = async () => {};
+    expect(await s.survival.advance(a.snapshot())).toBe(true);
+    const after = a.world.at;
+    clock.mockReturnValue(now + 5001);
+    expect(await s.survival.advance(a.snapshot())).toBe(false);
+    expect(a.world.at).toEqual(after);
+    expect(s.survival.view().rations.reason).toContain("补充普通面包");
+    expect(
+      s.survival.wait(walkTo(p(0, after.z + 8)), a.snapshot()),
+    ).toBeUndefined();
+    expect(s.survival.wait(walkTo(p(0, after.z + 9)), a.snapshot())).toContain(
+      "暂缓",
+    );
+    expect(stock).toHaveBeenCalledTimes(2);
+  } finally {
+    clock.mockRestore();
+    stock.mockRestore();
+    await f.close();
+  }
+});
 test("early hunger leads to one verified meal while no task or model is required", async () => {
   const f = setup();
   try {

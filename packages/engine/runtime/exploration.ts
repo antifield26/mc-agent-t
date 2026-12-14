@@ -228,6 +228,55 @@ export class Exploration {
     }
     if (!r.trip && (!this.eligible(target) || (r.failures > 0 && !idle)))
       throw Error("等待原路口探路间隔与空闲机会");
+    // A time-limited native probe can miss an unobstructed delivery after
+    // a retreat. A complete path with no extra distance isn't exploration.
+    // Never apply this to an outstanding trip, a detour or a partial view.
+    const owner = this.skills.getGoal?.(goal);
+    const direct = cost(w.at, target) - 1;
+    if (
+      cargo &&
+      !r.trip &&
+      initial &&
+      (owner?.order || owner?.restock) &&
+      direct > 9 &&
+      direct <= 24 &&
+      this.adapter.blockAt(target) === "chest"
+    ) {
+      const path = initial.map.route(
+        w.at,
+        initial.map.landings({ kind: "chest", at: target }),
+        direct,
+        initial.preference,
+      );
+      if (path) {
+        const steps: Crossing[] = [];
+        const deadline = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+        for (let i = 1; i < path.length; i++) {
+          const verified = await this.skills.walk(
+            path[i - 1],
+            path[i],
+            deadline,
+            goal,
+            initial,
+          );
+          if (!verified) throw Error("待核对 · 直达箱子的路面已变");
+          steps.push(verified);
+        }
+        const spatial = this.skills.spatial;
+        spatial?.publish(initial, spatial.publicApproach(w.at, target, steps));
+        if (r.failures) {
+          r.next = 0;
+          r.failures = 0;
+          save();
+        }
+        this.store.log(
+          "route.direct",
+          { walked: direct, steps: steps.length },
+          goal,
+        );
+        return;
+      }
+    }
     const trip = (r.trip ??= {
       cargo,
       trail: [w.at],

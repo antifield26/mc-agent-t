@@ -104,17 +104,18 @@ export async function runSurvival(
     "Two named loaves stay outside the plain stock count",
   );
   assert.deepEqual(await claims(), [request.id]);
-  assert(
-    withDb(f.dir, (db) =>
-      Number(
-        db
-          .prepare(
-            "SELECT count(*) n FROM events WHERE kind='survival.approach'",
-          )
-          .get()?.n,
-      ),
-    ) >= 6,
-  );
+  const approach = withDb(f.dir, (db) =>
+    db
+      .prepare(
+        "SELECT count(*) steps,max(json_extract(detail,'$.spent')) distance FROM events WHERE kind='survival.approach'",
+      )
+      .get(),
+  )!;
+  assert.equal(approach.steps, 40);
+  assert.equal(approach.distance, 44);
+  // Restore an open area for the separate near-work and threat tests.
+  f.command("fill -17 64 -22 1 68 1 dirt");
+  f.command("fill -17 69 -22 1 71 1 air");
   console.log(
     "Bread pickup, two named loaves, floor, identity, restart and replay passed",
   );
@@ -319,6 +320,7 @@ export async function runSurvival(
   assert.equal((await query("claim", request)).status, "review");
   assert.deepEqual(await claims(), [request.id]);
   const evidence = {
+    supplyApproach: approach,
     outOfReachRejected: true,
     pairedRestart: true,
     emptyServerRejected: true,

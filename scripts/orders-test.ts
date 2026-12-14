@@ -22,7 +22,7 @@ import { Vec3 } from "vec3";
 import type { Goal } from "../packages/engine/contracts.ts";
 import { runExploration } from "./exploration-test.ts";
 import { runGuide } from "./guide-test.ts";
-import { runGuideTerrain } from "./guide-terrain-test.ts";
+import { prepareTerrain, runGuideTerrain } from "./guide-terrain-test.ts";
 import { runSpatial } from "./spatial-test.ts";
 import { runSurvival, rationPolicy } from "./survival-test.ts";
 import { runPatrol, fixturePatrol } from "./patrol-test.ts";
@@ -373,7 +373,7 @@ const agentEnv: NodeJS.ProcessEnv = {
   MC_WORLD: chest.world,
   WORK_ZONE: JSON.stringify({
     dimension: "overworld",
-    min: { x: -22, y: 68, z: -22 },
+    min: { x: -22, y: survival ? 60 : 68, z: -22 },
     max: { x: cooperation ? 70 : 22, y: 75, z: 22 },
   }),
   MC_USERNAME: "lofii",
@@ -826,8 +826,12 @@ fixtureTest: try {
       count: 1,
     });
     assert.equal(anchor.status, "delivered");
-    command("tp lofii 0.5 69 -6.5");
+    command("tp TestOwner 2.5 69 4.5");
     command("tp TestOther 2.5 69 1.5");
+    command("tp lofii 3.5 69 4.5");
+    const start = prepareTerrain(command);
+    await delay(700);
+    command(`tp lofii ${start.x + 0.5} ${start.y} ${start.z + 0.5}`);
     command("item replace block 0 69 2 container.1 with minecraft:bread 8");
     command(
       'item replace block 0 69 2 container.2 with minecraft:bread[minecraft:custom_name="keepsake"] 2',
@@ -1000,7 +1004,7 @@ fixtureTest: try {
                 !!child &&
                 (child.exitCode !== null || child.signalCode !== null),
               "Fabric committed a withdrawal before the client lost its reply",
-              40000,
+              105000,
             );
             await delay(1400);
             await startAgent();

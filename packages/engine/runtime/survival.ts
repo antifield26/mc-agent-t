@@ -8,7 +8,7 @@ import {
   type Goal,
   type Action,
 } from "../contracts.ts";
-import { guideCost } from "../cognition/guide-path.ts";
+import { guideCost, routeCost } from "../cognition/guide-path.ts";
 import { neighbours } from "../cognition/inspection.ts";
 import {
   assess,
@@ -604,6 +604,7 @@ export class Survival {
       this.save();
     });
     episode.moved += cost;
+    if (this.saved.restrictedFrom) this.saved.restrictedFrom = to;
     this.problem = "";
     this.save();
     this.host.store.log("survival.retreat", {
@@ -682,21 +683,41 @@ export class Survival {
       return false;
     }
     const to = path[1];
+    const distance = routeCost(path);
     await skills.careStep(
       to,
       this.timed(b, careLimits.supplyMs, signal),
       (sample) => {
-        live();
+        const checked = live(),
+          risk = assess(checked, this.target());
+        const remaining =
+          (risk.hurt || risk.hungry ? careLimits.nearby : careLimits.supply) -
+          b.spent;
+        const map = skills.spatial?.view(checked, "supply", 0)?.map;
         if (
-          !skills.spatial?.view(sample, "supply", 0)?.map.step(sample.at, to) ||
-          exposed(to, assess(sample, this.target()).hazards) ||
-          foodStock(sample) >= this.target()
+          !map ||
+          distance > remaining ||
+          !map
+            .landings({ kind: "chest", at: chest.at })
+            .some((at) => same(at, path.at(-1)!)) ||
+          path.some(
+            (point, i) =>
+              exposed(point, risk.hazards) ||
+              (i > 0 && !map.step(path[i - 1], point)),
+          ) ||
+          foodStock(checked) >= this.target()
         )
           throw Error("补给路段或需求已变化");
         b.spent += guideCost(sample.at, to);
         this.save();
       },
     );
+    // Verified care steps can relocate a hungry worker. Ordinary short
+    // errands must still share an anchor so they cannot chain into a trek.
+    if (this.saved.restrictedFrom) {
+      this.saved.restrictedFrom = to;
+      this.save();
+    }
     this.host.store.log("survival.approach", {
       spent: b.spent,
       known: !!view.hint(here.at, to),

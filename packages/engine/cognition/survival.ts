@@ -20,8 +20,8 @@ export const careLimits = {
   retreat: 12,
   retreatMs: 15000,
   clearMs: 4000,
-  supply: 24,
-  supplyMs: 20000,
+  supply: 48,
+  supplyMs: 90000,
   nearby: 8,
 };
 const hostile = new Set([
