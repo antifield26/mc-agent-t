@@ -1,0 +1,357 @@
+{
+  "version": "0.13.0",
+  "candidate": "61c757ff8a45b61658658ca2d85384f16cf274d5",
+  "date": "2026-12-14",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.13.0.tar.gz",
+      "sha256": "01d4b8be3a363e225f5329f05959ce83ba9f5f8a5b124a1644f0f80c8c51214d"
+    },
+    {
+      "file": "mc-agent-orders-0.13.0.jar",
+      "sha256": "4d6efc5eda67df31b59e5c4ef761e03d50f43532abdd14cc20863e34c0f5ec2f"
+    }
+  ],
+  "platform": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25
+  },
+  "verification": {
+    "node": {
+      "windows": "26.13.1",
+      "linuxArm64": "26.14.0"
+    },
+    "pnpm": "10.34.9",
+    "frozenOfflineInstall": true,
+    "typecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": {
+      "files": 22,
+      "testsPerPlatform": 243
+    },
+    "linuxOps": 7,
+    "candidateDocs": {
+      "files": 39,
+      "links": 252
+    },
+    "breadBudget": "passed",
+    "escapeComparison": {
+      "seed": 130014,
+      "cases": 6000,
+      "fullyEscaped": 2344,
+      "partialOnly": 2752,
+      "noExit": 904,
+      "knownFirst": 2447,
+      "hotOrigin": 1096,
+      "secondThreat": 1988
+    },
+    "archiveFiles": 192,
+    "independentRebuildIdenticalFiles": 5,
+    "rehearsal": {
+      "offlineSchedulerInitializations": 2,
+      "schema": [
+        12,
+        12
+      ],
+      "tablesCompared": 16,
+      "settingsCompared": 6,
+      "integrity": "ok"
+    },
+    "supplementalSupplyClock": {
+      "adapter": "mock",
+      "approachLimitMs": 90000,
+      "at88000Continued": true,
+      "at90000Stopped": true,
+      "at90001Stopped": true,
+      "reopenedAt90000Stopped": true,
+      "permitDelayCrossingCutoffStopped": true,
+      "injuryShortenedRange": true,
+      "claims": 0
+    }
+  },
+  "isolated": {
+    "passed": [
+      "e2e:session",
+      "e2e:survival",
+      "e2e:upgrade-v0120",
+      "e2e:restock",
+      "e2e:dialogue-recovery",
+      "e2e:cooperation",
+      "e2e:shelter",
+      "e2e:patrol",
+      "e2e:duty",
+      "e2e:duty-reconnect",
+      "e2e:route-memory",
+      "e2e:guide-terrain",
+      "e2e:exploration",
+      "e2e:orders",
+      "e2e:work-model",
+      "e2e:duty-model",
+      "e2e:dialogue",
+      "e2e:spatial",
+      "e2e:guide",
+      "e2e:work-choice",
+      "e2e --base",
+      "e2e:pilot",
+      "e2e:survival --with-pilot",
+      "e2e:survival --refill"
+    ],
+    "survival": {
+      "supplyApproach": {
+        "steps": 40,
+        "distance": 44
+      },
+      "outOfReachRejected": true,
+      "pairedRestart": true,
+      "emptyServerRejected": true,
+      "replacementRejected": true,
+      "inconsistentRecordsRejected": true,
+      "claimed": 4,
+      "plainLeft": 4,
+      "protectedNamed": 2,
+      "protectedInBag": 1,
+      "claims": 1,
+      "recovered": true,
+      "dayUsed": 4,
+      "nearbyAllowed": true,
+      "remoteHeld": true,
+      "delivered": 2,
+      "orderContinuity": true,
+      "questionModel": "deepseek-flash",
+      "modelReply": true,
+      "answer": "最近一次遇到敌对生物，撤了 2 格。现场复核后已接着办原任务。我现在生命 20/20，饱食度 20/20。随身口粮 4/4 份。当前可以正常工作。",
+      "meal": {
+        "before": 16,
+        "after": 20
+      },
+      "retreat": {
+        "cause": "敌对生物",
+        "spent": 2,
+        "moved": 2,
+        "testThreat": "stationary husk",
+        "originalWorkHeldWhileExposed": true,
+        "health": 20
+      },
+      "privateInterruption": true,
+      "unrelatedPlayerNotNotified": true,
+      "corruptLedgerCases": 7
+    },
+    "upgradeAndRollback": {
+      "schema": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "preservedPlaces": 2,
+      "preservedPrivateRoutes": 1,
+      "initialPublicEdges": 0,
+      "initialLandmarks": 3,
+      "preservedGoals": 3,
+      "preservedOrderReferences": 1,
+      "box": 6,
+      "restockUsed": 2,
+      "restockRemaining": 2
+    },
+    "routeChoices": [
+      {
+        "stock": 1,
+        "first": "light",
+        "actual": 2,
+        "light": 13
+      },
+      {
+        "stock": 0,
+        "first": "restock",
+        "actual": 1,
+        "light": 13
+      }
+    ],
+    "detours": [
+      {
+        "cargo": false,
+        "walked": 7
+      },
+      {
+        "cargo": true,
+        "walked": 7
+      }
+    ],
+    "guideTerrain": {
+      "verifiedMoves": 40,
+      "failedMoves": 0,
+      "walked": 44,
+      "litterCells": 11,
+      "sandDepth": 3,
+      "surfaceUnchanged": true,
+      "charges": 0,
+      "verifiedSavedRoute": true,
+      "publicApproachSteps": 5,
+      "witnessReceivedReport": false
+    },
+    "cooperation": {
+      "model": "deepseek-flash",
+      "nonOp": true,
+      "giftDelta": 1,
+      "workerDeposits": [
+        1,
+        1
+      ],
+      "closingStock": 3,
+      "light": 7
+    },
+    "guide": {
+      "model": "deepseek-flash",
+      "nonAdmin": true,
+      "authenticatedSessions": 5,
+      "witnessReceivedPrivateMessages": false,
+      "autoResumed": false
+    },
+    "dialogue": {
+      "dialogue": {
+        "model": "deepseek-flash",
+        "decisions": [
+          "create",
+          "revise",
+          "history",
+          "stock"
+        ],
+        "verifiedCrafts": 1,
+        "chestBeforeWithdrawal": 1,
+        "chestAfterWithdrawal": 0
+      },
+      "dialogue-recovery": {
+        "model": "dialogue-fixture",
+        "decisions": [
+          "create",
+          "revise",
+          "history",
+          "stock"
+        ],
+        "verifiedCrafts": 1,
+        "chestBeforeWithdrawal": 1,
+        "chestAfterWithdrawal": 0
+      }
+    },
+    "workChoice": [
+      {
+        "model": "deepseek-flash",
+        "firstAction": "getInventory",
+        "selectedExecuted": true,
+        "changedOrder": false
+      },
+      {
+        "model": "controlled",
+        "firstAction": "collectBlock",
+        "selectedExecuted": true,
+        "changedOrder": true
+      }
+    ],
+    "dutyModel": {
+      "state": "succeeded",
+      "harvest": {
+        "oak_log": 0,
+        "coal": 0
+      },
+      "planSources": [
+        "model",
+        "model"
+      ],
+      "light": 13,
+      "firstAttempt": {
+        "firstProposal": [
+          "harvest_coal",
+          "harvest_log",
+          "craft_planks",
+          "craft_torch",
+          "place_torch"
+        ],
+        "adoptedPlanSources": [
+          "local",
+          "model"
+        ],
+        "harvest": {
+          "oak_log": 0,
+          "coal": 0
+        },
+        "dispatched": [
+          "place_torch"
+        ],
+        "workSucceeded": true,
+        "twoModelSelectionsPassed": false
+      },
+      "freshWorldRerunWithUnchangedCriteria": true
+    },
+    "spatial": {
+      "directionalReuse": true,
+      "passiveInvalidation": true,
+      "detour": true,
+      "verifiedReopening": true
+    },
+    "pilot": {
+      "state": "succeeded",
+      "placed": 57,
+      "independentInspection": true,
+      "midnightLightAtLeast": 10,
+      "playerFenceInvalidatedPermit": true,
+      "replayedStart": true
+    },
+    "protectedSurvival": {
+      "pilotRadius": 96,
+      "spawnProtection": 16,
+      "registeredApproach": true,
+      "supplyApproach": {
+        "steps": 40,
+        "distance": 44
+      },
+      "claims": 1,
+      "claimed": 4,
+      "plainLeft": 4,
+      "dayUsed": 4,
+      "delivered": 2,
+      "orderContinuity": true,
+      "pairedRestart": true,
+      "questionModel": "deepseek-flash",
+      "modelReply": true,
+      "meal": {
+        "before": 16,
+        "after": 20
+      },
+      "retreat": {
+        "cause": "敌对生物",
+        "spent": 2,
+        "moved": 2
+      }
+    },
+    "emptyAndRefill": {
+      "adminOnly": true,
+      "respondedToInquiry": true,
+      "shortageStated": true,
+      "initialStock": 0,
+      "initialUsed": 0,
+      "remainedAtStart": true,
+      "stockBefore": [
+        5,
+        12
+      ],
+      "claimSizes": [
+        1,
+        3
+      ],
+      "stockAfter": [
+        4,
+        9
+      ],
+      "dayUsed": 4,
+      "remainingToday": 0,
+      "claims": 2,
+      "pendingAfter": 0,
+      "modelReply": true,
+      "model": "deepseek-flash"
+    }
+  }
+}
