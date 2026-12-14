@@ -833,6 +833,7 @@ export class Restocking {
     goal: Goal,
     parent: AbortSignal,
     yieldToLight?: (stock: number, signal: AbortSignal) => Promise<boolean>,
+    mealWaiting?: () => boolean,
   ) {
     const g = goal as Batch;
     const rule = this.rule;
@@ -989,6 +990,10 @@ export class Restocking {
             );
           }
           this.engine.store.save(g);
+          if (action.id === "collectBlock" && mealWaiting?.()) {
+            this.state(g, "queued", "已核实拾取，进食后续办原补货批次");
+            return;
+          }
         } catch (error) {
           signal.throwIfAborted();
           const changed = this.engine.adapter.snapshot();

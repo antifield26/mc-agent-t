@@ -162,6 +162,20 @@ export class Registry {
     this.store.save(goal);
   }
   private locked = false;
+  // The dispatch ticket opens immediately before the dig and closes only once
+  // both the changed block and the inventory gain have been verified.
+  isCollecting(goal: string) {
+    return (
+      this.locked &&
+      this.store.ledger
+        .pending(goal)
+        .some(
+          (p) =>
+            p.kind === "skill" &&
+            (p.evidence as Evidence).action?.id === "collectBlock",
+        )
+    );
+  }
   constructor(adapter: MinecraftAdapter, store: Store, zone?: Zone) {
     this.adapter = adapter;
     this.store = store;

@@ -65,7 +65,11 @@ export class Scheduler {
   goals: Map<string, Goal>;
   started = Date.now();
   stopped: boolean;
-  private active?: { goal: Goal; controller: AbortController };
+  private active?: {
+    goal: Goal;
+    controller: AbortController;
+    deferredMeal?: Goal;
+  };
   private timer?: NodeJS.Timeout;
   private pending?: Promise<void>;
   private wakeAgain = false;
@@ -615,6 +619,21 @@ export class Scheduler {
       dimension: w.online ? w.dimension : undefined,
     };
   }
+  private preemptFor(g: Goal) {
+    // Legacy autonomy queues meals as goals. Yield at the pickup boundary
+    // instead of stranding the drop. Stops and danger interrupt independently.
+    if (
+      this.active?.goal.restock &&
+      g.actor === "autonomy" &&
+      g.intent.kind === "single" &&
+      g.intent.skill === "eatFood" &&
+      this.skills.isCollecting(this.active.goal.id)
+    ) {
+      this.active.deferredMeal = g;
+      return;
+    }
+    this.interrupt("queued", "Preempted by higher priority");
+  }
   private enqueue(g: Goal) {
     this.patrol.interruptInspection();
     if (g.actor !== "patrol") this.patrol.invalidate();
@@ -629,7 +648,7 @@ export class Scheduler {
         !this.survival.wait(g, this.adapter.snapshot())) &&
       g.priority > this.active.goal.priority
     )
-      this.interrupt("queued", "Preempted by higher priority");
+      this.preemptFor(g);
     this.wake();
     return g;
   }
@@ -701,7 +720,7 @@ export class Scheduler {
       !this.survival.wait(g, this.adapter.snapshot()) &&
       g.priority > this.active.goal.priority
     )
-      this.interrupt("queued", "Preempted by higher priority");
+      this.preemptFor(g);
     this.wake();
     return g;
   }
@@ -1161,6 +1180,7 @@ export class Scheduler {
                 return !!light;
               }
             : undefined,
+          () => this.active?.deferredMeal?.state === "queued",
         );
         return;
       }

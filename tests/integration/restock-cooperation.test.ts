@@ -191,6 +191,49 @@ function setup() {
   };
 }
 
+test("a higher-priority meal waits for the issued harvest, then runs before deposit", async () => {
+  const f = setup();
+  const s = f.scheduler,
+    a = f.adapter;
+  s.skills.confirmSession = async () => {};
+  a.world.inventory = { oak_log: 2, bread: 1 };
+  a.set({ x: 1, y: 64, z: 0 }, "oak_log");
+  const sequence: string[] = [];
+  const act = a.act.bind(a);
+  vi.spyOn(a, "act").mockImplementation(
+    async (action, signal, shelter, before) => {
+      if (action.id === "collectBlock") {
+        (await before!(signal))();
+        a.set(action.args.at, "air");
+        a.world.food = 16;
+        await s.submit("进食", {
+          actor: "autonomy",
+          priority: 100,
+          intent: { kind: "single", skill: "eatFood", args: {} },
+        });
+        signal.throwIfAborted();
+        a.world.inventory.oak_log++;
+        sequence.push("picked up");
+        return;
+      }
+      if (action.id === "eatFood")
+        sequence.push("meal with stock " + f.world.stock);
+      return act(action, signal, shelter, before);
+    },
+  );
+  await s.restock.syncForDispatch();
+  const id = s.restock.view().batch!.id;
+  await s.submit("查看背包", {
+    priority: 1,
+    intent: { kind: "single", skill: "getInventory", args: {} },
+  });
+  await vi.waitFor(() => expect(f.world.stock).toBe(3));
+  expect(sequence).toEqual(["picked up", "meal with stock 0"]);
+  expect(a.world.inventory.bread).toBe(0);
+  expect(f.receipts.size).toBe(1);
+  expect(f.db.ledger.pending(id)).toEqual([]);
+});
+
 test.each([0, 3])(
   "an interrupted dig stays pending across stock checks and restart until pickup is verified (stock %i)",
   async (stock) => {

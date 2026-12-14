@@ -89,6 +89,57 @@ function setup(overrides: NodeJS.ProcessEnv = {}) {
     },
   };
 }
+test.each(["meal", "injury", "threat"] as const)(
+  "issued collection defers only a routine meal, not urgent danger: %s",
+  async (change) => {
+    const f = setup();
+    const { a, s } = f;
+    a.start();
+    a.world.inventory = { bread: 5 };
+    const at = p(1);
+    a.set(at, "oak_log");
+    const goal = walkTo(at);
+    goal.intent = { kind: "obtain", item: "oak_log", count: 1 };
+    goal.state = "running";
+    s.goals.set(goal.id, goal);
+    const controller = new AbortController();
+    let blocked: string | undefined;
+    vi.spyOn(a, "act").mockImplementation(
+      async (_action, signal, _shelter, before) => {
+        (await before!(signal))();
+        a.set(at, "air");
+        a.world.food = 16;
+        if (change === "injury") a.world.health = 9;
+        if (change === "threat") a.world.danger = true;
+        blocked = s.survival.wait(goal, a.snapshot());
+        if (blocked) controller.abort();
+        signal.throwIfAborted();
+        a.world.inventory.oak_log = 1;
+      },
+    );
+    try {
+      const run = s.skills.run(
+        { id: "collectBlock", args: { at, block: "oak_log" } },
+        controller.signal,
+        true,
+        goal.id,
+      );
+      if (change === "meal") {
+        await run;
+        expect(blocked).toBeUndefined();
+        expect(s.survival.wait(goal, a.snapshot())).toMatch(/吃/);
+        expect(f.db.ledger.pending(goal.id)).toEqual([]);
+      } else {
+        await expect(run).rejects.toThrow();
+        expect(blocked).toBeTruthy();
+        expect(f.db.ledger.pending(goal.id)).toHaveLength(1);
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 test("self-care is opt-in and a ration allowance needs both caps, a floor and a fixed authenticated destination", () => {
   expect(config({}).SELF_CARE).toBe(false);
   expect(config(env).rations).toEqual(policy);

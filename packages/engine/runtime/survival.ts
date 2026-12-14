@@ -46,6 +46,7 @@ type Saved = {
 const danger = "附近有危险，先撤离并复查";
 const limited = "口粮或体力不足，暂缓远行和高风险工作";
 const cooling = "等待现场持续安全";
+const mealDue = "先吃点东西恢复体力";
 const readOnly = new Set([
   "getStatus",
   "getInventory",
@@ -185,7 +186,7 @@ export class Survival {
     if (risk.hungry && goal?.maintenance?.kind !== "food")
       return "饱食度过低，先补给";
     if (risk.needsFood && risk.stock > 0 && Date.now() >= this.mealRetry)
-      return "先吃点东西恢复体力";
+      return mealDue;
   }
   wait(g: Goal, w: World) {
     if (!this.eligible(w)) return;
@@ -205,7 +206,10 @@ export class Survival {
     const risk = assess(w, this.target()),
       pending = this.saved.holds[g.id];
     const stop = this.halt(w, g);
-    if (stop) return stop;
+    if (stop)
+      return stop === mealDue && this.host.skills.isCollecting(g.id)
+        ? undefined
+        : stop;
     const at = destination(g, this.host.cfg.chest?.at);
     if (
       [pending?.origin, pending?.at, at].some(
@@ -348,7 +352,7 @@ export class Survival {
     const need =
       this.meals.reason ||
       (!this.host.cfg.rations && risk.short ? "需要补充口粮" : "");
-    if ((issue && issue !== "先吃点东西恢复体力") || need) {
+    if ((issue && issue !== mealDue) || need) {
       const message = [
         issue,
         this.problem,
