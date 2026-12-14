@@ -38,6 +38,7 @@ import {
 const dir = await mkdtemp(resolve("data/fabric/fixture-"));
 const camp = process.argv.includes("--camp");
 const shelter = process.argv.includes("--shelter");
+const interruptCommit = shelter && process.argv.includes("--interrupt-commit");
 const dialogueRecovery = process.argv.includes("--dialogue-recovery");
 const dialogue = dialogueRecovery || process.argv.includes("--dialogue");
 const survival = process.argv.includes("--survival");
@@ -459,6 +460,7 @@ const agentEnv: NodeJS.ProcessEnv = {
   MODEL: "",
   MC_TEST_SHELTER_MODEL_OUTAGE: shelter && !realModel ? modelOutage : undefined,
   MC_TEST_SHELTER_STOP_AFTER_BLOCK: shelter ? stopAfterBlock : undefined,
+  MC_TEST_INTERRUPT_COMMIT: String(interruptCommit),
   SHELTER_POLICY: shelter
     ? JSON.stringify({
         buildZone: {
@@ -697,6 +699,11 @@ fixtureTest: try {
     assert(realModel, "camp requires --real-model");
     await runCamp({
       dir,
+      occupied: process.argv.includes("--occupied"),
+      gather: process.argv.includes("--gather"),
+      resume: async (id) => {
+        await admin("goals/" + id + "/resume", "POST", {});
+      },
       owner: again,
       observer: b,
       worker,
@@ -2178,6 +2185,7 @@ fixtureTest: try {
   }
   if (shelter) {
     await runShelter({
+      interruptCommit,
       owner: again,
       observer: b,
       command,
@@ -2217,10 +2225,10 @@ fixtureTest: try {
             Boolean(
               child && (child.exitCode !== null || child.signalCode !== null),
             ),
-          "Agent fault immediately after a persisted shelter block",
+          "Agent fault at the first shelter placement transaction",
           100_000,
         );
-        assert.equal(child?.exitCode, 86);
+        assert.equal(child?.exitCode, interruptCommit ? 85 : 86);
         const db = new DatabaseSync(join(dir, "agent.sqlite"), {
           readOnly: true,
         });

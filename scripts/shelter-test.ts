@@ -17,6 +17,7 @@ type Fixture = {
   restartAgent: () => Promise<void>;
   reconnectObserver: () => Promise<Session>;
   realModel: boolean;
+  interruptCommit: boolean;
   setModelOffline?: (offline: boolean) => Promise<void>;
 };
 
@@ -131,8 +132,20 @@ export async function runShelter(f: Fixture) {
 
   const revivedAt = await f.waitCheckpointExit(accepted.id);
   assert.equal(revivedAt.goal.state, "running");
-  assert.equal(revivedAt.goal.shelter?.built.length, 1);
-  assert.equal(revivedAt.goal.shelter?.pending, undefined);
+  const firstBlock = revivedAt.goal.shelter!;
+  assert.equal(firstBlock.built.length, f.interruptCommit ? 0 : 1);
+  if (f.interruptCommit) {
+    assert.equal(firstBlock.pending?.action.id, "placeBlock");
+    assert.equal(
+      revivedAt.events.filter(
+        (event) =>
+          event.kind === "shelter.action" &&
+          (event.detail as { action: { id: string } }).action.id ===
+            "placeBlock",
+      ).length,
+      0,
+    );
+  } else assert.equal(firstBlock.pending, undefined);
   assert.equal(revivedAt.goal.shelter!.number, number);
   assert.notDeepEqual(revivedAt.goal.shelter!.plan!.site.anchor, initial);
   assert(
@@ -165,6 +178,28 @@ export async function runShelter(f: Fixture) {
     "Agent resumed from the verified checkpoint before testing game-only disconnect",
     30_000,
   );
+  const torches = (events: Event[]) =>
+    events.filter((event) => {
+      if (event.kind !== "shelter.action") return false;
+      const { action } = event.detail as {
+        action: { id: string; args: { item?: string } };
+      };
+      return action.id === "placeBlock" && action.args.item === "torch";
+    });
+  assert.equal(torches(preKick.events).length, 1);
+  assert.equal(
+    (torches(preKick.events)[0].detail as { recovered: boolean }).recovered,
+    f.interruptCommit,
+  );
+  assert.equal(
+    preKick.goal.shelter?.built.filter((block) => block.item === "torch")
+      .length,
+    1,
+  );
+  console.log(
+    "First torch reconciled once",
+    f.interruptCommit ? "after transaction rollback" : "after commit",
+  );
   command("kick lofii shelter_fixture_game_disconnect");
   await poll(
     () => detail(accepted.id),
@@ -190,6 +225,12 @@ export async function runShelter(f: Fixture) {
   );
   await f.setModelOffline?.(false);
   assert.deepEqual(finished.goal.shelter!.plan!.site.anchor, newSite);
+  assert.equal(finished.goal.shelter!.built.length, 57);
+  assert.equal(
+    finished.goal.shelter!.built.filter((cell) => cell.item === "torch").length,
+    1,
+  );
+  assert(!finished.goal.shelter!.pending && !finished.goal.actionCheckpoint);
   assert.equal(finished.goal.shelter!.number, number);
   assert.equal(
     observer.bot.blockAt(protectedCell)?.name,

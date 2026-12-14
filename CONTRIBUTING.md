@@ -46,13 +46,13 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
-| 营地木屋与复勘 | `pnpm e2e:camp` 用真实模型验证无场地、重启、原单复勘、采木、工位制门、入户与夜间照明。配合 `pnpm e2e:upgrade-v0130` 核对成套升级和回退，旧版 JAR 放在 `artifacts/mc-agent-orders-0.13.0.jar`。 |
+| 营地木屋与复勘 | `pnpm e2e:camp` 用真实模型验证无场地、重启、原单复勘、采木、工位制门、入户与夜间照明。`pnpm e2e:camp-supply` 从仅携口粮起步，实测采木、制镐、采煤和制作照明。另跑 `pnpm e2e:camp-occupied`，让玩家在复勘及开工后两次进入占地，实等五分钟并验证人工接管。配合 `pnpm e2e:upgrade-v0130` 核对成套升级和回退，旧版 JAR 放在 `artifacts/mc-agent-orders-0.13.0.jar`。 |
 | 生存与自我照料 | `pnpm e2e:survival` 核实领粮、丢失回执、进食、避险、原单交付与追问。另开两轮，分别加 `--with-pilot` 和 `--refill` 验证出生保护与缺货后分批领取。 |
 | 地标、路线与带路 | `pnpm e2e:spatial`、`pnpm e2e:guide-terrain`、`pnpm e2e:guide` 核实断路复走、地形、双人停等和抵达。 |
-| 跨登录协作和订单 | `pnpm e2e:cooperation`、`pnpm e2e:dialogue`、`pnpm e2e:dialogue-recovery` 核实分工、地点、改单及制作交付中断。 |
+| 跨登录协作和订单 | `pnpm e2e:cooperation`、`pnpm e2e:dialogue`、`pnpm e2e:dialogue-recovery` 核实分工、地点、改单及制作交付中断。真实对话另需提供 `MC_DIALOGUE_ORDER`、`MC_DIALOGUE_REVISE`、`MC_DIALOGUE_HISTORY`、`MC_DIALOGUE_STOCK`，分别用自己的话要求新制两把石镐入箱、改为一把、追问交付位置、核对当前库存。 |
 | 基础采集、合成和放置 | `pnpm e2e --base` 或 `pnpm e2e --placement` |
 | Fabric 身份、委托、补货和入箱凭证 | `pnpm e2e:session`、`pnpm e2e:orders`、`pnpm e2e:restock` |
-| 庇护所、重新选址与断线续建 | `pnpm e2e:shelter`。真实模型配置见[庇护所复验](docs/releases/v0.4.0.md)。 |
+| 庇护所、重新选址与断线续建 | `pnpm e2e:shelter` 与 `pnpm e2e:shelter-rollback` 分别在第一处放置的施工事务提交后和提交前中断，复核原火把只结算一次。真实模型配置见[庇护所复验](docs/releases/v0.4.0.md)。 |
 | 出生圈自主建造 | `pnpm e2e:pilot` 读取 `MC_TRIAL_WORLD` 指定的停服世界副本。可以用 `MC_TRIAL_OFFSET` 重放随机出生落点，值为相对出生点的整数数组 `[dx,dy,dz]`，各轴偏移至多 16 格。夹具在 Agent 启动前确认脚下有支撑、脚部与头部为空气，不平整现场。 |
 | 值守、探路、工作选择和恢复 | `pnpm e2e:patrol`、`pnpm e2e:duty`、`pnpm e2e:duty-reconnect`、`pnpm e2e:exploration`、`pnpm e2e:route-memory`、`pnpm e2e:work-choice`。真实模型另跑 `pnpm e2e:duty-model` 和 `pnpm e2e:work-model`。 |
 | 升级与回退 | 从 [package.json](package.json) 选择与旧版对应的 `e2e:upgrade` 脚本，核对订单、世界、私信、实物、SQLite 和服务端回执。 |

@@ -6,6 +6,9 @@ import type { Scheduler } from "./scheduler.ts";
 import type { ShelterJob } from "./shelter-job.ts";
 
 export const siteUnavailable = "授权施工区内暂时找不到可用场地";
+export const missingLogs = "授权范围内没有核实到可达的橡木原木";
+export const missingCoal = "授权范围内没有核实到可达的煤矿石";
+export const insufficientBudget = "原单剩余步数或试点额度不足，未开始施工";
 export const campOwner = "00000000-0000-4000-8000-000000000000";
 const intervals = [30_000, 300_000, 1_800_000];
 const daily = 3,
@@ -241,6 +244,32 @@ function observation(j: ShelterJob) {
   return "上次没能确认到达入口的路线。";
 }
 
+function publicProgress(g: CampGoal) {
+  switch (g.state) {
+    case "succeeded":
+      return "完工时已核实门和室内照明";
+    case "cancelled":
+      return "已取消";
+    case "failed":
+      return "任务失败，需人工核对";
+    case "archived":
+      return "已归档";
+    case "approval":
+      return "等待审批";
+    case "queued":
+      return "等待调度和现场复核";
+    case "running":
+      return g.shelter.plan ? "正在备料或施工" : "正在核查场地和用料";
+    case "paused":
+      // Other reasons can contain model text, coordinates or operator details.
+      if ([missingLogs, missingCoal, insufficientBudget].includes(g.reason))
+        return g.reason;
+      return g.shelter.waiting === "input"
+        ? "等待核对施工要求或材料"
+        : "已暂停，等待人工核对";
+  }
+}
+
 export function campView(host: Host, w = host.adapter.snapshot()) {
   const enabled = host.cfg.PILOT_SITE_REVIEW;
   const g = registered(host);
@@ -256,19 +285,7 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
       ? "已急停，需人工恢复"
       : waiting
         ? (block ?? time.reason ?? unavailable(host, g, w) ?? "空闲时复勘")
-        : g.state === "succeeded"
-          ? "完工时已核实门和室内照明"
-          : g.state === "cancelled"
-            ? "已取消"
-            : g.state === "queued"
-              ? "等待调度和现场复核"
-              : g.state === "running"
-                ? j.plan
-                  ? "正在备料或施工"
-                  : "正在核查场地和用料"
-                : j.waiting === "input"
-                  ? "等待核对施工要求或材料"
-                  : "已暂停，等待人工核对";
+        : publicProgress(g);
   const status = j.built.length
     ? "已记录 " + j.built.length + "/" + cabinPlacements + " 处放置"
     : j.cleared

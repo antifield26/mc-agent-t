@@ -1,7 +1,9 @@
 import { existsSync, unlinkSync } from "node:fs";
 import { Store } from "../packages/engine/memory/store.ts";
 
-// Isolated process fault. Exit after the first real, persisted body placement.
+// Stop on the first real body placement. Store.log runs inside the same
+// synchronous SQLite transaction as the journal update. Exiting here rolls
+// it back. A microtask runs only after the transaction has committed.
 const log = Store.prototype.log;
 Store.prototype.log = function (kind, detail, goal) {
   log.call(this, kind, detail, goal);
@@ -13,5 +15,10 @@ Store.prototype.log = function (kind, detail, goal) {
   if (action?.id !== "placeBlock" || action.args.item === "crafting_table")
     return;
   unlinkSync(marker);
-  process.exit(86);
+  if (!this.db.isTransaction) throw Error("Missing shelter transaction");
+  if (process.env.MC_TEST_INTERRUPT_COMMIT === "true") process.exit(85);
+  queueMicrotask(() => {
+    if (this.db.isTransaction) throw Error("Unfinished shelter transaction");
+    process.exit(86);
+  });
 };

@@ -34,6 +34,8 @@
     "e2e:spatial": "node --env-file-if-exists=.env scripts/orders-test.ts --spatial --real-model",
     "e2e:survival": "node --env-file-if-exists=.env scripts/orders-test.ts --survival --real-model",
     "e2e:camp": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --real-model",
+    "e2e:camp-supply": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --gather --real-model",
+    "e2e:camp-occupied": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --occupied --real-model",
     "e2e:upgrade-v0130": "node scripts/orders-test.ts --upgrade-v0130",
     "e2e:upgrade-v0120": "node scripts/orders-test.ts --upgrade-v0120",
     "e2e:upgrade-v0111": "node scripts/orders-test.ts --upgrade-v0111",
@@ -57,6 +59,7 @@
     "e2e:route-memory": "node scripts/orders-test.ts --route-memory",
     "e2e:patrol": "node scripts/orders-test.ts --patrol",
     "e2e:shelter": "node scripts/orders-test.ts --shelter",
+    "e2e:shelter-rollback": "node scripts/orders-test.ts --shelter --interrupt-commit",
     "e2e:upgrade-v040": "node scripts/orders-test.ts --upgrade-v040",
     "e2e:upgrade-v030": "node scripts/orders-test.ts --upgrade-v030"
   },

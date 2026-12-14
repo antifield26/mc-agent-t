@@ -352,6 +352,57 @@ test("if the ground changes during the final permission check, no inventory or p
   }
 });
 
+test.each([
+  [{ oak_log: 0, torch: 1 }, "橡木原木"],
+  [{ oak_log: 17, torch: 0 }, "煤矿石"],
+] as const)(
+  "an unavailable source is named before gathering from %j",
+  async (stock, missing) => {
+    const f = fixture(),
+      { adapter, db, g, s } = f;
+    adapter.world.inventory = { bread: 4, ...stock };
+    const choose = vi.spyOn(s.llm, "chooseShelter");
+    try {
+      adapter.events.emit("ready");
+      await vi.waitFor(() =>
+        expect(g.reason).toContain("没有核实到可达的" + missing),
+      );
+      expect(g.steps).toBe(0);
+      expect(choose).not.toHaveBeenCalled();
+      expect(db.ledger.pending()).toEqual([]);
+      expect(g.shelter?.waiting).toBe("input");
+      expect(campView(s).summary).toContain(missing);
+      g.reason = "private input " + g.id;
+      expect(campView(s).summary).not.toContain(g.id);
+      expect(campView(s).review?.nextAt).toBeUndefined();
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("camp summaries report the stored order state without quoting arbitrary reasons", async () => {
+  const f = fixture();
+  try {
+    f.g.reason = "private reason " + f.g.id;
+    for (const [state, message] of [
+      ["archived", "已归档"],
+      ["approval", "等待审批"],
+      ["failed", "任务失败"],
+      ["cancelled", "已取消"],
+      ["paused", "等待人工核对"],
+    ] as const) {
+      f.g.state = state;
+      const { summary, review } = campView(f.s);
+      expect(summary).toContain(message);
+      expect(summary).not.toContain(f.g.id);
+      expect(review?.nextAt).toBeUndefined();
+    }
+  } finally {
+    await f.close();
+  }
+});
+
 test("the original quota covers the whole cabin before any gathering begins", async () => {
   const f = fixture(),
     { adapter, db, g, s } = f;

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   entrance,
   nextShelterAction,
@@ -98,6 +98,39 @@ test("shelter observation favors clear ground and excludes unapproved obstructio
   ).toEqual([]);
   adapter.set({ ...raisedDirt, y: 65 }, "oak_planks");
   expect(observeShelterSites(adapter, adapter.snapshot(), policy)).toEqual([]);
+});
+
+test("distant supplies share the original pathfinding budget and unproven paths stay excluded", () => {
+  const limits: number[] = [];
+  let elapsed = 0;
+  class RoutedAdapter extends MockAdapter {
+    observedPath(
+      _at: Pos,
+      collect: boolean,
+      exact?: boolean,
+      timeoutMs?: number,
+    ) {
+      expect(collect).toBe(true);
+      expect(exact).toBe(false);
+      limits.push(timeoutMs!);
+      elapsed += timeoutMs!;
+      return undefined;
+    }
+  }
+  const a = new RoutedAdapter();
+  a.start();
+  const w = a.snapshot();
+  const timer = vi.spyOn(performance, "now").mockImplementation(() => elapsed);
+  try {
+    const { sources } = observeShelterMaterials(a, w, policy, [], ["stone"]);
+    expect(limits).toEqual([165, 110]);
+    expect(sources.stone).toBeNull();
+    limits.length = 0;
+    observeShelterMaterials(a, w, policy, [], ["oak_log"]);
+    expect(limits).toEqual([55, 55, 55, 55, 55]);
+  } finally {
+    timer.mockRestore();
+  }
 });
 
 test("shelter observation and execution skip inaccessible and excluded supply", () => {

@@ -13,6 +13,9 @@ type Session = { bot: Bot; messages: string[] };
 type State = ReturnType<typeof overview>;
 type Fixture = {
   dir: string;
+  occupied: boolean;
+  gather: boolean;
+  resume: (id: string) => Promise<void>;
   owner: Session;
   observer: Session;
   worker: Session;
@@ -35,6 +38,21 @@ export async function runCamp(f: Fixture) {
   const { command, worker, owner, observer, until, env } = f;
   const station = { x: 1, y: 69, z: -1 },
     anchor = { x: 9, y: 69, z: -9 };
+  const grove: string[] = [];
+  if (f.gather) {
+    for (const x of [-7, -10, -13, -16, -19])
+      for (const z of [-2, -5, -8, -11]) {
+        grove.push(
+          "setblock " + x + " 69 " + z + " minecraft:oak_log",
+          "setblock " +
+            x +
+            " 70 " +
+            z +
+            " minecraft:oak_leaves[persistent=true]",
+        );
+      }
+    grove.push("setblock -7 69 -14 minecraft:coal_ore");
+  }
   for (const line of [
     "gamerule minecraft:spawn_mobs false",
     "setworldspawn 0 69 0",
@@ -49,8 +67,7 @@ export async function runCamp(f: Fixture) {
     "setblock -7 70 -2 minecraft:oak_leaves[persistent=true]",
     "setblock 11 69 -7 minecraft:bedrock",
     "clear lofii",
-    "give lofii oak_log 15",
-    "give lofii torch 1",
+    ...(f.gather ? grove : ["give lofii oak_log 15", "give lofii torch 1"]),
     "give lofii bread 4",
     "say camp_ready",
   ])
@@ -61,7 +78,12 @@ export async function runCamp(f: Fixture) {
       worker.bot.blockAt(new Vec3(11, 69, -7))?.name === "bedrock" &&
       worker.bot.inventory
         .items()
-        .some((i) => i.name === "oak_log" && i.count === 15),
+        .some((i) => i.name === "bread" && i.count === 4) &&
+      (f.gather
+        ? worker.bot.blockAt(new Vec3(-7, 69, -14))?.name === "coal_ore"
+        : worker.bot.inventory
+            .items()
+            .some((i) => i.name === "oak_log" && i.count === 15)),
     "obstruction and supplies",
   );
   const center = await f.center();
@@ -83,7 +105,7 @@ export async function runCamp(f: Fixture) {
     },
     supplyZone: {
       dimension: "overworld",
-      min: { x: -9, y: 69, z: -3 },
+      min: f.gather ? { x: -20, y: 69, z: -16 } : { x: -9, y: 69, z: -3 },
       max: { x: 3, y: 71, z: 0 },
     },
     clearingLimit: 0,
@@ -99,6 +121,7 @@ export async function runCamp(f: Fixture) {
   const id = initial.camp.goalId!;
   const goal = (s: State) => s.goals.find((g) => g.id === id)!;
   assert.equal(goal(initial).steps, 0);
+  if (f.gather) assert.deepEqual(initial.world.inventory, { bread: 4 });
   assert.equal(goal(initial).shelter?.plan, undefined);
   assert.equal(initial.camp.survey?.accepted, 0);
   assert.equal(initial.camp.review?.total, 0);
@@ -129,9 +152,88 @@ export async function runCamp(f: Fixture) {
     () => observer.bot.blockAt(new Vec3(11, 69, -7))?.name === "air",
     "ground restored",
   );
+  const attempts = f.occupied ? 2 : 1;
+  let blockedAt: number | undefined, secondDeadline: number | undefined;
+  if (f.occupied) {
+    const enter = async () => {
+      command("tp TestOther 11.5 69 -6.5");
+      await until(
+        () =>
+          observer.bot.entity.position.floored().equals(new Vec3(11, 69, -7)),
+        "observer occupies plot",
+      );
+    };
+    const leave = async () => {
+      command("tp TestOther -5.5 69 6.5");
+      await until(
+        () =>
+          observer.bot.entity.position.floored().equals(new Vec3(-6, 69, 6)),
+        "observer vacates plot",
+      );
+    };
+    await enter();
+    assert(Date.now() < next);
+    const blocked = await f.wait(
+      (s) => s.camp.review?.total === 1 && goal(s).state === "paused",
+      "first review finds an occupied plot",
+      45_000,
+    );
+    assert.equal(goal(blocked).steps, 0);
+    assert.equal(blocked.camp.survey?.footprints, 0);
+    assert.equal(blocked.pilot.resources.placement.total, 0);
+    assert.equal(blocked.pilot.resources.logs.total, 0);
+    assert.equal(blocked.pilot.pending.length, 0);
+    secondDeadline = blocked.camp.review!.nextAt!;
+    assert.equal(
+      secondDeadline - goal(blocked).shelter!.waitingSince!,
+      300_000,
+    );
+    await leave();
+    await f.restart();
+    const again = (await f.admin("camp")) as State["camp"];
+    assert.equal(again.review?.total, 1);
+    assert.equal(again.review?.nextAt, secondDeadline);
+    console.log(
+      "Occupied footprint rejected before work. Waiting for the real five-minute backoff.",
+    );
+    await delay(Math.max(0, secondDeadline - Date.now() - 5000));
+    const idle = (await f.admin("camp")) as State["camp"];
+    assert.equal(idle.review?.total, 1);
+    assert.equal(idle.state, "paused");
+    const building = await f.wait(
+      (s) =>
+        s.camp.review?.total === 2 &&
+        (s.camp.built! >= 1 || goal(s).state === "paused"),
+      "second review unlocks the original order",
+      120_000,
+    );
+    assert.equal(goal(building).state, "running", goal(building).reason);
+    await enter();
+    const paused = await f.wait(
+      (s) => goal(s).state === "paused",
+      "someone entered during construction",
+    );
+    assert.match(goal(paused).reason, /玩家或实体/);
+    assert.equal(paused.camp.canPause, false);
+    assert.equal(paused.camp.review?.nextAt, undefined);
+    assert.equal(paused.pilot.pending.length, 0);
+    blockedAt = paused.camp.built!;
+    assert(blockedAt >= 1 && blockedAt < 57);
+    await leave();
+    await delay(3200);
+    const held = (await f.admin("camp")) as State["camp"];
+    assert.equal(held.built, blockedAt);
+    assert.equal(held.state, "paused");
+    console.log(
+      "Active construction stopped for an occupant at",
+      blockedAt,
+      "placements. Explicitly resuming the same order.",
+    );
+    await f.resume(id);
+  }
   const done = await f.wait(
     (s) =>
-      !!s.camp.review?.total &&
+      s.camp.review?.total === attempts &&
       ["paused", "failed", "cancelled", "succeeded"].includes(goal(s).state),
     "original camp order",
     360000,
@@ -140,14 +242,21 @@ export async function runCamp(f: Fixture) {
   assert.equal(g.state, "succeeded", g.reason + " after " + g.steps + " steps");
   assert.equal(done.goals.filter((x) => x.shelter).length, 1);
   assert.equal(g.shelter!.number, initial.camp.number);
-  assert.equal(done.camp.review?.total, 1);
-  assert(done.camp.review!.lastAt! >= next);
+  assert.equal(done.camp.review?.total, attempts);
+  assert(done.camp.review!.lastAt! >= (secondDeadline ?? next));
   assert.equal(done.camp.survey?.accepted, 1);
   assert.equal(done.camp.built, 57);
   assert.deepEqual(g.shelter!.plan!.site.anchor, anchor);
   assert.equal(done.pilot.resources.placement.total, 57);
   assert.equal(done.pilot.resources.torches.total, 1);
-  assert.equal(done.pilot.resources.logs.total, 1);
+  assert.equal(done.pilot.resources.logs.total, f.gather ? 17 : 1);
+  assert.equal(done.pilot.resources.coal.total, f.gather ? 1 : 0);
+  if (f.gather) {
+    assert.equal(done.world.inventory.oak_planks, 2);
+    assert.equal(done.world.inventory.torch, 3);
+    assert.equal(done.world.inventory.wooden_pickaxe, 1);
+    assert.equal(done.world.inventory.stick, 1);
+  }
   assert.equal(done.pilot.pending.length, 0);
   assert.equal(done.world.inventory.oak_door, 2);
   await ask("营地木屋的建造进度怎么样了？", "完工时已核实门和室内照明");
@@ -186,9 +295,13 @@ export async function runCamp(f: Fixture) {
   const result = {
     sameOrder: true,
     restoredDeadline: true,
-    automaticReviews: 1,
+    automaticReviews: attempts,
+    occupiedBeforeAndDuring: f.occupied,
+    stoppedAt: blockedAt,
     surveys: [initial.camp.survey, done.camp.survey],
-    logs: 1,
+    logs: done.pilot.resources.logs.total,
+    coal: done.pilot.resources.coal.total,
+    fromBreadOnly: f.gather,
     doorsCrafted: 3,
     doorInstalled: 1,
     placements: 57,

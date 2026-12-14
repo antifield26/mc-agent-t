@@ -28,7 +28,13 @@ import {
   type ShelterMaterial,
   type ShelterPlan,
 } from "../cognition/shelter.ts";
-import { remaining, siteUnavailable } from "./camp.ts";
+import {
+  insufficientBudget,
+  missingCoal,
+  missingLogs,
+  remaining,
+  siteUnavailable,
+} from "./camp.ts";
 import type { Scheduler } from "./scheduler.ts";
 import { ModelRequestError } from "../llm/provider.ts";
 import {
@@ -313,7 +319,7 @@ async function choosePlan(
         (resource) => budget[resource] > remaining(ctx, resource),
       )
     )
-      throw new ShelterWait("verify", "原单剩余步数或试点额度不足，未开始施工");
+      throw new ShelterWait("verify", insufficientBudget);
     sites.splice(0, sites.length, ...affordable);
   }
   const { inventory, sources } = observeShelterMaterials(
@@ -328,11 +334,10 @@ async function choosePlan(
         ]
       : undefined,
   );
-  if (
-    budget &&
-    ((budget.logs && !sources.oak_log) || (budget.coal && !sources.coal_ore))
-  )
-    throw new ShelterWait("input", "授权范围内没有核实到可达的木料或照明材料");
+  if (budget?.logs && !sources.oak_log)
+    throw new ShelterWait("input", missingLogs);
+  if (budget?.coal && !sources.coal_ore)
+    throw new ShelterWait("input", missingCoal);
   signal.throwIfAborted();
   const approved = (["oak_planks", "cobblestone"] as const).filter(
     (item) => (!required || required === item) && !failedMaterials.has(item),

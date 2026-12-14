@@ -317,11 +317,17 @@ const supplyBlocks = ["oak_log", "stone", "cobblestone", "coal_ore"] as const;
 function supply(
   adapter: MinecraftAdapter,
   block: (typeof supplyBlocks)[number],
+  origin: Pos,
   policy: ShelterPolicy,
   skip: readonly Pos[] = [],
 ) {
   const excluded = [...skip];
-  for (let attempt = 0; attempt < 5; attempt++) {
+  // Let a distant source use more of the same five-probe time budget.
+  // A timeout is never proof of reachability.
+  const sliceMs = 55,
+    attempts = 5;
+  let searchMs = attempts * sliceMs;
+  for (let attempt = 0; attempt < attempts && searchMs > 0; attempt++) {
     const at = adapter.find(
       block,
       policy.supplyZone,
@@ -331,7 +337,14 @@ function supply(
         !adapter.siteConflict?.(at, at),
     );
     if (!at) return;
-    if (!adapter.observedPath || adapter.observedPath(at, true)) return at;
+    if (!adapter.observedPath) return at;
+    const timeout = Math.min(
+      searchMs,
+      sliceMs * (distance(origin, at) > 10 ? 3 : 1),
+    );
+    const start = performance.now();
+    if (adapter.observedPath(at, true, false, timeout)) return at;
+    searchMs -= Math.ceil(performance.now() - start);
     excluded.push(at);
   }
 }
@@ -345,7 +358,7 @@ export function observeShelterMaterials(
   const sources = {} as Record<(typeof supplyBlocks)[number], Pos | null>;
   for (const block of supplyBlocks)
     sources[block] = needed.includes(block)
-      ? (supply(adapter, block, policy, skippedSupply) ?? null)
+      ? (supply(adapter, block, w.at, policy, skippedSupply) ?? null)
       : null;
   return { inventory: { ...w.inventory }, sources };
 }
@@ -584,7 +597,7 @@ export function nextShelterAction(
         return action({ id: "equipItem", args: { item: chosen } });
     }
     for (const block of blocks) {
-      const at = supply(adapter, block, policy, progress.skippedSupply);
+      const at = supply(adapter, block, w.at, policy, progress.skippedSupply);
       if (at) return action({ id: "collectBlock", args: { at, block } });
     }
     throw new ShelterBlocked("materials", `授权采集点缺少 ${item} × ${count}`);
