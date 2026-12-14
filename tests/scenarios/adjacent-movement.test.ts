@@ -41,8 +41,43 @@ function crossing(reason = "NoPath", x = 1) {
       { id: "moveTo", args: { at: target, exact: true, adjacentOnly: true } },
       controller.signal,
     );
-  return { act, bot, entity, controller, pathfinder };
+  return { act, bot, entity, controller, pathfinder, adapter };
 }
+
+test.each([
+  { target: "crafting_table", shelter: true, exact: false, diagonal: true },
+  { target: "crafting_table", shelter: true, exact: true, diagonal: false },
+  { target: "crafting_table", shelter: false, exact: false, diagonal: false },
+  { target: "chest", shelter: true, exact: false, diagonal: false },
+])(
+  "workstation arrival at a diagonal, target=$target shelter=$shelter exact=$exact",
+  async ({ target, shelter, exact, diagonal }) => {
+    const { adapter, pathfinder, controller, entity } = crossing();
+    const station = { x: 1, y: 69, z: -1 };
+    vi.spyOn(adapter, "blockAt").mockReturnValue(target);
+    pathfinder.goto.mockImplementationOnce(async (goal) => {
+      const end = (x: number, y: number, z: number) =>
+        goal.isEnd({ x, y, z } as Parameters<typeof goal.isEnd>[0]);
+      // Both horizontal signs occur on a return from the grove. The adjacent
+      // block is clear and the table itself is solid.
+      expect(end(0, 69, -2)).toBe(diagonal);
+      expect(end(2, 69, 0)).toBe(diagonal);
+      expect(end(0, 69, -1)).toBe(!exact);
+      expect(end(0, 70, -2)).toBe(false);
+      expect(end(3, 69, -1)).toBe(false);
+      expect(end(1, 69, -1)).toBe(true);
+      entity.position = diagonal
+        ? new Vec3(0.33, 69, -1.44)
+        : new Vec3(1.5, 69, -0.5);
+    });
+    await adapter.act(
+      { id: "moveTo", args: { at: station, exact } },
+      controller.signal,
+      shelter,
+    );
+    expect(pathfinder.goto).toHaveBeenCalledOnce();
+  },
+);
 
 test.each([1, -1])(
   "a split pathfinder search still recognizes the exact neighbour at x=%i",

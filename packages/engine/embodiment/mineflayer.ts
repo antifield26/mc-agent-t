@@ -555,7 +555,14 @@ export class MineflayerAdapter implements MinecraftAdapter {
       switch (a.id) {
         case "moveTo": {
           if (!a.args.adjacentOnly) {
-            await go(a.args.at, a.args.exact ? 0 : 1);
+            // A workbench is solid. A diagonal neighbour is already within
+            // both the move postcondition and crafting reach. Do not keep
+            // steering around its corner. Exact doorway targets stay exact.
+            const table =
+              shelterPlacement &&
+              !a.args.exact &&
+              this.blockAt(a.args.at) === "crafting_table";
+            await go(a.args.at, a.args.exact ? 0 : table ? Math.SQRT2 : 1);
             break;
           }
           const start = pos(b.entity.position),
