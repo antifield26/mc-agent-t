@@ -1,14 +1,18 @@
 import { expect, test, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { performance } from "node:perf_hooks";
+import type { Bot } from "mineflayer";
+import pf from "mineflayer-pathfinder";
 import mcData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { config } from "../../packages/engine/config.ts";
 import { MineflayerAdapter } from "../../packages/engine/embodiment/mineflayer.ts";
 
-function crossing(reason = "NoPath") {
+function crossing(reason = "NoPath", x = 1) {
   const cfg = config({});
   const adapter = new MineflayerAdapter(cfg);
   const controller = new AbortController();
-  const target = { x: 1, y: 64, z: 0 };
+  const target = { x, y: 64, z: 0 };
   const entity = {
     position: new Vec3(0.5, 64, 0.5),
     onGround: true,
@@ -16,7 +20,7 @@ function crossing(reason = "NoPath") {
   };
   const pathfinder = {
     movements: {},
-    goto: vi.fn(async () => {
+    goto: vi.fn<(goal: pf.goals.Goal) => Promise<void>>(async () => {
       entity.position = new Vec3(1.5, 64, 0.5);
       throw Object.assign(new Error("late path result"), { name: reason });
     }),
@@ -39,6 +43,57 @@ function crossing(reason = "NoPath") {
     );
   return { act, bot, entity, controller, pathfinder };
 }
+
+test.each([1, -1])(
+  "a split pathfinder search still recognizes the exact neighbour at x=%i",
+  async (x) => {
+    const { act, bot, entity, pathfinder } = crossing("NoPath", x);
+    // Use the installed pathfinder. Its first slice returns a waypoint at
+    // the centre of a full block and the next slice checks that same node.
+    const probe = Object.assign(new EventEmitter(), bot, {
+      entities: {},
+      blockAt: (p: Vec3) => ({
+        position: p.floored(),
+        shapes: p.y < 64 ? [[0, 0, 0, 1, 1, 1]] : [],
+        type: bot.registry.blocksByName[p.y < 64 ? "stone" : "air"].id,
+      }),
+    }) as unknown as Bot;
+    pf.pathfinder(probe);
+    const moves = probe.pathfinder.movements;
+    moves.allowEntityDetection = false;
+    const waypoint = { x: x + 0.5, y: 64, z: 0.5 };
+    let now = 0;
+    moves.getNeighbors = (from) => {
+      if (from.x !== 0) return [];
+      now += 50;
+      return [{ ...from, x, hash: [x, 64, 0].join(","), cost: 1 }];
+    };
+    pathfinder.goto.mockImplementationOnce(async (goal) => {
+      const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+      try {
+        const results = Array.from(
+          probe.pathfinder.getPathFromTo(moves, entity.position, goal),
+          ({ result }) => result,
+        );
+        expect(results.map((r) => r.status)).toEqual(["partial", "success"]);
+        const point = results[0].path[0];
+        expect(point).toMatchObject(waypoint);
+        for (const other of [
+          { x: x + 0.25 },
+          { x: 0.5 },
+          { y: 65 },
+          { z: -0.5 },
+        ])
+          expect(goal.isEnd({ ...point, ...other })).toBe(false);
+      } finally {
+        clock.mockRestore();
+      }
+      entity.position = new Vec3(waypoint.x, waypoint.y, waypoint.z);
+    });
+    await expect(act()).resolves.toBeUndefined();
+    expect(pathfinder.goto).toHaveBeenCalledTimes(1);
+  },
+);
 
 test("a late NoPath needs an exact stationary landing without a second dispatch", async () => {
   const { act, bot, pathfinder } = crossing();

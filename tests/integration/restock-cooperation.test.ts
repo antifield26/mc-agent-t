@@ -4,6 +4,7 @@ import { config } from "../../packages/engine/config.ts";
 import type { Goal, Status } from "../../packages/engine/contracts.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import { Store } from "../../packages/engine/memory/store.ts";
+import { Exploration } from "../../packages/engine/runtime/exploration.ts";
 import { Restocking } from "../../packages/engine/runtime/restock.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 
@@ -75,6 +76,7 @@ function setup() {
     online: [asPlayer(participant), asPlayer(visitor)],
     dropReply: false,
     receipts: true,
+    reachable: true,
     depositBeforeTransfer: 0,
   };
   vi.spyOn(Date, "now").mockImplementation(() => world.now);
@@ -108,7 +110,7 @@ function setup() {
             space: 64,
             carried: adapter.world.inventory.oak_log,
             accessible: true,
-            reachable: true,
+            reachable: world.reachable,
           });
         case "/restock/deliver": {
           world.stock += world.depositBeforeTransfer;
@@ -395,6 +397,56 @@ test("external completion records zero agent receipts and historical stock stays
   );
   expect(unavailable).toContain("结案时箱里有 3 根");
   expect(unavailable).toContain("当前箱存待核实");
+});
+
+test("an interrupted approach ends only after the original batch receipt is recovered", async () => {
+  const f = setup(),
+    s = f.scheduler;
+  const travel = (s.skills.exploration = new Exploration(
+    f.db,
+    f.adapter,
+    s.skills,
+    zone,
+    "restock",
+  ));
+  f.adapter.world.at = { x: 2, y: 64, z: 0 };
+  f.adapter.set(chest.at, "chest");
+  Object.assign(f.adapter, { observedPath: () => undefined });
+  f.world.reachable = false;
+  const walk = vi
+    .spyOn(s.skills, "walk")
+    .mockRejectedValueOnce(Error("interrupted last step"));
+  await f.dispatch(0);
+  const id = f.service.view().batch!.id;
+  const interrupted = travel.known(chest.at);
+  expect(interrupted?.trip?.pending).toEqual({ x: 1, y: 64, z: 0 });
+  f.world.reachable = true;
+  f.world.dropReply = true;
+  await f.dispatch(2000);
+  expect(f.world.used).toBe(3);
+  expect(travel.known(chest.at)).toEqual(interrupted);
+  await f.restore();
+  f.world.receipts = false;
+  await f.dispatch(4000);
+  expect(travel.known(chest.at)).toEqual(interrupted);
+  f.world.receipts = true;
+  f.world.dropReply = false;
+  await f.dispatch(6000);
+  expect(f.service.view().batch).toBeNull();
+  expect(f.receipts.size).toBe(1);
+  expect(travel.known(chest.at)?.trip).toBeUndefined();
+  expect(f.db.history(id).some((e) => e.kind === "route.arrived")).toBe(false);
+  expect(walk).toHaveBeenCalledTimes(1);
+  f.adapter.world.at = { x: -4, y: 64, z: 0 };
+  s.skills.confirmSession = async () => {};
+  await travel.approach(
+    "next",
+    chest.at,
+    true,
+    true,
+    new AbortController().signal,
+  );
+  expect(f.adapter.world.at).toEqual({ x: -1, y: 64, z: 0 });
 });
 
 test("pending handoff checks its original receipt; an empty server cannot perform another deposit", async () => {

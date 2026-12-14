@@ -47,6 +47,18 @@ function plainFood(item: Bot["heldItem"]) {
     stack.components?.length === 0 && stack.removedComponents?.length === 0
   );
 }
+// A partial path is centred in-place by mineflayer-pathfinder. The next
+// slice tests that same node again. Accept only the original cell or its
+// exact centre. Actual arrival still needs a separate position check.
+class AdjacentGoal extends pf.goals.GoalBlock {
+  override isEnd(node: Pos) {
+    return (
+      node.y === this.y &&
+      ((node.x === this.x && node.z === this.z) ||
+        (node.x === this.x + 0.5 && node.z === this.z + 0.5))
+    );
+  }
+}
 function walkingRules(bot: mineflayer.Bot, careful = false, zone?: Zone) {
   const moves = new pf.Movements(bot);
   moves.canDig = false;
@@ -569,7 +581,10 @@ export class MineflayerAdapter implements MinecraftAdapter {
             );
           b.pathfinder.setMovements(rules);
           try {
-            await go(target, 0);
+            await b.pathfinder.goto(
+              new AdjacentGoal(target.x, target.y, target.z),
+            );
+            signal.throwIfAborted();
             // Path updates can complete before the final position packet
             // after a stop. Never release the controls to the next step early.
             await until(reached, 900);

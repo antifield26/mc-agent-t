@@ -1787,10 +1787,22 @@ fixtureTest: try {
       "grace expires",
     );
     assert.equal((await admin("goals/" + queued.id)).goal.state, "queued");
+    // A first login picks a random spawn. Keep the guest clear of the
+    // harvest before authentication can wake the worker and break a log.
+    command("setworldspawn -11 69 -11");
+    command("say guest_spawn_ready");
+    await until(
+      () => output.includes("[Server] guest_spawn_ready"),
+      "guest spawn moved clear of harvest",
+    );
     const guest = await joinGame("FreshGuest");
     await delay(800);
     assert.equal((await admin("health")).online, false);
     await authenticate(guest);
+    assert(
+      guest.bot.entity.position.x < 0 && guest.bot.entity.position.z < 0,
+      "Guest must spawn clear of the queued harvest",
+    );
     await waitState(
       (s) => s.session.state === "ready" && s.world.online,
       "authenticated wake",

@@ -5,6 +5,7 @@ import { Store } from "../../packages/engine/memory/store.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 import { createApi } from "../../apps/server/api.ts";
+import { Exploration } from "../../packages/engine/runtime/exploration.ts";
 import { deliver } from "../../packages/engine/runtime/orders.ts";
 const token = "test-order-bridge-credential-for-unit-tests";
 const chest = {
@@ -234,6 +235,80 @@ test("a reopened database retains other saves without importing their queued wor
   } finally {
     await next.close();
     store.close();
+  }
+});
+
+test("a matching receipt retires only its own interrupted approach in the settlement transaction", async () => {
+  const adapter = new MockAdapter(),
+    db = new Store(":memory:"),
+    s = new Scheduler(config(env), adapter, db);
+  const signal = AbortSignal.timeout(5000);
+  try {
+    adapter.start();
+    adapter.world.at = { x: 2, y: 64, z: 0 };
+    adapter.set(chest.at, "chest");
+    const trips = (s.skills.exploration = new Exploration(
+      db,
+      adapter,
+      s.skills,
+      s.cfg.zone!,
+      "orders",
+    ));
+    const g = await s.submit("采集 2 块圆石", { owner: randomUUID() });
+    const other = await s.submit("采集 2 块圆石", { owner: randomUUID() });
+    vi.spyOn(s.skills, "walk").mockRejectedValueOnce(
+      Error("interrupted last step"),
+    );
+    await expect(
+      trips.approach(g.id, chest.at, true, true, signal),
+    ).rejects.toThrow("last step");
+    const interrupted = trips.known(chest.at);
+    expect(interrupted?.trip?.pending).toEqual({ x: 1, y: 64, z: 0 });
+    const receipt = (goal: typeof g) =>
+      Response.json({
+        ...chest,
+        status: "delivered",
+        id: goal.id,
+        owner: goal.order!.owner,
+        item: "cobblestone",
+        count: 2,
+        debited: 2,
+        deposited: 2,
+        time: Date.now(),
+      });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(receipt(other))
+      .mockResolvedValueOnce(Response.json({ status: "full" }))
+      .mockImplementationOnce(async () => {
+        db.db.exec(
+          "CREATE TEMP TRIGGER reject_saved_receipt BEFORE INSERT ON goals BEGIN SELECT RAISE(ABORT,'save interrupted'); END;",
+        );
+        return receipt(g);
+      })
+      .mockResolvedValueOnce(receipt(g));
+    vi.stubGlobal("fetch", fetcher);
+    const finish = (goal: typeof g) =>
+      deliver(s, goal, adapter.snapshot(), signal);
+    await finish(other);
+    expect(trips.known(chest.at)).toEqual(interrupted);
+    await expect(finish(g)).rejects.toThrow("腾出");
+    expect(trips.known(chest.at)).toEqual(interrupted);
+    await expect(finish(g)).rejects.toThrow("save interrupted");
+    expect(trips.known(chest.at)).toEqual(interrupted);
+    db.db.exec("DROP TRIGGER reject_saved_receipt");
+    await finish(g);
+    expect(fetcher.mock.calls.at(-1)?.[0]).toMatch(/\/receipt$/);
+    expect(g.order?.receipt?.deposited).toBe(2);
+    expect(trips.known(chest.at)?.trip).toBeUndefined();
+    expect(db.history(g.id).some((e) => e.kind === "route.arrived")).toBe(
+      false,
+    );
+    expect(db.ledger.pending(g.id)).toHaveLength(0);
+  } finally {
+    vi.unstubAllGlobals();
+    await s.close();
+    db.close();
   }
 });
 

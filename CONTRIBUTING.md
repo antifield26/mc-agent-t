@@ -48,7 +48,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 | --- | --- |
 | 营地木屋与复勘 | `pnpm e2e:camp` 用真实模型验证无场地、重启、原单复勘、采木、工位制门、入户与夜间照明。`pnpm e2e:camp-supply` 从仅携口粮起步，实测采木、制镐、采煤和制作照明。`pnpm e2e:camp-tool` 在采煤前模拟客户端丢失工具，核对重连、原镐和唯一一次采煤。`pnpm e2e:camp-cursor` 模拟合成木板时客户端漏收光标更新，核对原批次入包、无断线和无重复合成。`pnpm e2e:camp-light` 实测缺照明材料时跨重启等待，超过退避时间仍保持零步，夹具补入一支火把后继续。另跑 `pnpm e2e:camp-occupied`，让玩家在复勘及开工后两次进入占地，实等五分钟并验证人工接管。配合 `pnpm e2e:upgrade-v0130` 核对成套升级和回退，旧版 JAR 放在 `artifacts/mc-agent-orders-0.13.0.jar`。 |
 | 生存与自我照料 | `pnpm e2e:survival` 核实领粮、丢失回执、进食、避险、原单交付与追问。另开两轮，分别加 `--with-pilot` 和 `--refill` 验证出生保护与缺货后分批领取。 |
-| 地标、路线与带路 | `pnpm e2e:spatial`、`pnpm e2e:spatial-steps`（模拟长途原生探路未找到路线，核实逐格直送及公共末段）、`pnpm e2e:guide-terrain`、`pnpm e2e:guide` 核实断路复走、地形、双人停等和抵达。 |
+| 地标、路线与带路 | `pnpm e2e:spatial`、`pnpm e2e:spatial-steps`（中断箱前最后一步，核实凭证与后续补货，再模拟长途原生探路未找到路线，核实逐格直送及公共末段）、`pnpm e2e:guide-terrain`、`pnpm e2e:guide` 核实断路复走、地形、双人停等和抵达。 |
 | 跨登录协作和订单 | `pnpm e2e:cooperation`、`pnpm e2e:dialogue`、`pnpm e2e:dialogue-recovery` 核实分工、地点、改单及制作交付中断。真实对话另需提供 `MC_DIALOGUE_ORDER`、`MC_DIALOGUE_REVISE`、`MC_DIALOGUE_HISTORY`、`MC_DIALOGUE_STOCK`，分别用自己的话要求新制两把石镐入箱、改为一把、追问交付位置、核对当前库存。 |
 | 基础采集、合成和放置 | `pnpm e2e --base` 或 `pnpm e2e --placement`。另用 `pnpm e2e:remainder` 在放下工作台后模拟合成余料留在服务器光标上，核实原批余料归位、库存和制作批数。 |
 | Fabric 身份、委托、补货和入箱凭证 | `pnpm e2e:session`、`pnpm e2e:orders`、`pnpm e2e:restock` |

@@ -1082,6 +1082,7 @@ export class Restocking {
       }
       if (g.receiptAction)
         this.engine.store.ledger.finish(g.receiptAction, v.deposited);
+      this.engine.skills.exploration?.settleDelivery(g.id, rule.chest);
       this.cooperation.receipt(g.id, v.deposited, v.time);
       rule.used = v.used;
       if (rule.used >= rule.limit || v.stockAfter >= rule.target)

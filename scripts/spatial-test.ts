@@ -147,6 +147,7 @@ export async function runSpatial(
     reboot.landmarks.find((l) => l.key === "chest")?.reading?.state,
     "present",
   );
+  const limit = f.missedProbe ? 8 : 6;
   const deliver = async (armX: number, expectedUsed: number) => {
     f.command("tp " + who + " 2.5 69 3.5");
     f.command("tp lofii 0.5 69 -3.5");
@@ -157,7 +158,7 @@ export async function runSpatial(
     );
     const existing = new Set(start.goals.map((g) => g.id));
     if (expectedUsed === 2)
-      await f.admin("restock", "POST", { threshold: 3, target: 4, limit: 6 });
+      await f.admin("restock", "POST", { threshold: 3, target: 4, limit });
     else
       f.command(
         "item replace block 0 69 2 container.0 with minecraft:oak_log 2",
@@ -247,6 +248,61 @@ export async function runSpatial(
     ),
   );
   assert.deepEqual(Object.keys(stages), labels);
+  if (f.missedProbe) {
+    // Interrupt one real approach at the last step. The receipt proves a
+    // deposit, not a completed walk. The next delivery starts elsewhere.
+    f.command("tp " + who + " 2.5 69 3.5");
+    f.command("tp lofii -0.5 69 -4.5");
+    f.command("give lofii oak_log 2");
+    const start = await f.waitState(
+      (s) => same(s.world.at, cell(-1, -5)) && s.world.inventory.oak_log === 2,
+      "loaded for interrupted delivery",
+    );
+    f.command("item replace block 0 69 2 container.0 with minecraft:oak_log 2");
+    const paid = await f.waitState(
+      (s) => s.restock.rule?.used === 6 && !s.restock.batch,
+      "interrupted batch settled from within reach",
+      45000,
+    );
+    const batch = paid.goals.find(
+      (g) => g.restock && !start.goals.some((p) => p.id === g.id),
+    )!;
+    assert.equal(batch.state, "succeeded", batch.reason);
+    assert.deepEqual(moves(batch.id), [cell(-1, -4), ...arm(-1).slice(0, -1)]);
+    assert.equal(await f.countChest("oak_log"), 4);
+    assert.equal(paid.spatial!.walks, start.spatial!.walks);
+    db((sql) => {
+      assert.equal(
+        sql
+          .prepare(
+            `SELECT count(*) AS n FROM events WHERE goal=? AND kind='skill.fail'
+        AND json_extract(detail,'$.reason')='fixture: interrupted last delivery step'`,
+          )
+          .get(batch.id)?.n,
+        1,
+      );
+      assert.equal(
+        sql
+          .prepare(
+            "SELECT count(*) AS n FROM events WHERE goal=? AND kind='route.arrived'",
+          )
+          .get(batch.id)?.n,
+        0,
+      );
+      assert.equal(
+        sql
+          .prepare(
+            `SELECT count(*) AS n FROM settings
+        WHERE key LIKE '["exploration",%' AND json_extract(json,'$.trip') IS NOT NULL`,
+          )
+          .get()?.n,
+        0,
+      );
+    });
+    console.log(
+      "Interrupted delivery settled once with no invented step or pending trip",
+    );
+  }
   // A successful native probe yields one movement. A missed probe can
   // still prove this exact direct path, checking one step at a time.
   f.command("tp " + who + " 2.5 69 3.5");
@@ -258,7 +314,7 @@ export async function runSpatial(
   );
   f.command("item replace block 0 69 2 container.0 with minecraft:oak_log 2");
   const after = await f.waitState(
-    (s) => s.restock.rule?.used === 6 && !s.restock.batch,
+    (s) => s.restock.rule?.used === limit && !s.restock.batch,
     "long delivery completed",
     45000,
   );
@@ -345,7 +401,7 @@ export async function runSpatial(
   const receipts = Object.values(ledger.receipts).map(
     (r) => (r as { deposited: number }).deposited,
   );
-  assert.deepEqual(receipts, [2, 2, 2]);
+  assert.deepEqual(receipts, f.missedProbe ? [2, 2, 2, 2] : [2, 2, 2]);
   assert.equal(await f.countChest("oak_log"), 4);
   const model = db((sql) =>
     sql

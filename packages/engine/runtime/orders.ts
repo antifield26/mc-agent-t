@@ -157,6 +157,7 @@ function settleDelivery(
   ctx.store.ledger.atomic(() => {
     if (g.receiptAction)
       ctx.store.ledger.finish(g.receiptAction, receipt?.deposited ?? 0);
+    if (receipt) ctx.skills.exploration?.settleDelivery(g.id, g.order!.chest);
     ctx.store.save(settled);
   });
   Object.assign(g, settled);

@@ -7,6 +7,7 @@ import {
   type MinecraftAdapter,
   type Pos,
   type Zone,
+  type World,
 } from "../contracts.ts";
 import { neighbours } from "../cognition/inspection.ts";
 import { supportsWalking } from "../cognition/patrol.ts";
@@ -17,6 +18,7 @@ import { StepOriginChanged, type Registry } from "./skills.ts";
 
 type Trip = {
   cargo: boolean;
+  delivery?: string;
   trail: Pos[];
   walked: number;
   ms: number;
@@ -134,8 +136,10 @@ export class Exploration {
     this.zone = zone;
     this.scope = scope;
   }
-  private routeKey(target: Pos) {
-    const w = this.adapter.snapshot();
+  private routeKey(
+    target: Pos,
+    w: Pick<World, "world" | "dimension"> = this.adapter.snapshot(),
+  ) {
     return JSON.stringify([
       "exploration",
       this.scope,
@@ -158,6 +162,19 @@ export class Exploration {
   }
   known(target: Pos) {
     return this.store.get<Route | null>(this.routeKey(target), null);
+  }
+  // A server receipt can settle a batch from within reach even when the
+  // last step failed. Retire that trip in the receipt transaction without
+  // claiming arrival, teaching a road or touching another delivery.
+  settleDelivery(
+    goal: string,
+    chest: Pick<World, "world" | "dimension" | "at">,
+  ) {
+    const k = this.routeKey(chest.at, chest);
+    const route = this.store.get<Route | null>(k, null);
+    if (!route?.trip?.cargo || route.trip.delivery !== goal) return;
+    delete route.trip;
+    this.store.set(k, route);
   }
   needsSurvey(target: Pos, collect: boolean, cargo = !collect) {
     const known = this.known(target);
@@ -334,6 +351,7 @@ export class Exploration {
         throw Error("待核对 · 已离开原探路位置");
       }
     }
+    if (cargo && (owner?.order || owner?.restock)) trip.delivery = goal;
     const start = (trip.active = Date.now());
     save();
     let last = w.at;
