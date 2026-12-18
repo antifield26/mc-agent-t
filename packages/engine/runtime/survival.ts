@@ -9,7 +9,7 @@ import {
   type Action,
 } from "../contracts.ts";
 import { guideCost, routeCost } from "../cognition/guide-path.ts";
-import { berryRoute } from "../cognition/foraging.ts";
+import { berryPickupPath, berryRoute } from "../cognition/foraging.ts";
 import { Foraging } from "./foraging.ts";
 import {
   assess,
@@ -279,6 +279,36 @@ export class Survival {
       )
     )
       return path;
+  }
+  pickupPath(w: World, id: string, drop: Pos, spent: number) {
+    const h = this.host,
+      g = h.goals.get(id),
+      job = g?.maintenance;
+    const supply = h.cfg.patrol?.supplyZone;
+    if (
+      !supply ||
+      !this.authorized(w) ||
+      g?.actor !== "patrol" ||
+      g.state !== "running" ||
+      job?.kind !== "food" ||
+      !job.forage ||
+      job.stage !== "attempted" ||
+      h.adapter.ripeBerry?.(job.at) !== false ||
+      h.adapter.blockAt(job.at) !== "sweet_berry_bush" ||
+      h.adapter.siteConflict?.(job.at, job.at)
+    )
+      return;
+    const map = h.skills.spatial?.view(w, "supply", -1)?.map;
+    if (map)
+      return berryPickupPath(
+        map,
+        w,
+        job.at,
+        drop,
+        supply,
+        this.saved.restrictedFrom ?? w.at,
+        spent,
+      );
   }
   shortPath(a: Action, w: World, g?: Goal) {
     if (!g || !this.eligible(w) || !assess(w, this.target()).limited) return;

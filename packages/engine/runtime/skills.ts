@@ -11,6 +11,7 @@ import {
   same,
   type Action,
   type BeforeWrite,
+  type BerryPickup,
   type ClearingBlock,
   type MinecraftAdapter,
   type Pos,
@@ -18,6 +19,7 @@ import {
   type Zone,
   type SkillId,
 } from "../contracts.ts";
+import { routeCost } from "../cognition/guide-path.ts";
 import { charges } from "../memory/action-ledger.ts";
 import {
   baseline,
@@ -90,6 +92,12 @@ export class Registry {
     goal: string,
   ) => void;
   shortPath?: (action: Action, world: World, goal: string) => Pos[] | undefined;
+  pickupPath?: (
+    world: World,
+    goal: string,
+    drop: Pos,
+    spent: number,
+  ) => Pos[] | undefined;
   // Transfers do not go through adapter.act. Use the same post-await
   // safety fence before creating a new deposit or gift ticket.
   async confirmTransfer(id: string, signal: AbortSignal) {
@@ -382,37 +390,62 @@ export class Registry {
         (owner?.order || owner?.restock)
       )
         delivery = this.spatial?.trackDelivery(w, a.args.at);
+      let pickup: BerryPickup | undefined;
       if (route) {
         // Normal pathfinding may take a long detour to a nearby target.
         // Stay inside the measured short path while rations are low.
-        for (let i = 1; i < route.length; i++) {
-          const at = route[i],
-            move: Action = {
-              id: "moveTo",
-              args: { at, exact: true, adjacentOnly: true },
-            };
-          await this.confirmSession?.(signal, goal, move);
-          signal.throwIfAborted();
-          const live = this.adapter.snapshot();
-          if (
-            !live.online ||
-            !this.mayDispatch() ||
-            !same(live.at, route[i - 1]) ||
-            this.store.get<string[]>("disabled", []).includes("moveTo") ||
-            !this.spatial?.view(live, "supply", 0)?.map.step(live.at, at)
-          )
-            throw Error("近程通路已变化");
-          this.beforeAction?.(move, live, goal);
-          this.pre(move, live, confirmed);
-          this.authorize?.(move, goal);
-          await Promise.race([this.adapter.act(move, signal), aborted]);
-          signal.throwIfAborted();
-          this.verify(move, live, this.adapter.snapshot());
+        const follow = async (path: Pos[], locate?: () => Pos | undefined) => {
+          for (let i = 1; i < path.length; i++) {
+            const at = path[i],
+              move: Action = {
+                id: "moveTo",
+                args: { at, exact: true, adjacentOnly: true },
+              };
+            await this.confirmSession?.(signal, goal, move);
+            signal.throwIfAborted();
+            if (locate && !locate()) return;
+            const live = this.adapter.snapshot();
+            if (
+              !live.online ||
+              !this.mayDispatch() ||
+              !same(live.at, path[i - 1]) ||
+              (locate &&
+                live.entities.some(
+                  (e) =>
+                    same(e.at, at) &&
+                    !(e.name === "item" && e.kind === "other"),
+                )) ||
+              this.store.get<string[]>("disabled", []).includes("moveTo") ||
+              !this.spatial?.view(live, "supply", 0)?.map.step(live.at, at)
+            )
+              throw Error("近程通路已变化");
+            this.beforeAction?.(move, live, goal);
+            this.pre(move, live, confirmed);
+            this.authorize?.(move, goal);
+            await Promise.race([this.adapter.act(move, signal), aborted]);
+            signal.throwIfAborted();
+            this.verify(move, live, this.adapter.snapshot());
+          }
+        };
+        await follow(route);
+        if (
+          a.id === "collectBlock" &&
+          a.args.block === "sweet_berry_bush" &&
+          owner?.maintenance?.forage
+        ) {
+          pickup = async (locate) => {
+            if (!ticket || !evidence) return;
+            const live = this.adapter.snapshot(),
+              point = locate();
+            if (!point || !same(live.at, route[route.length - 1])) return;
+            const path = this.pickupPath?.(live, goal, point, routeCost(route));
+            if (path) await follow(path, locate);
+          };
         }
       }
       if (!read && !(route && a.id === "moveTo"))
         await Promise.race([
-          this.adapter.act(a, signal, !!shelter, guard, !!route),
+          this.adapter.act(a, signal, !!shelter, guard, !!route, pickup),
           aborted,
         ]);
       signal.throwIfAborted();

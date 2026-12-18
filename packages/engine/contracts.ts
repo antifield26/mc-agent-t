@@ -225,6 +225,7 @@ export interface MinecraftAdapter {
     shelterPlacement?: boolean,
     beforeWrite?: BeforeWrite,
     approached?: boolean,
+    pickup?: BerryPickup,
   ): Promise<void>;
 }
 export function initialWorld(world: string): World {
@@ -258,6 +259,9 @@ export type Status =
   | "failed";
 // Revalidate observations asynchronously, then journal synchronously at dispatch.
 export type BeforeWrite = (signal: AbortSignal) => Promise<() => void>;
+// A live, single-use observation. It cannot be requested by an action or
+// reconstructed from a saved job after a reconnect.
+export type BerryPickup = (locate: () => Pos | undefined) => Promise<void>;
 export type Maintenance = {
   routeIssueId?: string;
   plan?: DutyPlan;

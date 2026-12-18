@@ -5,11 +5,72 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   distance,
   drop,
+  foods,
   isAir,
   type Action,
   type BeforeWrite,
+  type BerryPickup,
   type Pos,
 } from "../contracts.ts";
+
+// The item package exposes component deltas at runtime but its public type
+// omits them. Reject modified or uninspectable food on the 26.1.2 adapter.
+export function plainFood(item: Bot["heldItem"]) {
+  if (!item || !foods.includes(item.name)) return false;
+  const stack = item as typeof item & {
+    components?: unknown[];
+    removedComponents?: unknown[];
+  };
+  return (
+    stack.components?.length === 0 && stack.removedComponents?.length === 0
+  );
+}
+
+// Never chase a pre-existing stack or switch targets if a drop disappears.
+// If several stacks remain apart, choose just one. A merge must conserve
+// the original total, even when the entity updates arrive out of order.
+export function berryDrop(
+  b: Bot,
+  point: Vec3,
+  fresh: ReadonlyMap<Bot["entity"], number>,
+) {
+  const nearby = Object.values(b.entities).filter(
+    (e) =>
+      e.name === "item" &&
+      e.position.distanceTo(point.offset(0.5, 0, 0.5)) <= 1.5 &&
+      e.getDroppedItem()?.name === "sweet_berries",
+  );
+  const total = [...fresh.values()].reduce((n, v) => n + v, 0);
+  if (total < 1 || total > 3) return;
+  let entity: Bot["entity"] | undefined;
+  let count = 0,
+    remaining = total;
+  for (const e of nearby) {
+    const stack = e.getDroppedItem();
+    if (!fresh.has(e) || !stack || !plainFood(stack) || stack.count < 1) return;
+    remaining -= stack.count;
+    if (stack.count > count) {
+      entity = e;
+      count = stack.count;
+    }
+  }
+  if (!entity || remaining !== 0) return;
+  const at = entity.position.clone();
+  return () => {
+    if (
+      b.entities[entity.id] !== entity ||
+      entity.position.distanceTo(at) > 0.15
+    )
+      return;
+    const current = entity.getDroppedItem();
+    if (
+      current?.name === "sweet_berries" &&
+      current.count === count &&
+      plainFood(current)
+    )
+      return at;
+  };
+}
 
 export async function clearShelterBlock(
   b: Bot,
@@ -57,6 +118,7 @@ export async function harvestBlock(
   beforeWrite?: BeforeWrite,
   guardedWalk = false,
   approached = false,
+  pickup?: BerryPickup,
 ) {
   const { at, block } = args;
   const point = new Vec3(at.x, at.y, at.z);
@@ -91,10 +153,41 @@ export async function harvestBlock(
     if (bush?.name !== block || Number(bush.getProperties().age) < 2)
       throw Error("Berry bush is not ripe");
     const prior = count("sweet_berries");
+    const seen = pickup && new Set(Object.values(b.entities).map((e) => e.id));
+    let fresh: Map<Bot["entity"], number> | undefined;
     commit?.();
     await b.activateBlock(bush);
     for (let i = 0; i < 40 && count("sweet_berries") <= prior; i++) {
       await delay(100, undefined, { signal });
+      // Individual berries can stay separate for several ticks before
+      // merging. Freeze eligible identities before waiting for settlement.
+      if (seen && i === 9)
+        fresh = new Map(
+          Object.values(b.entities)
+            .filter(
+              (e) =>
+                !seen.has(e.id) &&
+                e.name === "item" &&
+                e.position.distanceTo(point.offset(0.5, 0, 0.5)) <= 1.5 &&
+                e.getDroppedItem()?.name === "sweet_berries" &&
+                plainFood(e.getDroppedItem()),
+            )
+            .map((e) => [e, e.getDroppedItem()!.count]),
+        );
+      if (
+        pickup &&
+        fresh?.size &&
+        (fresh.size === 1 || i >= 24) &&
+        count("sweet_berries") === prior
+      ) {
+        const locate = berryDrop(b, point, fresh);
+        if (locate) {
+          fresh = undefined;
+          await pickup(() =>
+            count("sweet_berries") === prior ? locate() : undefined,
+          );
+        }
+      }
       if (!guardedWalk && i === 8 && count("sweet_berries") <= prior) {
         await b.lookAt(point.offset(0.5, 0.5, 0.5), true);
         signal.throwIfAborted();

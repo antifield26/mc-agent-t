@@ -40,6 +40,72 @@ export function visibleBerries(
 export type Pick = { bush: Pos; path: Pos[]; cost: number; reused: boolean };
 type Landing = { at: Pos; cost: number; parent?: Landing };
 
+// A harvested stack can roll beyond automatic pickup range. At most turn
+// one corner of this bush, spending what remains of the original errand.
+export function berryPickupPath(
+  map: GuideMap,
+  w: World,
+  bush: Pos,
+  drop: Pos,
+  supply: Zone,
+  anchor: Pos,
+  spent: number,
+) {
+  const { hazards, hurt, threat } = assess(w, 4);
+  const { nearby } = careLimits;
+  const origin = w.at;
+  const cell = {
+    x: Math.floor(drop.x),
+    y: Math.floor(drop.y),
+    z: Math.floor(drop.z),
+  };
+  const allowed = (p: Pos) =>
+    inside(p, supply, w.dimension) &&
+    map.allowed(p) &&
+    guideCost(anchor, p) <= nearby &&
+    !exposed(p, hazards) &&
+    !w.entities.some(
+      (e) =>
+        e.kind !== "object" &&
+        !(e.kind === "other" && e.name === "item") &&
+        same(e.at, p),
+    );
+  if (
+    w.danger ||
+    hurt ||
+    threat ||
+    !Number.isSafeInteger(spent) ||
+    spent < 0 ||
+    spent + 2 > nearby ||
+    cell.y !== bush.y ||
+    origin.y !== bush.y ||
+    guideCost(origin, bush) !== 1 ||
+    !allowed(origin) ||
+    !allowed(bush) ||
+    !allowed(cell)
+  )
+    return;
+  const gap = (p: Pos) =>
+    Math.max(Math.abs(p.x + 0.5 - drop.x), Math.abs(p.z + 0.5 - drop.z));
+  const sides = neighbours(bush).filter(
+    (p) => p.x !== origin.x && p.z !== origin.z && gap(p) <= 1.2,
+  );
+  for (const end of sides.sort((a, b) => gap(a) - gap(b))) {
+    const corner = {
+      x: origin.x + end.x - bush.x,
+      y: origin.y,
+      z: origin.z + end.z - bush.z,
+    };
+    if (
+      allowed(corner) &&
+      allowed(end) &&
+      map.step(origin, corner) &&
+      map.step(corner, end)
+    )
+      return [origin, corner, end];
+  }
+}
+
 // One bounded flood for all ripe bushes. Inspect the entire winning distance
 // bucket before applying a memory tie break. Standing in a bush is unsafe.
 export function berryRoute(

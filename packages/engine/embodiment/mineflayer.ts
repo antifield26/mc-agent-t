@@ -13,6 +13,7 @@ import {
   doorFacing,
   type Action,
   type BeforeWrite,
+  type BerryPickup,
   type DoorObservation,
   type MinecraftAdapter,
   type Pos,
@@ -23,6 +24,7 @@ import type { Config } from "../config.ts";
 import {
   clearShelterBlock,
   harvestBlock,
+  plainFood,
   placeBlock,
 } from "./block-actions.ts";
 import { recipes } from "../cognition/recipes.ts";
@@ -35,18 +37,6 @@ const pos = (p: Pos) => ({
   z: Math.floor(p.z),
 });
 const vec = (p: Pos) => new Vec3(p.x, p.y, p.z);
-// The item package exposes component deltas at runtime but its public type
-// omits them. Reject modified or uninspectable food on the 26.1.2 adapter.
-function plainFood(item: Bot["heldItem"]) {
-  if (!item || !foods.includes(item.name)) return false;
-  const stack = item as typeof item & {
-    components?: unknown[];
-    removedComponents?: unknown[];
-  };
-  return (
-    stack.components?.length === 0 && stack.removedComponents?.length === 0
-  );
-}
 // A partial path is centred in-place by mineflayer-pathfinder. The next
 // slice tests that same node again. Accept only the original cell or its
 // exact centre. Actual arrival still needs a separate position check.
@@ -514,6 +504,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
     shelterPlacement = false,
     beforeWrite?: BeforeWrite,
     approached = false,
+    pickup?: BerryPickup,
   ) {
     const b = this.bot;
     if (!b || !this.live) throw Error("Offline");
@@ -672,6 +663,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
             beforeWrite,
             !!this.cfg.pilot || this.cfg.SELF_CARE,
             approached,
+            pickup,
           );
           break;
         case "clearShelterBlock":

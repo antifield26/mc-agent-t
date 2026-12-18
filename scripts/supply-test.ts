@@ -114,10 +114,22 @@ async function checkHarvest(f: Fixture) {
   for (const n of [1, 2]) {
     if (n === 2) {
       command("tp lofii 0.5 69 0.5");
+      // A partial pickup leaves loose items at the original bush. Isolate
+      // the memory tie-break by making both sites unoccupied again.
+      command(
+        'kill @e[type=minecraft:item,x=4,y=69,z=0,distance=..3,nbt={Item:{id:"minecraft:sweet_berries"}}]',
+      );
       command("setblock 4 69 0 " + ripe);
       command("setblock 0 69 -4 " + ripe);
       await f.until(
-        () => bushAge(observer, 4) === 3,
+        () =>
+          bushAge(observer, 4) === 3 &&
+          !Object.values(observer.bot.entities).some(
+            (e) =>
+              e.name === "item" &&
+              e.getDroppedItem()?.name === "sweet_berries" &&
+              e.position.distanceTo(new Vec3(4, 69, 0)) <= 3,
+          ),
         "documented site ripe again",
       );
       await f.restart();
@@ -141,14 +153,20 @@ async function checkHarvest(f: Fixture) {
     assert.equal(m.stage, "verified");
     assert.equal(m.forage?.reused, n === 2);
     assert.equal(m.forage?.picked, state.world.inventory.sweet_berries);
-    assert((m.forage?.picked ?? 0) >= 2);
+    // A natural harvest can split into separately moving stacks. Credit
+    // exactly what reached the bag, even if only one of the berries did.
+    const picked = m.forage?.picked ?? 0;
+    assert(picked >= 1 && picked <= 3);
     assert.equal(state.supplies.last?.source, "berries");
     assert.equal(state.supplies.short, 0);
     assert.equal(bushAge(observer, -2), 3);
     assert(bushAge(observer, 4) < 2);
     if (!f.compare && n === 1) {
+      assert(picked >= 2);
       assert.notDeepEqual(state.world.at, { x: 3, y: 69, z: 0 });
       assert.notDeepEqual(state.world.at, m.at);
+      assert.equal(state.world.at.x, 4);
+      assert.equal(Math.abs(state.world.at.z), 1);
       console.log("Verified pickup beyond the bush without a second harvest.");
     }
     await ask(
@@ -264,7 +282,7 @@ export async function runSupplyTest(f: Fixture) {
     if (moved || entity.getDroppedItem()?.name !== "sweet_berries") return;
     moved = true;
     command(
-      'data merge entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sweet_berries"}},limit=1] {Pos:[5.162d,69.0d,0.733d],Motion:[0.0d,0.0d,0.0d]}',
+      'execute as @e[type=minecraft:item,nbt={Item:{id:"minecraft:sweet_berries"}}] run data merge entity @s {Pos:[5.162d,69.0d,0.733d],Motion:[0.0d,0.0d,0.0d]}',
     );
   };
   if (drift) f.observer.bot.on("itemDrop", scatter);

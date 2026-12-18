@@ -199,6 +199,8 @@ export class Scheduler {
     if (cfg.SELF_CARE) {
       this.skills.shortPath = (action, w, id) =>
         this.survival.shortPath(action, w, this.goals.get(id));
+      this.skills.pickupPath = (w, id, drop, spent) =>
+        this.survival.pickupPath(w, id, drop, spent);
       this.skills.beforeAction = (action, w, id) => {
         const g = this.active?.goal;
         if (

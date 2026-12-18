@@ -1,5 +1,8 @@
 import { expect, test, vi } from "vitest";
+import type { Bot } from "mineflayer";
+import { Vec3 } from "vec3";
 import {
+  berryPickupPath,
   berryRoute,
   visibleBerries,
 } from "../../packages/engine/cognition/foraging.ts";
@@ -14,6 +17,7 @@ import {
   type Pos,
 } from "../../packages/engine/contracts.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
+import { berryDrop } from "../../packages/engine/embodiment/block-actions.ts";
 import { Store } from "../../packages/engine/memory/store.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 import { provenBushes } from "../../packages/engine/runtime/foraging.ts";
@@ -88,6 +92,184 @@ const done = async (db: Store) =>
   vi.waitFor(() => expect(db.goals().at(-1)?.state).toBe("succeeded"), {
     timeout: 3500,
   });
+
+test("a rolled drop can be reached around one corner inside the original errand", () => {
+  const a = new MockAdapter();
+  a.start();
+  const site = p(4),
+    drop = p(5.162, 0.733);
+  a.set(site, bush);
+  a.world.at = p(3);
+  a.world.entities = [{ name: "item", kind: "other", at: p(5) }];
+  const path = (spent = 3, anchor = p(0), supply = zone) =>
+    berryPickupPath(
+      new GuideMap(a, zone, [], []),
+      a.snapshot(),
+      site,
+      drop,
+      supply,
+      anchor,
+      spent,
+    );
+  expect(path(6)).toEqual([p(3), p(3, 1), p(4, 1)]);
+  expect(path(7)).toBeUndefined();
+  expect(path(3, p(-4))).toBeUndefined();
+  expect(path(3, p(0), { ...zone, max: p(4, 9, 80) })).toBeUndefined();
+  a.world.hostiles = [p(6)];
+  expect(path()).toBeUndefined();
+  a.world.hostiles = [];
+  a.world.entities.push({ kind: "player", name: "item", at: p(3, 1) });
+  wall(a, p(3, -1));
+  expect(path()).toBeUndefined();
+});
+
+test("old, ambiguous, modified or replaced drops cannot guide a pickup", () => {
+  const point = new Vec3(4, 64, 0);
+  const stack = {
+    name: "sweet_berries",
+    count: 3,
+    components: [] as string[],
+    removedComponents: [],
+  };
+  const entity = {
+    name: "item",
+    id: 7,
+    position: point.offset(1.16, 0, 0.73),
+    getDroppedItem: () => ({ ...stack }),
+  };
+  const entities: Record<number, typeof entity> = { 7: entity };
+  const locate = (fresh = true) =>
+    berryDrop(
+      { entities } as unknown as Bot,
+      point,
+      new Map(fresh ? [[entity as unknown as Bot["entity"], 3]] : []),
+    );
+  expect(locate(false)).toBeUndefined();
+  entities[9] = { ...entity, id: 9 };
+  expect(locate()).toBeUndefined();
+  delete entities[9];
+  stack.components.push("custom_name");
+  expect(locate()).toBeUndefined();
+  stack.components = [];
+  const observe = locate()!;
+  expect(observe()).toEqual(entity.position);
+  stack.count = 2;
+  expect(locate()).toBeUndefined();
+  expect(observe()).toBeUndefined();
+  stack.count = 3;
+  entities[7] = { ...entity };
+  expect(observe()).toBeUndefined();
+});
+
+test("only the observed total survives a split or a delayed merger", () => {
+  const point = new Vec3(4, 64, 0);
+  const stack = (id: number, count: number, z: number) => ({
+    id,
+    name: "item",
+    count,
+    position: point.offset(0.94, 0, z),
+    getDroppedItem() {
+      return {
+        name: "sweet_berries",
+        count: this.count,
+        components: [],
+        removedComponents: [],
+      };
+    },
+  });
+  const north = stack(2, 1, -0.27),
+    south = stack(3, 2, 1.02);
+  const entities: Record<number, typeof north> = { 2: north, 3: south };
+  const fresh = new Map<Bot["entity"], number>(
+    [north, south].map((e) => [e as unknown as Bot["entity"], e.count]),
+  );
+  const locate = () => berryDrop({ entities } as unknown as Bot, point, fresh);
+  const picked = locate()!;
+  expect(picked()).toEqual(south.position);
+  delete entities[north.id];
+  expect(locate()).toBeUndefined();
+  south.count = 3;
+  expect(picked()).toBeUndefined();
+  const merged = locate()!;
+  expect(merged()).toEqual(south.position);
+  south.position.z += 0.5;
+  expect(merged()).toBeUndefined();
+  south.count = 4;
+  expect(locate()).toBeUndefined();
+});
+
+test.each([
+  "arrived",
+  "collected",
+  "vanished",
+  "occupied",
+  "disabled",
+  "revoked",
+] as const)(
+  "the pickup shares one harvest ticket and rechecks the next step when %s",
+  async (scenario) => {
+    const f = fixture();
+    const { a, s, db } = f;
+    a.set(p(4), bush);
+    const act = a.act.bind(a);
+    const steps: Pos[] = [];
+    let harvesting = false,
+      writes = 0,
+      visible = true;
+    const success = scenario === "arrived" || scenario === "collected";
+    s.skills.confirmSession = async (_signal, _goal, action) => {
+      if (!harvesting || action?.id !== "moveTo" || steps.length !== 1) return;
+      if (scenario === "vanished") visible = false;
+      if (scenario === "occupied")
+        a.world.entities = [
+          { name: "Traveller", kind: "player", at: action.args.at },
+        ];
+      if (scenario === "disabled") s.skills.enable("moveTo", false);
+      if (scenario === "revoked") throw Error("Session expired");
+    };
+    vi.spyOn(a as MinecraftAdapter, "act").mockImplementation(
+      async (action, signal, shelter, before, approached, pickup) => {
+        await act(action, signal, shelter, before);
+        if (action.id === "collectBlock") {
+          writes++;
+          expect(approached).toBe(true);
+          expect(pickup).toBeTypeOf("function");
+          delete a.world.inventory.sweet_berries;
+          harvesting = true;
+          await pickup!(() => (visible ? p(5.16, 0.73) : undefined));
+          if (!a.world.inventory.sweet_berries) throw Error("No pickup");
+        } else if (harvesting && action.id === "moveTo") {
+          steps.push(a.world.at);
+          if (
+            scenario === "collected" ||
+            (steps.length === 2 && scenario === "arrived")
+          ) {
+            visible = false;
+            a.world.inventory.sweet_berries = 2;
+          }
+        }
+      },
+    );
+    try {
+      s.start();
+      await vi.waitFor(
+        () =>
+          expect(db.goals()[0]?.state).toBe(success ? "succeeded" : "paused"),
+        { timeout: 3500 },
+      );
+      expect(writes).toBe(1);
+      expect(steps).toEqual(
+        scenario === "arrived" ? [p(3, 1), p(4, 1)] : [p(3, 1)],
+      );
+      expect(db.ledger.pending()).toHaveLength(success ? 0 : 1);
+      expect(db.goals()[0].maintenance?.forage?.picked).toBe(
+        success ? 2 : undefined,
+      );
+    } finally {
+      await f.close();
+    }
+  },
+);
 
 test("an enclosed nearest bush never hides another source, and an anchored errand cannot drift", () => {
   const a = new MockAdapter();
