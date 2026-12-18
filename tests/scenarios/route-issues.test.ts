@@ -5,11 +5,17 @@ import {
   type LightReading,
 } from "../../packages/engine/memory/route-issues.ts";
 import { config } from "../../packages/engine/config.ts";
-import { policyVersion } from "../../packages/engine/cognition/patrol.ts";
+import {
+  policyVersion,
+  survey,
+} from "../../packages/engine/cognition/patrol.ts";
 import { inspectionStep } from "../../packages/engine/cognition/inspection.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
-import type { MinecraftAdapter } from "../../packages/engine/contracts.ts";
+import type {
+  Goal,
+  MinecraftAdapter,
+} from "../../packages/engine/contracts.ts";
 import { Restocking } from "../../packages/engine/runtime/restock.ts";
 
 const at = (x: number, z = 0) => ({ x, y: 64, z });
@@ -95,6 +101,60 @@ function setup(x = 80, z = 0) {
   adapter.world.entities.push({ name: "Alex", kind: "player", at: at(0, 2) });
   return { db, adapter, policy: cfg.patrol!, cfg, read };
 }
+
+test.each(["dark", "empty", "bright", "held", "stale", "paused"])(
+  "restock rechecks a light duty queued during measurement (%s)",
+  async (scenario) => {
+    const { db, adapter, cfg, policy, read } = setup(2);
+    new RouteIssues(db, policy, [read(0)]);
+    adapter.world.inventory = { torch: 1 };
+    const s = new Scheduler(cfg, adapter, db);
+    try {
+      const [job] = survey(
+        policy,
+        adapter,
+        adapter.snapshot(),
+        [],
+        new Map([[JSON.stringify(at(2)), 0]]),
+      );
+      expect(job.kind).toBe("light");
+      const g: Goal = {
+        id: "concurrent",
+        actor: "patrol",
+        text: "补光",
+        intent: { kind: "single", skill: "observeWorld", args: {} },
+        world: policy.world,
+        dimension: policy.zone.dimension,
+        confirmed: true,
+        state: scenario === "paused" ? "paused" : "queued",
+        emergencyHold: scenario === "held",
+        priority: 15,
+        created: 1,
+        updated: 1,
+        steps: 0,
+        elapsed: 0,
+        reason: "",
+        maintenance:
+          scenario === "stale" ? { ...job, policyVersion: "old" } : job,
+      };
+      const light = vi.spyOn(adapter, "lightAt").mockImplementation((p) => {
+        if (p.x === 3) s.goals.set(g.id, g);
+        if (p.x !== 2) return 12;
+        return scenario === "bright" && s.goals.has(g.id) ? 12 : 0;
+      });
+      const choice = await s.patrol.lightBeforeRestock(
+        scenario === "empty" ? 0 : 1,
+        new AbortController().signal,
+      );
+      expect(choice).toBe(scenario === "dark" ? g : undefined);
+      expect([...s.goals.values()]).toEqual([g]);
+      expect(light.mock.calls.length).toBeLessThanOrEqual(6);
+    } finally {
+      await s.close();
+      db.close();
+    }
+  },
+);
 
 test("upgrade imports only authorized latest dark cells, merges neighbours, preserves identity and never reimports resolved cells", () => {
   const { db, policy, read } = setup();

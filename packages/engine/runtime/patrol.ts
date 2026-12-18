@@ -472,18 +472,35 @@ export class Patrol {
       .filter((c) => distance(location, c.at) <= 4);
     if (!nearby.length) return;
     const near = (at: Pos) => nearby.some((c) => same(c.at, at));
-    const prior = [...goals.values()].find(
-      (g) =>
-        g.state === "queued" &&
-        !g.emergencyHold &&
-        g.maintenance?.kind === "light" &&
-        g.maintenance.stage === "planned" &&
-        near(g.maintenance.check),
-    );
-    const fresh = await this.candidates(signal, prior);
+    const policy = cfg.patrol;
+    const version = policyVersion(policy);
+    const queued = () =>
+      [...goals.values()].find(
+        (g) =>
+          g.state === "queued" &&
+          !g.emergencyHold &&
+          g.world === policy.world &&
+          g.dimension === policy.zone.dimension &&
+          g.maintenance?.kind === "light" &&
+          g.maintenance.policy === policy.id &&
+          g.maintenance.policyVersion === version &&
+          g.maintenance.stage === "planned" &&
+          near(g.maintenance.check),
+      );
+    let prior = queued();
+    let fresh = await this.candidates(signal, prior);
+    // A concurrent patrol can queue the very light that survey then suppresses.
+    // Recheck it once with fresh readings, without excluding any other duty.
+    const arrived = queued();
+    if (stock > 0 && !prior && arrived) {
+      prior = arrived;
+      fresh = await this.candidates(signal, prior);
+    }
     signal.throwIfAborted();
     if (
-      stock === 0 ||
+      stock <= 0 ||
+      this.host.stopped ||
+      queued() !== prior ||
       this.mode() !== "active" ||
       !this.host.session.allowed() ||
       (adapter.snapshot().inventory.torch ?? 0) <=
@@ -498,7 +515,8 @@ export class Patrol {
     );
     if (!choice) return;
     if (prior)
-      return prior.maintenance!.key === choice.key && prior.state === "queued"
+      return prior.maintenance!.key === choice.key &&
+        same(prior.maintenance!.check, choice.check)
         ? prior
         : undefined;
     const concurrent = [...goals.values()].find(
@@ -507,8 +525,7 @@ export class Patrol {
         g.maintenance?.kind === "light" &&
         near(g.maintenance.check),
     );
-    if (concurrent)
-      return concurrent.state === "queued" ? concurrent : undefined;
+    if (concurrent) return;
     choice.routeIssueId = this.issueAt(choice.check)?.id;
     return this.enqueue(choice, "箱内仍有原木，顺路先补光");
   }
