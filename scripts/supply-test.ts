@@ -146,6 +146,11 @@ async function checkHarvest(f: Fixture) {
     assert.equal(state.supplies.short, 0);
     assert.equal(bushAge(observer, -2), 3);
     assert(bushAge(observer, 4) < 2);
+    if (!f.compare && n === 1) {
+      assert.notDeepEqual(state.world.at, { x: 3, y: 69, z: 0 });
+      assert.notDeepEqual(state.world.at, m.at);
+      console.log("Verified pickup beyond the bush without a second harvest.");
+    }
     await ask(
       f,
       f.owner,
@@ -251,11 +256,39 @@ export async function runSupplyTest(f: Fixture) {
   );
   worker.bot.quit();
   await delay(650);
-  await f.start();
-  await wait(
-    (s) => s.session.state === "ready" && s.world.online,
-    "worker authenticated",
-  );
+  // Reproduce a real drop which rolled past the far edge of the bush.
+  // Move the existing stack before its pickup delay ends. Never add food.
+  const drift = f.foraging && !f.compare;
+  let moved = false;
+  const scatter = (entity: Bot["entity"]) => {
+    if (moved || entity.getDroppedItem()?.name !== "sweet_berries") return;
+    moved = true;
+    command(
+      'data merge entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sweet_berries"}},limit=1] {Pos:[5.162d,69.0d,0.733d],Motion:[0.0d,0.0d,0.0d]}',
+    );
+  };
+  if (drift) f.observer.bot.on("itemDrop", scatter);
+  try {
+    await f.start();
+    await wait(
+      (s) => s.session.state === "ready" && s.world.online,
+      "worker authenticated",
+    );
+    if (drift)
+      await f.until(
+        () =>
+          moved &&
+          Object.values(f.observer.bot.entities).some(
+            (e) =>
+              e.name === "item" &&
+              e.getDroppedItem()?.name === "sweet_berries" &&
+              e.position.x > 5.1,
+          ),
+        "berry drop past the bush",
+      );
+  } finally {
+    f.observer.bot.off("itemDrop", scatter);
+  }
   if (f.foraging) await checkHarvest(f);
   else await checkHandoff(f);
 }

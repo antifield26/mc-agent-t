@@ -47,7 +47,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
-| 自主觅食 | `pnpm e2e:foraging` 核实近处受阻、重新成熟、重启记忆和次数用尽。`pnpm e2e:food-choice` 让口粮箱和多处浆果同时可用，检查先采后领和最终箱存。 |
+| 自主觅食 | `pnpm e2e:foraging` 核实近处受阻、掉落滚到灌木另一侧、重新成熟、重启记忆和次数用尽。`pnpm e2e:food-choice` 让口粮箱和多处浆果同时可用，检查先采后领和最终箱存。 |
 | 当面递交 | `pnpm e2e:handoff` 核实认证、逐次确认、拒收、真实超时、重连、双方库存和回包丢失。`pnpm e2e:handoff-model` 增加两次真实模型问答。`pnpm e2e:camp-handoff` 在原单等候复勘时由玩家递交一支火把，重启核对预留和原时限，再实测完工。 |
 | 营地木屋与复勘 | `pnpm e2e:camp` 用真实模型验证无场地、重启、原单复勘、采木、工位制门、入户与夜间照明。`pnpm e2e:camp-supply` 从仅携口粮起步，实测采木、制镐、采煤和制作照明。`pnpm e2e:camp-tool` 在采煤前模拟客户端丢失工具，核对重连、原镐和唯一一次采煤。`pnpm e2e:camp-cursor` 模拟合成木板时客户端漏收光标更新，核对原批次入包、无断线和无重复合成。`pnpm e2e:camp-light` 实测缺照明材料时跨重启等待，超过退避时间仍保持零步，夹具补入一支火把后继续。另跑 `pnpm e2e:camp-occupied`，让玩家在复勘及开工后两次进入占地，实等五分钟并验证人工接管。配合 `pnpm e2e:upgrade-v0140` 核对成套升级和回退，旧版 JAR 放在 `artifacts/mc-agent-orders-0.14.0.jar`。 |
 | 生存与自我照料 | `pnpm e2e:survival` 核实领粮、丢失回执、进食、避险、原单交付与追问。另开两轮，分别加 `--with-pilot` 和 `--refill` 验证出生保护与缺货后分批领取。 |
