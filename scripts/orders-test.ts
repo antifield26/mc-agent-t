@@ -1008,6 +1008,7 @@ fixtureTest: try {
       policy: rationPolicy,
     });
     assert.equal(quote.count, 4);
+    assert(!("space" in quote));
     assert.equal(
       (
         await sendDelivery("rations/claim", {
@@ -1021,16 +1022,43 @@ fixtureTest: try {
       "unavailable",
     );
     if (refill) {
-      command("item replace block 0 69 2 container.1 with air");
+      // Leave the delivery and the named bread intact. Neither can merge
+      // with plain loaves, even when their stacks have room.
+      const fillBreadSlots = (stack: string) => {
+        for (let slot = 1; slot < 27; slot++)
+          if (slot !== 2)
+            command(
+              `item replace block 0 69 2 container.${slot} with ${stack}`,
+            );
+      };
+      fillBreadSlots("minecraft:cobblestone 64");
       await delay(500);
-      assert.equal(
-        (
-          await sendDelivery("rations/status", {
-            ...chest,
-            policy: rationPolicy,
-          })
-        ).stock,
-        0,
+      const full = await sendDelivery("rations/status", {
+        ...chest,
+        policy: rationPolicy,
+        includeSpace: true,
+      });
+      assert.equal(full.stock, 0);
+      assert.equal(full.count, 0);
+      assert.equal(full.space.chest, 0);
+      assert(full.space.bag > 0 && full.space.bag <= 35 * 64);
+      fillBreadSlots("air");
+      await delay(500);
+      const cleared = await sendDelivery("rations/status", {
+        ...chest,
+        policy: rationPolicy,
+        includeSpace: true,
+      });
+      assert.equal(cleared.stock, 0);
+      assert.equal(cleared.space.chest, 25 * 64);
+      assert.equal(cleared.space.bag, full.space.bag);
+      console.log(
+        "Plain bread capacity verified",
+        JSON.stringify({
+          full: full.space.chest,
+          cleared: cleared.space.chest,
+          bag: cleared.space.bag,
+        }),
       );
     }
   }

@@ -446,6 +446,7 @@ test("chest advice honors the fresh Beijing-day balance, floor, remaining limits
       enabled: true,
       policy: { floor: 4, daily: 4, total: 12 },
       balance: b,
+      space: { bag: 64, chest: 64, carried: 2 },
     };
     expect(breadRequest(care, now)).toBe(5);
     b.stock = 4;
@@ -471,6 +472,48 @@ test("chest advice honors the fresh Beijing-day balance, floor, remaining limits
     await f.close();
   }
 });
+
+test.each([
+  { floor: 1728, stock: 1728, chest: 0, bag: 64, expected: undefined },
+  { floor: 1727, stock: 1725, chest: 3, bag: 64, expected: 3 },
+  { floor: 4, stock: 1, chest: 3, bag: 64, expected: undefined },
+  { floor: 4, stock: 1, chest: 4, bag: 64, expected: 4 },
+  { floor: 4, stock: 0, chest: 64, bag: 0, expected: undefined },
+  { floor: 4, stock: 4, chest: 64, bag: 1, expected: 1 },
+  { floor: 4, stock: 4, chest: 64, bag: 64, expected: 4 },
+])(
+  "advice with $stock bread, $chest chest space and $bag bag space (floor $floor)",
+  async ({ floor, stock, chest, bag, expected }) => {
+    const f = fixture(),
+      now = Date.now();
+    try {
+      const rations = {
+        ...f.s.survival.view().rations,
+        enabled: true,
+        balance: {
+          stock,
+          day: beijingDay(now),
+          today: 0,
+          used: 0,
+          observedAt: now,
+        },
+        policy: { floor, daily: 4, total: 12 },
+        space: { chest, bag, carried: 0 },
+      };
+      const care = { online: true, stock: 0, target: 4, rations };
+      expect(breadRequest(care, now)).toBe(expected);
+      expect(breadRequest({ ...care, stock: 1 }, now)).toBeUndefined();
+      expect(
+        breadRequest(
+          { ...care, rations: { ...rations, space: undefined } },
+          now,
+        ),
+      ).toBeUndefined();
+    } finally {
+      await f.close();
+    }
+  },
+);
 
 test.each(["missing", "switched slot", "superseded", "expired"])(
   "no confirmation without a matching live proposal: %s",

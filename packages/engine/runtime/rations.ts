@@ -18,6 +18,11 @@ const counts = z.object({
   count: amount.max(4),
 });
 const offer = counts.extend({ status: z.literal("observed") });
+const observation = offer.extend({
+  space: z
+    .object({ chest: amount.max(1728), bag: amount.max(2304) })
+    .optional(),
+});
 const receipt = counts.extend({
   status: z.literal("claimed"),
   id: z.uuid(),
@@ -89,6 +94,7 @@ export class Rations {
   private key: string;
   private state: RecordState;
   private quote?: Quote;
+  private space?: { chest: number; bag: number; carried: number };
   private retry = 0;
   reason = "";
   constructor(cfg: Config, store: Store) {
@@ -111,6 +117,7 @@ export class Rations {
       pending: this.state.pending?.id,
       last: this.state.last,
       balance: this.state.balance,
+      space: this.space,
       reason: this.reason,
       nextCheck: this.retry,
     };
@@ -122,6 +129,7 @@ export class Rations {
   }
   reset() {
     this.quote = undefined;
+    this.space = undefined;
     this.retry = 0;
     this.reason = this.pending ? review : "";
   }
@@ -143,20 +151,25 @@ export class Rations {
       await this.recover(signal);
       return;
     }
+    this.space = undefined;
     const raw = await bridge(
       this.cfg,
       "rations/status",
-      { ...chest, policy },
+      { ...chest, policy, includeSpace: true },
       signal,
     );
     signal.throwIfAborted();
-    const decoded = offer.safeParse(raw);
+    const decoded = observation.safeParse(raw);
     if (!decoded.success) return this.defer("共用箱或领粮授权尚未核实");
-    const q = decoded.data;
+    const { space, ...q } = decoded.data;
     if (
       q.bread !== edibleCount(w, "bread") ||
       q.carried !== foodStock(w) ||
       q.bread > q.carried ||
+      (space &&
+        (q.stock + space.chest > 1728 ||
+          q.bread + space.bag > 2304 ||
+          q.count > space.bag)) ||
       q.count >
         Math.max(
           0,
@@ -169,6 +182,7 @@ export class Rations {
         )
     )
       return this.defer("等待核实背包和共用箱", 5000);
+    if (space) this.space = { ...space, carried: q.carried };
     this.state.balance = {
       day: q.day,
       today: q.today,
@@ -177,16 +191,21 @@ export class Rations {
       observedAt: Date.now(),
     };
     this.store.set(this.key, this.state);
-    if (q.count === 0)
-      return this.defer(
-        q.used >= policy.total
-          ? "领粮总额度已用完，需要管理员补充额度"
-          : q.today >= policy.daily
-            ? "今天的领粮额度已用完"
-            : q.stock <= policy.floor
-              ? "共用箱需要补充普通面包，至少留 " + policy.floor + " 个"
-              : "背包没有可用空间",
-      );
+    if (q.count === 0) {
+      if (q.used >= policy.total)
+        return this.defer("领粮总额度已用完，需要管理员补充额度");
+      if (q.today >= policy.daily) return this.defer("今天的领粮额度已用完");
+      if (space?.bag === 0) return this.defer("背包没有可用空间");
+      if (policy.floor === 1728)
+        return this.defer("箱底已达单箱容量，无法领粮");
+      if (space && q.stock + space.chest <= policy.floor)
+        return this.defer("共用箱空间不足，放满也没有超过箱底的余粮");
+      if (q.stock <= policy.floor)
+        return this.defer(
+          "共用箱需要补充普通面包，至少留 " + policy.floor + " 个",
+        );
+      return this.defer("背包没有可用空间");
+    }
     this.reason = "";
     this.quote = q;
   }
@@ -202,6 +221,7 @@ export class Rations {
     )
       return this.defer("途中背包已变化，重新核实", 1000);
     const claim = { id: randomUUID(), chest, policy, quote };
+    this.space = undefined;
     this.state.pending = claim;
     this.store.set(this.key, this.state);
     this.defer(review, 2000);

@@ -5,21 +5,20 @@ import { forageScope } from "./foraging.ts";
 import { campNeedsTorch } from "./camp.ts";
 import type { Scheduler } from "./scheduler.ts";
 
-// Use the number of plain loaves required to reach a *permitted* withdrawal.
-// Exhausted limits or old balances must not cause requests for unusable stock.
-export function breadRequest(
-  care: {
-    online: boolean;
-    stock: number | null;
-    target: number;
-    rations: ReturnType<import("./rations.ts").Rations["view"]>;
-  },
-  now = Date.now(),
-) {
-  const { balance: b, policy: p, pending } = care.rations;
+type BreadState = {
+  online: boolean;
+  stock: number | null;
+  target: number;
+  rations: ReturnType<import("./rations.ts").Rations["view"]>;
+};
+
+function currentSpace(care: BreadState, now: number) {
+  const { balance: b, policy: p, pending, space } = care.rations;
   if (
     !b ||
     !p ||
+    !space ||
+    space.carried !== care.stock ||
     pending ||
     !care.online ||
     care.stock === null ||
@@ -28,10 +27,20 @@ export function breadRequest(
     now - b.observedAt > 30000
   )
     return;
+  return { b, p, space, stock: care.stock };
+}
+
+// Recommend only a usable addition under both inventory and withdrawal limits.
+export function breadRequest(care: BreadState, now = Date.now()) {
+  const sample = currentSpace(care, now);
+  if (!sample) return;
+  const { b, p, space, stock } = sample;
   const canTake = Math.min(
-    care.target - care.stock,
+    care.target - stock,
     p.daily - b.today,
     p.total - b.used,
+    space.bag,
+    b.stock + space.chest - p.floor,
   );
   if (canTake <= 0) return;
   return Math.max(0, p.floor + canTake - b.stock);
@@ -58,9 +67,11 @@ export function supplyView(
       : undefined;
   const torch = care.online && campNeedsTorch(h, w);
   const need = breadRequest(care, now);
+  const capacity = currentSpace(care, now);
   const canMeet =
     handoff.enabled &&
     handoff.connected &&
+    capacity?.space.bag !== 0 &&
     care.online &&
     !h.stopped &&
     (!h.cfg.patrol || h.patrol.mode() === "active") &&
@@ -142,6 +153,8 @@ export function supplyView(
           parts.push(
             "共用箱需要补充普通面包，按刚才的箱存和额度还差 " + need + " 个。",
           );
+        else if (capacity && decision?.source === "wait" && care.rations.reason)
+          parts.push(care.rations.reason + "。");
         if (
           canMeet &&
           decision?.source !== "berries" &&
@@ -149,7 +162,7 @@ export function supplyView(
         )
           parts.push(
             "也可以靠近我，主手拿普通面包，用 /lofii 递交 面包 " +
-              short +
+              Math.min(short, capacity?.space.bag ?? short) +
               "，等我核实后再确认。",
           );
       }

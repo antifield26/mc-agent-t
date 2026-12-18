@@ -103,6 +103,8 @@ export async function runSurvival(
       [true, 0, 20, 20],
     );
     assert.deepEqual(empty.world.at, { x: -9, y: 67, z: -20 });
+    assert.equal(empty.survival.rations.space?.chest, 25 * 64);
+    assert.equal(empty.supplies.breadToAdd, 8);
     const shortage = (m: string) => m.includes("需要补充普通面包");
     await f.until(
       () => f.owner.messages.some(shortage),

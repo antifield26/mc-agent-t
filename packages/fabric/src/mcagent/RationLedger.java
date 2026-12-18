@@ -165,7 +165,8 @@ final class RationLedger {
             int stock = DeliveryLedger.stock(chest, BREAD);
             int held = carried(inventory);
             int before = bread(inventory);
-            int count = budget.available(stock, held, room(inventory));
+            int bagRoom = room(inventory);
+            int count = budget.available(stock, held, bagRoom);
             int today = budget.today(), used = budget.used();
             var result = status("observed");
             result.addProperty("stock", stock);
@@ -175,7 +176,16 @@ final class RationLedger {
             result.addProperty("today", today);
             result.addProperty("used", used);
             result.addProperty("count", count);
-            if (observe) return result;
+            if (observe) {
+                // Advice is transient. It never forms part of a withdrawal or its receipt.
+                if (request.has("includeSpace") && request.get("includeSpace").getAsBoolean()) {
+                    var space = new JsonObject();
+                    space.addProperty("chest", DeliveryLedger.capacity(chest, BREAD));
+                    space.addProperty("bag", bagRoom);
+                    result.add("space", space);
+                }
+                return result;
+            }
 
             if (ledger.worker(target) != worker || worker.containerMenu != worker.inventoryMenu)
                 return status("unavailable");

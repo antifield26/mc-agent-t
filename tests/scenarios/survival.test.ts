@@ -667,6 +667,80 @@ test("an interrupted claim is read-only through two restarts, an ambiguous reply
     db.close();
   }
 });
+test.each([
+  { space: { chest: 3, bag: 64 }, reason: "共用箱空间不足" },
+  { space: { chest: 64, bag: 0 }, reason: "背包没有可用空间" },
+  { space: { chest: 1728, bag: 64 }, reason: "等待核实" },
+  { space: { chest: 64, bag: 2305 }, reason: "尚未核实" },
+])(
+  "capacity advice is local to the observation ($reason)",
+  async ({ space, reason }) => {
+    const db = new Store(":memory:"),
+      cfg = config(env),
+      a = new MockAdapter(),
+      r = new Rations(cfg, db);
+    const stub = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        Response.json({ ...quote().q, stock: 1, space, count: 0 }),
+      );
+    try {
+      const w: World = { ...a.snapshot(), inventory: { apple: 1 } };
+      await r.check(w, new AbortController().signal);
+      expect(r.reason).toContain(reason);
+      expect(r.ready).toBe(false);
+      expect(JSON.parse(String(stub.mock.calls[0][1]?.body)).includeSpace).toBe(
+        true,
+      );
+      if (reason.includes("空间"))
+        expect(r.view().space).toEqual({ ...space, carried: 1 });
+      else expect(r.view().space).toBeUndefined();
+      expect(new Rations(cfg, db).view().space).toBeUndefined();
+      r.reset();
+      expect(r.view().space).toBeUndefined();
+    } finally {
+      stub.mockRestore();
+      db.close();
+    }
+  },
+);
+
+test("bread capacity is excluded from the withdrawal and its pending evidence", async () => {
+  const db = new Store(":memory:"),
+    cfg = config(env),
+    a = new MockAdapter(),
+    r = new Rations(cfg, db);
+  const q = quote().q,
+    signal = new AbortController().signal;
+  const stub = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({ ...q, space: { chest: 128, bag: 64 } }),
+    )
+    .mockResolvedValueOnce(Response.json({ status: "review" }));
+  try {
+    const w: World = { ...a.snapshot(), inventory: { apple: 1 } };
+    await r.check(w, signal);
+    expect(r.view().space).toEqual({ chest: 128, bag: 64, carried: 1 });
+    await r.take(() => w, signal);
+    const claim = JSON.parse(String(stub.mock.calls[1][1]?.body));
+    expect(claim.quote).toEqual(q);
+    expect(claim).not.toHaveProperty("includeSpace");
+    expect(r.pending).toBe(true);
+    expect(r.view().space).toBeUndefined();
+    expect(
+      db.db
+        .prepare(
+          "select json from settings where key like '%survival.rations%'",
+        )
+        .get()?.json,
+    ).not.toContain("space");
+  } finally {
+    stub.mockRestore();
+    db.close();
+  }
+});
+
 test.each(["stock", "today", "used", "inventory"] as const)(
   "no claim when %s makes the quote unusable",
   async (reason) => {

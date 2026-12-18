@@ -75,10 +75,12 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 | --- | --- |
 | `stock`、`target`、`short` | 已核实的普通食物、目标和缺口。离线时实数和缺口为 `null` |
 | `decision` | 5 秒内且库存相符时的补给选择。含 `source`（`berries`、`chest` 或 `wait`）、原因、观测时间和可用的路程或经验信息 |
-| `breadToAdd` | 用同一北京日内最近 30 秒的箱存、箱底与剩余额度估算的补箱数量。没有可信余额或无可领额度时省略 |
+| `breadToAdd` | 使用同一北京日内最近 30 秒的箱存、箱底、剩余额度和可用空间计算补箱数量。已有足够余粮时为 0，缺少新鲜观测、容量不足以领取或额度用尽时省略 |
 | `torch`、`canMeet` | 原木屋是否符合请求火把的条件、当前是否具备接洽条件。游戏线程还要逐次核对双方、主手和确认码 |
 | `last` | 本次可查的最近一次实际补给，含来源、时间、件数和说明。没有交出者身份和位置 |
 | `handoff` | Agent 开关 `enabled`、近期确认的服务端开关 `connected`、服务端待核标记 `blocked`、本地待核编号 `pending` 以及最近实收物品、数量、时间和是否经重查恢复 |
+
+管理端状态中的 `survival.rations.space` 记录最近一次查询时的普通面包容量。字段 `chest` 和 `bag` 分别表示箱子和背包还能容纳的个数，`carried` 是当时的随身口粮总数。用 `balance.observedAt` 查看采样时间。重启后需要重新测量，领粮凭证不携带这些字段。
 
 玩家通过游戏私信查 `/lofii 补给` 或 `/lofii 我的递交`。后一项按世界、角色和交出者 UUID 查询，保留最近 256 位交出者各自的最后一笔。完整的服务端凭证在 `mc-agent-orders/handoffs/` 下。
 
