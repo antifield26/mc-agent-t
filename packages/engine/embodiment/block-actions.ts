@@ -56,6 +56,7 @@ export async function harvestBlock(
   go: (p: Pos, range: number) => Promise<void>,
   beforeWrite?: BeforeWrite,
   guardedWalk = false,
+  approached = false,
 ) {
   const { at, block } = args;
   const point = new Vec3(at.x, at.y, at.z);
@@ -78,11 +79,15 @@ export async function harvestBlock(
           a.distanceTo(b.entity.position) - c.distanceTo(b.entity.position),
       );
     if (!sides.length) throw Error("No standing cell by berry bush");
-    await go(sides[0], 0);
+    const beside = () =>
+      sides.some((p) => p.equals(b.entity.position.floored()));
+    if (!approached) await go(sides[0], 0);
+    else if (!beside()) throw Error("采摘落脚点已变化");
     signal.throwIfAborted();
     const commit = await beforeWrite?.(signal);
     signal.throwIfAborted();
     const bush = b.blockAt(point);
+    if (approached && !beside()) throw Error("离开了核实的采摘位置");
     if (bush?.name !== block || Number(bush.getProperties().age) < 2)
       throw Error("Berry bush is not ripe");
     const prior = count("sweet_berries");

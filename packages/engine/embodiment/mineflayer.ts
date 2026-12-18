@@ -341,6 +341,22 @@ export class MineflayerAdapter implements MinecraftAdapter {
       Number(block.getProperties().age) >= 2
     );
   }
+  berryRoom() {
+    const bag = this.bot?.inventory;
+    return (
+      !!this.live &&
+      !!bag &&
+      (bag.emptySlotCount() > 0 ||
+        bag
+          .items()
+          .some(
+            (i) =>
+              i.name === "sweet_berries" &&
+              plainFood(i) &&
+              i.count < i.stackSize,
+          ))
+    );
+  }
   lightAt(at: Pos) {
     const bot = this.bot;
     const block = this.live ? bot?.blockAt(vec(at), false) : undefined;
@@ -497,6 +513,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
     signal: AbortSignal,
     shelterPlacement = false,
     beforeWrite?: BeforeWrite,
+    approached = false,
   ) {
     const b = this.bot;
     if (!b || !this.live) throw Error("Offline");
@@ -654,6 +671,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
             go,
             beforeWrite,
             !!this.cfg.pilot || this.cfg.SELF_CARE,
+            approached,
           );
           break;
         case "clearShelterBlock":

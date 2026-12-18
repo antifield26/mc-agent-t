@@ -412,7 +412,7 @@ export class Registry {
       }
       if (!read && !(route && a.id === "moveTo"))
         await Promise.race([
-          this.adapter.act(a, signal, !!shelter, guard),
+          this.adapter.act(a, signal, !!shelter, guard, !!route),
           aborted,
         ]);
       signal.throwIfAborted();

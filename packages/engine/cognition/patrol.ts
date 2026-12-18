@@ -88,6 +88,7 @@ export function survey(
   w: World,
   goals: readonly Goal[],
   lights: ReadonlyMap<string, number>,
+  berries?: readonly Pos[],
 ) {
   const options: Candidate[] = [];
   const area = policy.zone,
@@ -172,13 +173,13 @@ export function survey(
     foodStock(w) < policy.foodReserve &&
     policy.limits.berryBushes > 0
   ) {
-    const at = adapter.find(
-      "sweet_berry_bush",
-      policy.supplyZone,
-      [],
-      (p) => !occupied(p) && (adapter.ripeBerry?.(p) ?? true),
-    );
-    if (at) add("food", at, at, [], "food", "口粮 " + foodStock(w));
+    const ready = (p: Pos) => !occupied(p) && adapter.ripeBerry?.(p) === true;
+    const found = berries ?? [
+      adapter.find("sweet_berry_bush", policy.supplyZone, [], ready),
+    ];
+    for (const at of found)
+      if (at && inside(at, policy.supplyZone, w.dimension) && ready(at))
+        add("food", at, at, [], "food", "口粮 " + foodStock(w));
   }
   for (const route of policy.routes) {
     for (const [i, p] of route.points.entries()) {

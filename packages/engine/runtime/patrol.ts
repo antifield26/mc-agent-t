@@ -7,6 +7,7 @@ import {
 } from "./provision.ts";
 import { harvestUsed } from "../cognition/duty.ts";
 import { duty } from "./work-selection.ts";
+import { forageScope } from "./foraging.ts";
 import { z } from "zod";
 import { RouteIssues, type LightReading } from "../memory/route-issues.ts";
 import { RouteInspection } from "./route-inspection.ts";
@@ -18,6 +19,7 @@ import {
 } from "../cognition/patrol.ts";
 import {
   distance,
+  edibleCount,
   inside,
   same,
   terminal,
@@ -350,6 +352,12 @@ export class Patrol {
         this.pending = undefined;
       });
   }
+  planForage(c: Candidate, reason: string) {
+    if (c.kind !== "food" || !c.forage || !this.host.cfg.SELF_CARE)
+      throw Error("无效的采摘选择");
+    this.enqueue(c, reason);
+    this.note = reason;
+  }
   private async light(at: Pos, signal: AbortSignal) {
     const sequence = ++this.sampleSequence,
       key = JSON.stringify(at);
@@ -427,6 +435,7 @@ export class Patrol {
       adapter.snapshot(),
       [...goals.values()].filter((g) => g !== except),
       lights,
+      cfg.SELF_CARE ? [] : undefined,
     ).filter((c) => {
       if (c.trigger !== "review") return true;
       const route = p.routes.find((r) =>
@@ -884,7 +893,24 @@ export class Patrol {
         throw Error("值守授权已变更");
       const w = adapter.snapshot();
       const others = [...goals.values()].filter((other) => other !== g);
-      const current = survey(p, adapter, w, others, lights).some(
+      if (job.forage) {
+        const view = this.host.skills.spatial?.view(w, "supply", -1);
+        if (
+          !cfg.SELF_CARE ||
+          !view ||
+          job.forage.scope !== forageScope(view, cfg.MC_USERNAME) ||
+          (adapter.berryRoom && !adapter.berryRoom())
+        )
+          throw new SiteChanged("采摘授权或背包空间已变化");
+      }
+      const current = survey(
+        p,
+        adapter,
+        w,
+        others,
+        lights,
+        job.kind === "food" ? [job.at] : [],
+      ).some(
         (c) =>
           c.key === job.key &&
           c.policyVersion === job.policyVersion &&
@@ -971,6 +997,11 @@ export class Patrol {
           return () => {
             checkBudget();
             job.before = recheck();
+            if (job.forage)
+              job.forage.edibleBefore = edibleCount(
+                adapter.snapshot(),
+                job.item,
+              );
             if (
               job.kind !== "food" &&
               job.before <=
@@ -1014,10 +1045,30 @@ export class Patrol {
         const before = job.before;
         const confirmed = () => {
           if (before === undefined) return false;
-          const count = adapter.snapshot().inventory[job.item] ?? 0;
-          return job.kind === "food"
-            ? count > before
-            : count === before - 1 && adapter.blockAt(job.at) === job.item;
+          const live = adapter.snapshot(),
+            count = live.inventory[job.item] ?? 0;
+          if (job.kind !== "food")
+            return count === before - 1 && adapter.blockAt(job.at) === job.item;
+          if (
+            !live.online ||
+            live.world !== g.world ||
+            live.dimension !== g.dimension ||
+            adapter.blockAt(job.at) !== "sweet_berry_bush" ||
+            adapter.ripeBerry?.(job.at) !== false ||
+            count <= before ||
+            count - before > 3
+          )
+            return false;
+          if (job.forage) {
+            if (
+              job.forage.edibleBefore === undefined ||
+              edibleCount(live, job.item) - job.forage.edibleBefore !==
+                count - before
+            )
+              return false;
+            job.forage.picked = count - before;
+          }
+          return true;
         };
         // Block and inventory updates can arrive independently after one write.
         const deadline = Date.now() + 3000;

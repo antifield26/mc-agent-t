@@ -9,7 +9,8 @@ import {
   type Action,
 } from "../contracts.ts";
 import { guideCost, routeCost } from "../cognition/guide-path.ts";
-import { neighbours } from "../cognition/inspection.ts";
+import { berryRoute } from "../cognition/foraging.ts";
+import { Foraging } from "./foraging.ts";
 import {
   assess,
   careLimits,
@@ -60,6 +61,7 @@ export class Survival {
   private readonly key: string;
   private readonly saved: Saved;
   private readonly meals: Rations;
+  readonly foraging: Foraging;
   private readonly notices: CareNotices;
   private current?: {
     controller: AbortController;
@@ -82,6 +84,7 @@ export class Survival {
     ]);
     this.saved = host.store.get<Saved>(this.key, { holds: {} });
     this.meals = new Rations(host.cfg, host.store);
+    this.foraging = new Foraging(host);
     this.notices = new CareNotices(host);
   }
   private save() {
@@ -110,6 +113,7 @@ export class Survival {
   }
   cancel() {
     this.current?.controller.abort();
+    this.foraging.reset();
     this.meals.reset();
     this.clearFrom = 0;
     this.health = undefined;
@@ -241,16 +245,20 @@ export class Survival {
   private nearRoute(w: World, at: Pos, g: Goal) {
     const map = this.host.skills.spatial?.view(w, "supply", 0)?.map;
     if (!map) return;
+    if (g.maintenance?.kind === "food")
+      return berryRoute(
+        map,
+        this.host.adapter,
+        w,
+        this.saved.restrictedFrom ?? w.at,
+        [at],
+      )?.path;
     const ends =
       (g.order || g.restock) &&
       this.host.cfg.chest &&
       same(at, this.host.cfg.chest.at)
         ? map.landings({ kind: "chest", at })
-        : g.maintenance?.kind === "food"
-          ? neighbours(at).filter(
-              (p) => map.walkable(p) && this.host.adapter.blockAt(p) === "air",
-            )
-          : [at];
+        : [at];
     const path = map.route(w.at, ends, careLimits.nearby);
     const { hazards } = assess(w, this.target());
     if (
@@ -491,7 +499,10 @@ export class Survival {
               !state.episode &&
               (!w.danger || r.hurt) &&
               (r.short || this.meals.pending) &&
-              this.host.cfg.rations
+              (this.host.cfg.rations ||
+                (r.short &&
+                  this.host.cfg.patrol?.supplyZone &&
+                  this.host.cfg.patrol.limits.berryBushes))
             ? "supply"
             : undefined;
     if (!kind || !this.authorized(w)) return false;
@@ -624,9 +635,39 @@ export class Survival {
       chest = cfg.chest!;
     const signal = AbortSignal.any([parent, AbortSignal.timeout(17000)]);
     const wasPending = this.meals.pending;
-    await this.meals.check(w, signal);
+    try {
+      await this.meals.check(w, signal);
+    } catch (e) {
+      if (wasPending || signal.aborted) throw e;
+      this.meals.defer("暂时无法核实共用箱", 10000);
+    }
     if (wasPending) return !this.meals.pending;
-    if (!this.meals.ready) return false;
+    const pick = (distance?: number) => {
+      const current = adapter.snapshot();
+      if (
+        !this.authorized(current) ||
+        !same(current.at, w.at) ||
+        this.saved.episode ||
+        Date.now() < this.injuryUntil ||
+        signal.aborted ||
+        foodStock(current) >= this.target()
+      )
+        return false;
+      return this.foraging.choose(
+        current,
+        this.saved.restrictedFrom ?? current.at,
+        distance,
+      );
+    };
+    if (!this.meals.ready) {
+      pick();
+      return false;
+    }
+    if (adapter.blockAt(chest.at) !== "chest") {
+      this.meals.defer("共用箱暂不可达", 10000);
+      pick();
+      return false;
+    }
     const live = () => {
       signal.throwIfAborted();
       const sample = adapter.snapshot(),
@@ -648,6 +689,7 @@ export class Survival {
     if (!view || !view.map.walkable(w.at)) throw Error("补给起点尚未确认安全");
     const ends = view.map.landings({ kind: "chest", at: chest.at });
     if (ends.some((at) => same(at, w.at))) {
+      if (pick(0)) return false;
       const sample = await session.confirm(signal);
       if (
         cfg.pilot &&
@@ -671,7 +713,7 @@ export class Survival {
       this.meals.defer("受伤较重，先在原地等候补给", 10000);
       return false;
     }
-    const b = (this.saved.supply ??= { since: Date.now(), spent: 0 });
+    const b = this.saved.supply ?? { since: Date.now(), spent: 0 };
     const room =
       (r.hurt || r.hungry ? careLimits.nearby : careLimits.supply) - b.spent;
     const path = view.map.route(here.at, ends, room, view.preference);
@@ -684,10 +726,13 @@ export class Survival {
       delete this.saved.supply;
       this.save();
       this.meals.defer("缺少限额内安全的共用箱通路");
+      pick();
       return false;
     }
     const to = path[1];
     const distance = routeCost(path);
+    if (pick(distance)) return false;
+    this.saved.supply = b;
     await skills.careStep(
       to,
       this.timed(b, careLimits.supplyMs, signal),

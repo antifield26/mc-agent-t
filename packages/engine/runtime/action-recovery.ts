@@ -1,6 +1,7 @@
 import {
   distance,
   drop,
+  edibleCount,
   foods,
   isAir,
   same,
@@ -19,6 +20,7 @@ export type Evidence = {
   block?: string | null;
   hand?: string;
   cancelledDigAt?: number;
+  berriesBefore?: number;
 };
 export function baseline(
   adapter: MinecraftAdapter,
@@ -34,6 +36,9 @@ export function baseline(
     food: w.food,
     hand: w.equipment.hand,
     block: "at" in a.args ? adapter.blockAt(a.args.at) : undefined,
+    ...(a.id === "collectBlock" && a.args.block === "sweet_berry_bush"
+      ? { berriesBefore: edibleCount(w, "sweet_berries") }
+      : {}),
   };
 }
 export function observedCancelledDig(
@@ -94,7 +99,11 @@ export function observedEffect(adapter: MinecraftAdapter, e: Evidence) {
         delta(drop[a.args.block] ?? a.args.block) > 0 &&
         (a.args.block === "sweet_berry_bush"
           ? adapter.blockAt(a.args.at) === e.block &&
-            adapter.ripeBerry?.(a.args.at) === false
+            adapter.ripeBerry?.(a.args.at) === false &&
+            delta("sweet_berries") <= 3 &&
+            (e.berriesBefore === undefined ||
+              edibleCount(w, "sweet_berries") - e.berriesBefore ===
+                delta("sweet_berries"))
           : isAir(adapter.blockAt(a.args.at)))
       );
     case "clearShelterBlock":

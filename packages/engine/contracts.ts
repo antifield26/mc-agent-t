@@ -204,6 +204,7 @@ export interface MinecraftAdapter {
   siteConflict?(min: Pos, max: Pos): string | undefined;
   approvedTable?(at: Pos): boolean;
   ripeBerry?(at: Pos): boolean;
+  berryRoom?(): boolean;
   lightAt(at: Pos): number | null;
   doorAt(at: Pos): DoorObservation | null;
   find(
@@ -223,6 +224,7 @@ export interface MinecraftAdapter {
     signal: AbortSignal,
     shelterPlacement?: boolean,
     beforeWrite?: BeforeWrite,
+    approached?: boolean,
   ): Promise<void>;
 }
 export function initialWorld(world: string): World {
@@ -264,6 +266,13 @@ export type Maintenance = {
   policyVersion: string;
   key: string;
   kind: "road" | "light" | "food";
+  forage?: {
+    scope: string;
+    distance: number;
+    reused: boolean;
+    edibleBefore?: number;
+    picked?: number;
+  };
   at: Pos;
   check: Pos;
   walk: Pos[];
