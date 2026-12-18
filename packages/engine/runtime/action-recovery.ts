@@ -3,9 +3,11 @@ import {
   drop,
   edibleCount,
   foods,
+  hungerRestored,
   isAir,
   same,
   type Action,
+  type ActionObservation,
   type MinecraftAdapter,
   type World,
 } from "../contracts.ts";
@@ -17,6 +19,7 @@ export type Evidence = {
   at: World["at"];
   inventory: World["inventory"];
   food: number;
+  edible?: World["edible"];
   block?: string | null;
   hand?: string;
   cancelledDigAt?: number;
@@ -34,6 +37,7 @@ export function baseline(
     at: w.at,
     inventory: { ...w.inventory },
     food: w.food,
+    ...(a.id === "eatFood" && w.edible ? { edible: { ...w.edible } } : {}),
     hand: w.equipment.hand,
     block: "at" in a.args ? adapter.blockAt(a.args.at) : undefined,
     ...(a.id === "collectBlock" && a.args.block === "sweet_berry_bush"
@@ -65,6 +69,23 @@ export function observedCancelledDig(
     e.block === a.args.block &&
     adapter.blockAt(a.args.at) === e.block &&
     (w.inventory[item] ?? 0) === (e.inventory[item] ?? 0)
+  );
+}
+export function mealConfirmed(
+  before: Pick<World, "food" | "inventory" | "edible" | "world" | "dimension">,
+  after: World,
+  meal?: ActionObservation["meal"],
+) {
+  if (after.world !== before.world || after.dimension !== before.dimension)
+    return false;
+  return (
+    hungerRestored(before.food, after.food, meal) &&
+    foods.some(
+      (item) =>
+        (!meal || meal.item === item) &&
+        (before.inventory[item] ?? 0) - (after.inventory[item] ?? 0) === 1 &&
+        edibleCount(before, item) - edibleCount(after, item) === 1,
+    )
   );
 }
 export function observedEffect(adapter: MinecraftAdapter, e: Evidence) {
@@ -119,7 +140,7 @@ export function observedEffect(adapter: MinecraftAdapter, e: Evidence) {
     case "smeltIron":
       return delta("iron_ingot") === 1 && delta("raw_iron") === -1;
     case "eatFood":
-      return w.food > e.food && foods.some((k) => delta(k) === -1);
+      return mealConfirmed(e, w);
     case "equipItem":
       return w.equipment.hand === a.args.item;
     case "moveTo":

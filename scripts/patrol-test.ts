@@ -100,9 +100,16 @@ export async function runPatrol(f: Fixture) {
   assert.equal(road.steps, 4);
   assert.equal(road.maintenance?.walkedSteps, 3);
   assert(road.elapsed > 0);
-  assert.equal(light.steps, 1);
   const events = async (g: Goal) =>
     ((await f.admin("goals/" + g.id)) as { events: State["events"] }).events;
+  // A berry pickup can leave the worker outside torch reach. Only the
+  // measured approach adds steps to the one journalled placement.
+  const lightEvents = await events(light);
+  const approach = lightEvents.filter(
+    (e) =>
+      e.kind === "skill.ok" && (e.detail as { id: string }).id === "moveTo",
+  );
+  assert.equal(light.steps, 1 + approach.length);
   assert.equal(
     (await events(road)).filter(
       (e) =>
@@ -112,7 +119,7 @@ export async function runPatrol(f: Fixture) {
   );
   assert.equal(f.observer.blockAt(new Vec3(3, 69, -4))?.name, "cobblestone");
   assert(
-    (await events(light)).some(
+    lightEvents.some(
       (e) =>
         e.kind === "patrol.light" && (e.detail as { light: number }).light >= 8,
     ),
@@ -179,7 +186,8 @@ export async function runPatrol(f: Fixture) {
     (s) =>
       s.restock.rule?.id === result.rule.id &&
       s.restock.rule.used === 2 &&
-      !s.restock.batch,
+      !s.restock.batch &&
+      !s.active,
     "unassisted return to original restock",
     180000,
   );
@@ -203,6 +211,7 @@ export async function runPatrol(f: Fixture) {
     2,
   );
   assert((await events(original)).some((e) => e.kind === "goal.paused"));
+  assert.deepEqual(s.pilot.pending, [], "unsettled action after restocking");
   assert.equal(await f.countChest("oak_log"), 4);
   console.log(
     "Self-provisioned food, low-health interruption, automatic recovery and exactly one two-log receipt passed",

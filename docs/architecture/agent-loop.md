@@ -25,6 +25,8 @@
 
 [生存判定](../../packages/engine/cognition/survival.ts)读取背包、体力、敌对生物和热源。[照料控制](../../packages/engine/runtime/survival.ts)在选择下一项工作前最多执行一次进食、一步移动或一次领粮，再取新观测。遇险时打断正在执行的动作，保留原目标和检查点。短撤逐格核对落脚点和威胁距离，普通动作和模型输出不能使用短撤的放行条件。
 
+恢复生命也会消耗饱食度。进食前后读数相同时，[游戏适配器](../../packages/engine/embodiment/mineflayer.ts)只认可本次操作中本角色的物品使用完成信号，以及信号之后实际观测到的饱食度回升。还要核实同一食物的普通物品数与总数各减少一份。进食结束即停止监听，私信按开始与核实时的实数报告。中断后缺少这段现场观测时，[恢复检查](../../packages/engine/runtime/action-recovery.ts)仍需核实饱食度净升和物品实耗。
+
 [领粮客户端](../../packages/engine/runtime/rations.ts)先把领取编号和报价写入 SQLite，再向 [Fabric 账本](../../packages/fabric/src/mcagent/RationLedger.java)请求领取。服务端在主线程重算箱存、携带量、容量和额度，先保存准备记录，移动物品并保存世界后才签发完成回执。丢失响应只查询同一个编号。仅有准备记录、原箱标记不符或收支矛盾时保留待核。
 
 [私信](../../packages/engine/runtime/care-notices.ts)按认证会话投递。模型从可公开给询问者的事实中选择措辞、排列回答。运行时在模型返回后重新测量，逐项验证内容、完整性和时效。若无法通过，按最新状态回答。控制台任务与自主任务的结果保留在管理端。

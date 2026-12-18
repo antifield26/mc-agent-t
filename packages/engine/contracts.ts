@@ -173,8 +173,25 @@ export const foods = [
   "sweet_berries",
   "carrot",
 ];
-export const edibleCount = (w: World, item: string) =>
-  (w.edible ?? w.inventory)[item] ?? 0;
+export const edibleCount = (
+  w: Pick<World, "inventory" | "edible">,
+  item: string,
+) => (w.edible ?? w.inventory)[item] ?? 0;
+// Valid only for the in-flight action. A later snapshot cannot re-create
+// the hunger levels spanning the server's finish-use and inventory updates.
+export type ActionObservation = {
+  meal: { item: string; foodAtFinish: number; peak: number };
+};
+export const hungerRestored = (
+  before: number,
+  now: number,
+  meal?: ActionObservation["meal"],
+) =>
+  now > before ||
+  (meal !== undefined &&
+    meal.foodAtFinish >= 0 &&
+    meal.peak > meal.foodAtFinish &&
+    meal.peak <= 20);
 export type ChatInput = {
   player: string;
   text: string;
@@ -226,7 +243,7 @@ export interface MinecraftAdapter {
     beforeWrite?: BeforeWrite,
     approached?: boolean,
     pickup?: BerryPickup,
-  ): Promise<void>;
+  ): Promise<void | ActionObservation>;
 }
 export function initialWorld(world: string): World {
   return {
@@ -262,6 +279,14 @@ export type BeforeWrite = (signal: AbortSignal) => Promise<() => void>;
 // A live, single-use observation. It cannot be requested by an action or
 // reconstructed from a saved job after a reconnect.
 export type BerryPickup = (locate: () => Pos | undefined) => Promise<void>;
+// Reported only while the newly released stacks can still be accounted for.
+export class UncollectedBerries extends Error {
+  readonly count: number;
+  constructor(count: number) {
+    super("浆果仍在地面，未核实入包");
+    this.count = count;
+  }
+}
 export type Maintenance = {
   routeIssueId?: string;
   plan?: DutyPlan;
@@ -281,7 +306,7 @@ export type Maintenance = {
   check: Pos;
   walk: Pos[];
   item: "cobblestone" | "torch" | "sweet_berries";
-  stage: "planned" | "attempted" | "placed" | "verified";
+  stage: "planned" | "attempted" | "placed" | "verified" | "uncollected";
   before?: number;
   observation: string;
 };

@@ -10,6 +10,7 @@ import {
   isAir,
   same,
   type Action,
+  type ActionObservation,
   type BeforeWrite,
   type BerryPickup,
   type ClearingBlock,
@@ -23,6 +24,7 @@ import { routeCost } from "../cognition/guide-path.ts";
 import { charges } from "../memory/action-ledger.ts";
 import {
   baseline,
+  mealConfirmed,
   observedCancelledDig,
   observedEffect,
   type Evidence,
@@ -443,15 +445,17 @@ export class Registry {
           };
         }
       }
-      if (!read && !(route && a.id === "moveTo"))
-        await Promise.race([
-          this.adapter.act(a, signal, !!shelter, guard, !!route, pickup),
-          aborted,
-        ]);
+      const observation =
+        !read && !(route && a.id === "moveTo")
+          ? await Promise.race([
+              this.adapter.act(a, signal, !!shelter, guard, !!route, pickup),
+              aborted,
+            ])
+          : undefined;
       signal.throwIfAborted();
       const after = read ? w : this.adapter.snapshot();
       if (!after.online) throw Error("Session ended");
-      const result = this.verify(a, w, after);
+      const result = this.verify(a, w, after, observation?.meal);
       if (step && ground && a.id === "moveTo")
         this.spatial?.after(step, after, a.args.at, ground);
       // A block update can arrive before the hotbar debit. Starting
@@ -471,7 +475,13 @@ export class Registry {
         if (ticket) this.store.ledger.finish(ticket);
         this.store.log(
           "skill.ok",
-          { id: a.id, args: a.args, result, action: ticket },
+          {
+            id: a.id,
+            args: a.args,
+            result,
+            action: ticket,
+            meal: observation?.meal,
+          },
           goal,
         );
       });
@@ -622,7 +632,12 @@ export class Registry {
     )
       throw Error("Unobserved or distant destination");
   }
-  private verify(a: Action, b: World, w: World): unknown {
+  private verify(
+    a: Action,
+    b: World,
+    w: World,
+    meal?: ActionObservation["meal"],
+  ): unknown {
     const gained = (k: string) => (w.inventory[k] ?? 0) > (b.inventory[k] ?? 0);
     switch (a.id) {
       case "getStatus":
@@ -645,13 +660,7 @@ export class Registry {
         if (w.equipment.hand === a.args.item) return a.args.item;
         break;
       case "eatFood":
-        if (
-          w.food > b.food &&
-          foods.some(
-            (item) => (b.inventory[item] ?? 0) - (w.inventory[item] ?? 0) === 1,
-          )
-        )
-          return w.food;
+        if (mealConfirmed(b, w, meal)) return w.food;
         break;
       case "collectBlock":
         if (gained(drop[a.args.block] ?? a.args.block))

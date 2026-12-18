@@ -697,7 +697,8 @@ export class Scheduler {
     // Legacy autonomy queues meals as goals. Yield at the pickup boundary
     // instead of stranding the drop. Stops and danger interrupt independently.
     if (
-      this.active?.goal.restock &&
+      (this.active?.goal.restock ||
+        this.active?.goal.maintenance?.kind === "food") &&
       g.actor === "autonomy" &&
       g.intent.kind === "single" &&
       g.intent.skill === "eatFood" &&

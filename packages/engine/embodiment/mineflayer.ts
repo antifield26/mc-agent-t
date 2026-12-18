@@ -7,11 +7,13 @@ import {
   GameEvents,
   distance,
   foods,
+  hungerRestored,
   initialWorld,
   inside,
   isAir,
   doorFacing,
   type Action,
+  type ActionObservation,
   type BeforeWrite,
   type BerryPickup,
   type DoorObservation,
@@ -679,8 +681,15 @@ export class MineflayerAdapter implements MinecraftAdapter {
             .map((k) => plain.find((i) => i.name === k))
             .find((i) => !!i);
           if (!item) throw Error("No food");
+          const name = item.name;
+          const plainCount = () =>
+            b.inventory
+              .items()
+              .filter((i) => i.name === name && plainFood(i))
+              .reduce((n, i) => n + i.count, 0);
           const prior = b.food,
-            held = count(item.name);
+            held = count(name),
+            edible = plainCount();
           if (b.heldItem?.name !== item.name || !plainFood(b.heldItem))
             await b.equip(item, "hand");
           const commit = await beforeWrite?.(signal);
@@ -688,15 +697,46 @@ export class MineflayerAdapter implements MinecraftAdapter {
           if (
             !plainFood(b.heldItem) ||
             b.heldItem?.name !== item.name ||
-            count(item.name) !== held
+            count(name) !== held ||
+            plainCount() !== edible
           )
             throw Error("Food stack changed");
           commit?.();
-          await b.consume();
-          await until(
-            () => b.food > prior && count(item.name) === held - 1,
-            1800,
-          );
+          // Regeneration can spend hunger while chewing. The local
+          // finish-use event (9) precedes the meal's health and slot updates.
+          // A slot update alone also resolves consume(), so it is insufficient.
+          const entity = b.entity;
+          let meal: ActionObservation["meal"] | undefined;
+          const onFinish = (packet: {
+            entityId: number;
+            entityStatus: number;
+          }) => {
+            if (packet.entityId === entity.id && packet.entityStatus === 9)
+              meal ??= { item: name, foodAtFinish: b.food, peak: b.food };
+          };
+          // Regeneration can spend the restored point again in the same
+          // tick as the slot debit, before the next inventory poll.
+          const onHealth = () => {
+            if (meal) meal.peak = Math.max(meal.peak, b.food);
+          };
+          b._client.on("entity_status", onFinish);
+          b.on("health", onHealth);
+          try {
+            await b.consume();
+            await until(
+              () =>
+                hungerRestored(prior, b.food, meal) &&
+                count(name) === held - 1 &&
+                plainCount() === edible - 1,
+              1800,
+            );
+            if (!this.live || this.bot !== b || b.entity !== entity)
+              throw Error("Session ended");
+            if (meal) return { meal };
+          } finally {
+            b._client.off("entity_status", onFinish);
+            b.off("health", onHealth);
+          }
           break;
         }
         case "placeBlock": {

@@ -533,7 +533,7 @@ export class Survival {
     return {
       required,
       meal: s.lastMeal
-        ? `上一次吃东西后，饱食度从 ${s.lastMeal.before} 升到了 ${s.lastMeal.after}。`
+        ? `上次开始吃东西时饱食度是 ${s.lastMeal.before}，吃完核实时是 ${s.lastMeal.after}。`
         : undefined,
     };
   }

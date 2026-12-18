@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
+import { EventEmitter } from "node:events";
 import {
   careDraft,
   dialogueDecision,
@@ -25,6 +26,7 @@ import {
   type MinecraftAdapter,
 } from "../../packages/engine/contracts.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
+import { MineflayerAdapter } from "../../packages/engine/embodiment/mineflayer.ts";
 import { Store } from "../../packages/engine/memory/store.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 import { CareNotices } from "../../packages/engine/runtime/care-notices.ts";
@@ -538,6 +540,128 @@ test("a full stomach cannot hide missing provisions or permit creeping across th
       p(0),
     ),
   ).toBe(false);
+});
+// A wounded player regenerating health can lose food while chewing.
+// Replay the ordering recorded on Fabric: 19 -> 17, finish, 19, slot debit.
+function mealDuringHealing(world: World, mode: string) {
+  const client = new EventEmitter();
+  const berries = {
+    name: "sweet_berries",
+    count: 4,
+    components: [],
+    removedComponents: [],
+  };
+  const named = { ...berries, count: 2, components: [{}] };
+  Object.assign(world, {
+    online: true,
+    food: 19,
+    health: 9,
+    inventory: { sweet_berries: 6 },
+    edible: { sweet_berries: 4 },
+  });
+  const bot = Object.assign(new EventEmitter(), {
+    _client: client,
+    entity: { id: 7 },
+    inventory: { items: () => [berries, named] },
+    heldItem: berries,
+    food: 19,
+    meals: 0,
+    async consume() {
+      bot.meals++;
+      bot.food = mode === "spent after" ? 19 : 17;
+      bot.emit("health");
+      if (mode === "early rise") {
+        bot.food = 19;
+        bot.emit("health");
+      }
+      if (mode !== "missing")
+        client.emit("entity_status", {
+          entityId: mode === "other player" ? 8 : 7,
+          entityStatus: mode === "wrong status" ? 2 : 9,
+        });
+      bot.food = mode === "no recovery" ? 17 : mode === "spent after" ? 20 : 19;
+      bot.emit("health");
+      if (mode === "named") named.count--;
+      else if (mode !== "no debit")
+        berries.count -= mode === "two debits" ? 2 : 1;
+      world.inventory.sweet_berries = berries.count + named.count;
+      world.edible!.sweet_berries = berries.count;
+      if (mode === "spent after") {
+        bot.food = 19;
+        bot.emit("health");
+      }
+      world.food = bot.food;
+    },
+  });
+  const adapter = new MineflayerAdapter(config({}));
+  Object.assign(adapter, { bot, live: true });
+  return { adapter, client, bot };
+}
+test.each(["spent during", "spent after"])(
+  "a meal settles one action despite hunger %s chewing",
+  async (mode) => {
+    const f = setup();
+    try {
+      const { adapter, client, bot } = mealDuringHealing(f.a.world, mode);
+      const actor: MinecraftAdapter = f.a;
+      actor.act = adapter.act.bind(adapter);
+      const action = { id: "eatFood", args: {} } as const;
+      const prior = baseline(actor, action, actor.snapshot());
+      await expect(
+        f.s.skills.run(action, AbortSignal.timeout(4000), true, "meal"),
+      ).resolves.toBe(19);
+      expect(bot.meals).toBe(1);
+      expect(bot.listenerCount("health")).toBe(0);
+      expect(client.listenerCount("entity_status")).toBe(0);
+      expect(f.db.ledger.pending()).toEqual([]);
+      expect(
+        f.db.db.prepare("SELECT state FROM actions WHERE goal='meal'").all(),
+      ).toEqual([{ state: "verified" }]);
+      // A later restart cannot manufacture the transient completion signal.
+      expect(observedEffect(actor, prior)).toBe(false);
+    } finally {
+      await f.close();
+    }
+  },
+);
+test.concurrent.each([
+  "other player",
+  "wrong status",
+  "missing",
+  "no recovery",
+  "early rise",
+  "named",
+  "no debit",
+  "two debits",
+])(
+  "hunger recovery still needs a local completion and one plain food debit: %s",
+  async (mode) => {
+    const { adapter, client, bot } = mealDuringHealing(
+      new MockAdapter().world,
+      mode,
+    );
+    await expect(
+      adapter.act({ id: "eatFood", args: {} }, AbortSignal.timeout(4000)),
+    ).rejects.toThrow("Server state did not confirm eatFood");
+    expect(bot.meals).toBe(1);
+    expect(bot.listenerCount("health")).toBe(0);
+    expect(client.listenerCount("entity_status")).toBe(0);
+  },
+);
+test("a missing named item cannot reconcile an interrupted plain meal", () => {
+  const a = new MockAdapter();
+  Object.assign(a.world, {
+    online: true,
+    food: 17,
+    inventory: { bread: 3 },
+    edible: { bread: 2 },
+  });
+  const before = baseline(a, { id: "eatFood", args: {} }, a.snapshot());
+  a.world.food = 20;
+  a.world.inventory.bread--;
+  expect(observedEffect(a, before)).toBe(false);
+  a.world.edible = { bread: 1 };
+  expect(observedEffect(a, before)).toBe(true);
 });
 test("unrelated inventory loss cannot confirm eating", async () => {
   const f = setup();

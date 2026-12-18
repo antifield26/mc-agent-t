@@ -13,11 +13,15 @@ import {
 } from "../../packages/engine/cognition/guide-path.ts";
 import { config } from "../../packages/engine/config.ts";
 import {
+  UncollectedBerries,
   type MinecraftAdapter,
   type Pos,
 } from "../../packages/engine/contracts.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
-import { berryDrop } from "../../packages/engine/embodiment/block-actions.ts";
+import {
+  berryDrop,
+  groundBerries,
+} from "../../packages/engine/embodiment/block-actions.ts";
 import { Store } from "../../packages/engine/memory/store.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 import { provenBushes } from "../../packages/engine/runtime/foraging.ts";
@@ -138,6 +142,12 @@ test("old, ambiguous, modified or replaced drops cannot guide a pickup", () => {
     getDroppedItem: () => ({ ...stack }),
   };
   const entities: Record<number, typeof entity> = { 7: entity };
+  const account = () =>
+    groundBerries(
+      { entities } as unknown as Bot,
+      point,
+      new Map([[entity as unknown as Bot["entity"], 3]]),
+    );
   const locate = (fresh = true) =>
     berryDrop(
       { entities } as unknown as Bot,
@@ -147,18 +157,22 @@ test("old, ambiguous, modified or replaced drops cannot guide a pickup", () => {
   expect(locate(false)).toBeUndefined();
   entities[9] = { ...entity, id: 9 };
   expect(locate()).toBeUndefined();
+  expect(account()).toBe(3);
   delete entities[9];
   stack.components.push("custom_name");
   expect(locate()).toBeUndefined();
+  expect(account()).toBeUndefined();
   stack.components = [];
   const observe = locate()!;
   expect(observe()).toEqual(entity.position);
   stack.count = 2;
   expect(locate()).toBeUndefined();
+  expect(account()).toBeUndefined();
   expect(observe()).toBeUndefined();
   stack.count = 3;
   entities[7] = { ...entity };
   expect(observe()).toBeUndefined();
+  expect(account()).toBeUndefined();
 });
 
 test("only the observed total survives a split or a delayed merger", () => {
@@ -184,11 +198,15 @@ test("only the observed total survives a split or a delayed merger", () => {
     [north, south].map((e) => [e as unknown as Bot["entity"], e.count]),
   );
   const locate = () => berryDrop({ entities } as unknown as Bot, point, fresh);
+  const account = () =>
+    groundBerries({ entities } as unknown as Bot, point, fresh);
   const picked = locate()!;
   expect(picked()).toEqual(south.position);
   delete entities[north.id];
   expect(locate()).toBeUndefined();
+  expect(account()).toBeUndefined();
   south.count = 3;
+  expect(account()).toBe(3);
   expect(picked()).toBeUndefined();
   const merged = locate()!;
   expect(merged()).toEqual(south.position);
@@ -196,6 +214,7 @@ test("only the observed total survives a split or a delayed merger", () => {
   expect(merged()).toBeUndefined();
   south.count = 4;
   expect(locate()).toBeUndefined();
+  expect(account()).toBeUndefined();
 });
 
 test.each([
@@ -408,6 +427,112 @@ test.each([
     await f.close();
   }
 });
+test.each([
+  "accounted",
+  "without self-care",
+  "still ripe",
+  "wrong quantity",
+  "inventory changed",
+  "missing proof",
+  "different dimension",
+])(
+  "only fully accounted ground drops settle a failed harvest: %s",
+  async (mode) => {
+    const f = fixture({ SELF_CARE: String(mode !== "without self-care") });
+    const { a, s, db } = f;
+    const known = mode === "accounted" || mode === "without self-care";
+    const act = a.act.bind(a);
+    const at = p(1);
+    try {
+      db.ledger.activate("harvest", policy);
+      a.set(at, bush);
+      vi.spyOn(a, "act").mockImplementation(async (...args) => {
+        await act(...args);
+        if (args[0].id !== "collectBlock") return;
+        if (mode !== "inventory changed")
+          delete a.world.inventory.sweet_berries;
+        if (mode === "still ripe")
+          vi.spyOn(a, "ripeBerry").mockReturnValue(true);
+        if (mode === "different dimension") a.world.dimension = "the_nether";
+        if (mode === "missing proof") throw Error("Berry pickup not verified");
+        throw new UncollectedBerries(mode === "wrong quantity" ? 4 : 2);
+      });
+      s.start();
+      await vi.waitFor(
+        () => expect(db.goals()[0]?.state).toBe(known ? "failed" : "paused"),
+        { timeout: 4000 },
+      );
+      const [g] = db.goals();
+      expect(g.maintenance?.stage).toBe(known ? "uncollected" : "attempted");
+      expect(db.ledger.usage("berries")).toMatchObject({
+        total: 1,
+        daily: 1,
+        held: known ? 0 : 1,
+      });
+      expect(db.ledger.pending()).toHaveLength(known ? 0 : 1);
+      expect(s.patrol.view().used.food).toBe(1);
+      expect(
+        db.db
+          .prepare(
+            "SELECT json_extract(detail,'$.onGround') AS n FROM events WHERE kind='patrol.uncollected'",
+          )
+          .all(),
+      ).toEqual(known ? [{ n: 2 }] : []);
+      expect(
+        provenBushes([g], g.maintenance?.forage?.scope ?? "", Date.now()).size,
+      ).toBe(0);
+      if (known) expect(() => s.control(g.id, "resume")).toThrow();
+    } finally {
+      await f.close();
+    }
+  },
+);
+test.each(["meal", "emergency"])(
+  "patrol pickup after an issued harvest handles %s without a second write",
+  async (cause) => {
+    const f = fixture({ SELF_CARE: "false" });
+    const { a, s, db } = f;
+    const act = a.act.bind(a);
+    const events: string[] = [];
+    try {
+      a.set(p(1), bush);
+      vi.spyOn(a, "act").mockImplementation(async (...args) => {
+        if (args[0].id === "eatFood") events.push("eat");
+        await act(...args);
+        if (args[0].id !== "collectBlock") return;
+        events.push("harvest");
+        delete a.world.inventory.sweet_berries;
+        a.world.food = 15;
+        if (cause === "emergency") s.emergency();
+        else
+          await s.submit("进食", {
+            actor: "autonomy",
+            priority: 100,
+            intent: { kind: "single", skill: "eatFood", args: {} },
+          });
+        args[1].throwIfAborted();
+        a.world.inventory.sweet_berries = 2;
+        events.push("pickup");
+      });
+      s.start();
+      const stop = cause === "emergency";
+      await vi.waitFor(
+        () =>
+          expect(
+            db
+              .goals()
+              .filter((g) => g.state === (stop ? "paused" : "succeeded")),
+          ).toHaveLength(stop ? 1 : 2),
+        { timeout: 3500 },
+      );
+      expect(events).toEqual(stop ? ["harvest"] : ["harvest", "pickup", "eat"]);
+      expect(db.ledger.pending()).toHaveLength(stop ? 1 : 0);
+      expect(s.patrol.view().used.food).toBe(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
 test("a named drop, an untouched bush or unrelated inventory gain cannot prove a meal", async () => {
   const a = new MockAdapter();
   a.start();

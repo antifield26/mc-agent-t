@@ -24,12 +24,14 @@ import {
   inside,
   same,
   terminal,
+  UncollectedBerries,
   type Goal,
   type Pos,
   type Status,
 } from "../contracts.ts";
 import type { PatrolPolicy } from "../config.ts";
 import { bridge } from "./orders.ts";
+import type { Evidence } from "./action-recovery.ts";
 import { answerPlaceQuestions } from "./places.ts";
 import type { Scheduler } from "./scheduler.ts";
 
@@ -939,6 +941,50 @@ export class Patrol {
     };
   }
 
+  private recordMiss(g: Goal, error: UncollectedBerries, state: Transition) {
+    const { adapter, store } = this.host;
+    const job = g.maintenance!;
+    if (
+      job.kind !== "food" ||
+      job.stage !== "attempted" ||
+      !Number.isSafeInteger(error.count) ||
+      error.count < 1 ||
+      error.count > 3
+    )
+      return false;
+    const [ticket, extra] = store.ledger.pending(g.id);
+    if (!ticket || extra || ticket.kind !== "skill") return false;
+    const e = ticket.evidence as Evidence;
+    const w = adapter.snapshot();
+    if (
+      !w.online ||
+      w.world !== e.world ||
+      w.dimension !== e.dimension ||
+      e.action.id !== "collectBlock" ||
+      e.action.args.block !== "sweet_berry_bush" ||
+      !same(e.action.args.at, job.at) ||
+      e.block !== "sweet_berry_bush" ||
+      adapter.blockAt(job.at) !== e.block ||
+      adapter.ripeBerry?.(job.at) !== false ||
+      job.before !== (e.inventory.sweet_berries ?? 0) ||
+      job.before !== (w.inventory.sweet_berries ?? 0) ||
+      edibleCount(w, job.item) !== e.berriesBefore
+    )
+      return false;
+    // Charge the harvest without crediting a successful food delivery.
+    store.ledger.atomic(() => {
+      store.ledger.finish(ticket.id);
+      store.log(
+        "patrol.uncollected",
+        { action: ticket.id, onGround: error.count },
+        g.id,
+      );
+      job.stage = "uncollected";
+      g.steps++;
+      state(g, "failed", "已采摘，浆果仍在地面，未补入口粮");
+    });
+    return true;
+  }
   async execute(g: Goal, parent: AbortSignal, state: Transition) {
     const { adapter, cfg, store, skills } = this.host,
       p = cfg.patrol,
@@ -1152,6 +1198,13 @@ export class Patrol {
             : "目标点照度已达标",
       );
     } catch (e) {
+      if (
+        e instanceof UncollectedBerries &&
+        !signal.aborted &&
+        g.state === "running" &&
+        this.recordMiss(g, e, state)
+      )
+        return;
       if (g.state === "running")
         state(
           g,

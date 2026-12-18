@@ -7,6 +7,7 @@ import {
   drop,
   foods,
   isAir,
+  UncollectedBerries,
   type Action,
   type BeforeWrite,
   type BerryPickup,
@@ -70,6 +71,32 @@ export function berryDrop(
     )
       return at;
   };
+}
+
+// Unlike directing movement, accounting for a miss does not require the
+// absence of older items. Only the original entities can account for the
+// newly released total. A merger into an older stack remains unresolved.
+export function groundBerries(
+  b: Bot,
+  point: Vec3,
+  fresh: ReadonlyMap<Bot["entity"], number>,
+) {
+  const total = [...fresh.values()].reduce((n, v) => n + v, 0);
+  if (total < 1 || total > 3) return;
+  let remaining = total;
+  for (const e of fresh.keys()) {
+    if (b.entities[e.id] !== e) continue;
+    const stack = e.getDroppedItem();
+    if (
+      e.position.distanceTo(point.offset(0.5, 0, 0.5)) > 1.5 ||
+      stack?.name !== "sweet_berries" ||
+      !plainFood(stack) ||
+      stack.count < 1
+    )
+      return;
+    remaining -= stack.count;
+  }
+  if (remaining === 0) return total;
 }
 
 export async function clearShelterBlock(
@@ -153,7 +180,9 @@ export async function harvestBlock(
     if (bush?.name !== block || Number(bush.getProperties().age) < 2)
       throw Error("Berry bush is not ripe");
     const prior = count("sweet_berries");
-    const seen = pickup && new Set(Object.values(b.entities).map((e) => e.id));
+    const seen = new Set(Object.values(b.entities).map((e) => e.id));
+    const worker = b.entity;
+    let tried = false;
     let fresh: Map<Bot["entity"], number> | undefined;
     commit?.();
     await b.activateBlock(bush);
@@ -161,7 +190,7 @@ export async function harvestBlock(
       await delay(100, undefined, { signal });
       // Individual berries can stay separate for several ticks before
       // merging. Freeze eligible identities before waiting for settlement.
-      if (seen && i === 9)
+      if (i === 9)
         fresh = new Map(
           Object.values(b.entities)
             .filter(
@@ -176,28 +205,26 @@ export async function harvestBlock(
         );
       if (
         pickup &&
+        !tried &&
         fresh?.size &&
         (fresh.size === 1 || i >= 24) &&
         count("sweet_berries") === prior
       ) {
         const locate = berryDrop(b, point, fresh);
         if (locate) {
-          fresh = undefined;
+          tried = true;
           await pickup(() =>
             count("sweet_berries") === prior ? locate() : undefined,
           );
         }
       }
-      if (!guardedWalk && i === 8 && count("sweet_berries") <= prior) {
-        await b.lookAt(point.offset(0.5, 0.5, 0.5), true);
-        signal.throwIfAborted();
-        b.setControlState("forward", true);
-        try {
-          await delay(220, undefined, { signal });
-        } finally {
-          b.setControlState("forward", false);
-        }
-      }
+    }
+    // Blindly walking forward can put the worker inside the bush. Report
+    // a known miss only if the original drops are still present in full.
+    signal.throwIfAborted();
+    if (fresh && b.entity === worker && count("sweet_berries") === prior) {
+      const left = groundBerries(b, point, fresh);
+      if (left) throw new UncollectedBerries(left);
     }
     if (count("sweet_berries") <= prior)
       throw Error("Berry pickup not verified");
