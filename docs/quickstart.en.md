@@ -2,7 +2,13 @@
 
 MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mineflayer controls the player. A server-side Fabric mod verifies identity, inventory transfers and other world observations. DeepSeek can interpret player requests and suggest plans. The local runtime checks permissions and budgets before acting.
 
-## Camp progress in v0.14.0
+## Food and supplies in v0.15.0
+
+With self-care and an active patrol, lofii can compare ripe berry bushes along short, safe paths with bread available under an existing chest allowance. A verified harvest can break a tie between equally close bushes for seven days. The agent checks the site again before picking.
+
+Use `/lofii 补给` to ask about supplies or `pnpm cli supplies` to inspect the operator view. In-person transfers require `CAMP_HANDOFF=true` on the Agent and `"campHandoff": true` in the Fabric bridge config. Both default to off. Stand within four blocks in survival mode with plain bread in your main hand. Use `/lofii 递交 面包 2`, read the private quote, then enter the confirmation command shown in game within 30 seconds. Each transfer needs a new confirmation. Use `/lofii 取消递交` to cancel a proposal or `/lofii 我的递交` to check your latest receipt. Transfers can top up the worker's food to four servings or provide one ordinary torch for a verified cabin lighting shortage. [Release notes in Chinese](releases/v0.15.0.md)
+
+## Camp progress
 
 An authorized spawn pilot can revisit a stalled cabin site on the same order. Set `PILOT_SITE_REVIEW=true` to opt in. Checks require an authenticated player, a ready worker and the original authority. Each order allows up to three reviews per Beijing day and nine in total. The counters survive restarts. If an automatic review finds a plot but no accessible coal, the unstarted order waits for a spare torch or coal in the worker’s inventory before another scheduled review. Ask `/lofii 营地进度` in game or use `pnpm cli camp` as the operator. See the [configuration reference](reference/configuration.md#营地木屋复勘) and [release notes](releases/v0.14.0.md) in Chinese.
 

@@ -6,6 +6,7 @@ Fastify 在同一监听地址提供 REST、WebSocket 和构建后的 Dashboard�
 | --- | --- | --- |
 | 轻量验收 | GET /api/health | version、mode、session、online、username、configuredUsername、auth、world、dimension、stopped、model。离线 username 与 dimension 为空 |
 | 完整状态 | GET /api/state | 世界观测、目标、技能、记忆、模型、候选工作与等待原因、工作选择记录、路线及试点账本 |
+| 补给与交接 | GET /api/supplies | 当前缺口、可用来源、上次实收与递交状态。CLI 使用 `pnpm cli supplies` |
 | 营地木屋 | GET /api/camp | 当前登记的自主木屋，含上次勘察、原单复勘计数和下一次最早时间。CLI 使用 `pnpm cli camp` |
 | 试点账本 | GET /api/pilot | 授权版本、北京时间账期、各资源每日与累计用量、原动作及待核预留 |
 | 补充试点总额 | POST /api/pilot/allowance | `resource`、正整数 `amount`、UUID `requestId`。重试复用同一编号 |
@@ -65,6 +66,23 @@ Fabric 自由文本请求带有 `dialogue: true`、消息 `requestId`、认证�
 `survival.rations` 包含开关、额度策略、待核凭证号 `pending`、最近一笔 `last`、上次核实的箱存与当日及累计用量 `balance`，以及原因和下次检查时间。按 `balance.observedAt` 和 `balance.day` 判断时效。`pending` 存在时先核对旧凭证，禁止重新领取。余额是上次观测值，其他玩家仍可存取箱内物品。
 
 Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回环桥使用。管理端不提供绕过现场判断的直接领粮、移动或改账接口。`/lofii` 查询只返回可告知玩家的状态摘要。
+
+## 补给与交接
+
+管理端读取 `GET /api/supplies` 或 `GET /api/state` 的 `supplies`。本接口只读，口粮以件计数。时间戳是 Unix 毫秒。
+
+| 字段 | 含义 |
+| --- | --- |
+| `stock`、`target`、`short` | 已核实的普通食物、目标和缺口。离线时实数和缺口为 `null` |
+| `decision` | 5 秒内且库存相符时的补给选择。含 `source`（`berries`、`chest` 或 `wait`）、原因、观测时间和可用的路程或经验信息 |
+| `breadToAdd` | 用同一北京日内最近 30 秒的箱存、箱底与剩余额度估算的补箱数量。没有可信余额或无可领额度时省略 |
+| `torch`、`canMeet` | 原木屋是否符合请求火把的条件、当前是否具备接洽条件。游戏线程还要逐次核对双方、主手和确认码 |
+| `last` | 本次可查的最近一次实际补给，含来源、时间、件数和说明。没有交出者身份和位置 |
+| `handoff` | Agent 开关 `enabled`、近期确认的服务端开关 `connected`、服务端待核标记 `blocked`、本地待核编号 `pending` 以及最近实收物品、数量、时间和是否经重查恢复 |
+
+玩家通过游戏私信查 `/lofii 补给` 或 `/lofii 我的递交`。后一项按世界、角色和交出者 UUID 查询，保留最近 256 位交出者各自的最后一笔。完整的服务端凭证在 `mc-agent-orders/handoffs/` 下。
+
+`/bridge/handoff` 只接受经桥令牌认证的本地 Fabric 请求。游戏线程持有短时确认码，绑定双方登录、位置、主手和需求。Agent 分别检查提议和确认，确认后才可调用私有 `/handoff/receive`。超时或凭证不完整时仅允许通过 `/handoff/receipt` 查询原编号。管理令牌、普通对话、模型和查询接口均无法代玩家确认。[实现](../../packages/fabric/src/mcagent/CampHandoff.java)
 
 ## 公共路段与地标
 
