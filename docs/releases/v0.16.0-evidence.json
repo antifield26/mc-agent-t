@@ -1,0 +1,1446 @@
+{
+  "version": "0.16.0",
+  "candidate": "43c2edcca515326f5659cd8451df83b81f965605",
+  "date": "2026-12-18",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.16.0.tar.gz",
+      "sha256": "493d4683541cec7c236a996b7150a7bffbcd7bd79d1780830e0d3bf673f002d1"
+    },
+    {
+      "file": "mc-agent-orders-0.16.0.jar",
+      "sha256": "f702a067cf4caed0eab947b24cd94a65ed718dca62b9b629b513420bcbdd16f1"
+    }
+  ],
+  "platform": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25
+  },
+  "verification": {
+    "node": {
+      "windows": "26.13.1",
+      "linuxArm64": "26.14.0"
+    },
+    "pnpm": "10.34.9",
+    "frozenOfflineInstall": true,
+    "typecheck": true,
+    "lint": true,
+    "build": true,
+    "vitest": {
+      "files": 28,
+      "testsPerPlatform": 575
+    },
+    "linuxOps": 13,
+    "candidateDocs": {
+      "files": 41,
+      "links": 324
+    },
+    "breadBudget": "passed",
+    "breadBudgetFromReleasedJar": [
+      "windows",
+      "linuxArm64"
+    ],
+    "escapeComparison": {
+      "seed": 130014,
+      "cases": 6000,
+      "fullyEscaped": 2344,
+      "partialOnly": 2752,
+      "noExit": 904,
+      "knownFirst": 2447,
+      "hotOrigin": 1096,
+      "secondThreat": 1988
+    },
+    "archiveFiles": 228,
+    "archiveBytes": 2238128,
+    "independentRebuildIdenticalFiles": 5,
+    "rehearsal": {
+      "offlineSchedulerInitializations": 2,
+      "schema": [
+        12,
+        12
+      ],
+      "tablesCompared": 16,
+      "settingsCompared": 6,
+      "integrity": "ok",
+      "emptyServerAttempts": 0
+    },
+    "identicalWindowsAndArm64Build": {
+      "runtime": 67,
+      "dashboard": 3
+    },
+    "foragingComparison": {
+      "seed": 150014,
+      "samples": 3000,
+      "reachable": 2048,
+      "reused": 1068,
+      "detours": 697
+    },
+    "readme": {
+      "mode": "mock",
+      "version": "0.16.0",
+      "anonymousGarden": 401,
+      "defaultGarden": false,
+      "anonymousCamp": 401,
+      "anonymousSupplies": 401,
+      "defaultReview": false,
+      "defaultHandoff": false,
+      "task": "succeeded",
+      "logs": 8
+    },
+    "offlineSimulation": {
+      "savedTerrain": true,
+      "simulatedPresenceAndQuote": true,
+      "connections": 0,
+      "waitWithoutFood": true,
+      "torchRequestOnlyAfterLightingReview": true,
+      "deadlineRetained": true,
+      "actionsDispatched": 0,
+      "consent": {
+        "confirmed": 2,
+        "receiptReads": 1,
+        "unrequestedTransfers": 0,
+        "usageUnchanged": true,
+        "torchHeldForOriginalOrder": true,
+        "originalDeadline": true,
+        "priorSessionRejected": true,
+        "suppliesSimulated": true,
+        "realConnections": 0
+      },
+      "garden": {
+        "snapshotOnly": true,
+        "syntheticAdmin": true,
+        "networkCalls": 0,
+        "dispatched": 0,
+        "unchangedAllowances": true,
+        "originalOrderIdle": true,
+        "emptyGrantIdle": true,
+        "approachWithinBudget": true
+      }
+    },
+    "configurationTest": {
+      "syntheticPairs": 4,
+      "priorSettingsRetained": true,
+      "modePreserved": true,
+      "byteExactRestore": true,
+      "secondRunRejected": true,
+      "credentialsConflictRejected": true,
+      "configurationDriftPreserved": true
+    },
+    "cornerPickupComparison": {
+      "directions": 4,
+      "cases": 46080,
+      "safe": 5340,
+      "blocked": 40740,
+      "singleOptionWithObstacles": 4248
+    },
+    "deliveryQuantities": {
+      "survival": {
+        "mode": "bring",
+        "heldBefore": 2,
+        "chestBefore": 2,
+        "deposited": 2,
+        "chestAfter": 4,
+        "receipts": 1
+      },
+      "protected-survival": {
+        "mode": "bring",
+        "heldBefore": 2,
+        "chestBefore": 2,
+        "deposited": 2,
+        "chestAfter": 4,
+        "receipts": 1
+      }
+    },
+    "arm64Repeat": {
+      "privateNetwork": true,
+      "databasesVerified": 5,
+      "results": {
+        "foraging": {
+          "harvests": [
+            {
+              "distance": 3,
+              "picked": 2,
+              "reused": false
+            },
+            {
+              "distance": 3,
+              "picked": 2,
+              "reused": true
+            }
+          ],
+          "obstructedBushSkipped": true,
+          "restart": true,
+          "pending": 0,
+          "noThirdHarvest": true,
+          "forcedFarSidePickup": true
+        },
+        "food-choice": {
+          "harvests": [
+            {
+              "distance": 3,
+              "picked": 1,
+              "reused": false
+            },
+            {
+              "distance": 3,
+              "picked": 2,
+              "reused": true
+            }
+          ],
+          "obstructedBushSkipped": true,
+          "restart": true,
+          "pending": 0,
+          "closerBreadSelected": true,
+          "claimed": 1,
+          "chestBefore": 8,
+          "chestAfter": 7
+        },
+        "handoff": {
+          "confirmedTransfers": [
+            {
+              "item": "bread",
+              "count": 2,
+              "recovered": false
+            },
+            {
+              "item": "bread",
+              "count": 1,
+              "recovered": true
+            }
+          ],
+          "hand": [
+            6,
+            4,
+            3
+          ],
+          "servings": [
+            1,
+            3,
+            4
+          ],
+          "privateHistory": true,
+          "modelQueries": 0,
+          "pending": 0,
+          "expiredRejected": true,
+          "reloginRejected": true,
+          "lostAcknowledgmentReadOnlyRecovery": true
+        },
+        "garden": {
+          "planted": 2,
+          "wear": 2,
+          "gifts": 3,
+          "gross": [
+            5
+          ],
+          "net": [
+            4
+          ],
+          "receipts": 3,
+          "pending": 0,
+          "world": {
+            "ages": [
+              7,
+              0
+            ],
+            "remainingCarrots": 0,
+            "hoe": 1,
+            "wear": 2
+          }
+        },
+        "garden-care": {
+          "planted": 0,
+          "wear": -1,
+          "gifts": 0,
+          "gross": [
+            4,
+            5,
+            4,
+            3
+          ],
+          "net": [
+            3,
+            4,
+            3,
+            2
+          ],
+          "receipts": 4,
+          "pending": 0,
+          "world": {
+            "ages": [
+              7
+            ],
+            "remainingCarrots": 0,
+            "hoe": 0,
+            "wear": null
+          }
+        }
+      }
+    },
+    "breadAdviceComparedWithJar": {
+      "seed": 150018,
+      "samples": 100000,
+      "rejected": 80733,
+      "positive": 11461,
+      "ready": 7806,
+      "maxFloor": 6251,
+      "insufficientSpace": 19067,
+      "bagFull": 12540,
+      "crossMidnightRejected": true,
+      "clockReversalRejected": true
+    },
+    "breadCapacityFixture": {
+      "full": 0,
+      "cleared": 1600,
+      "bag": 2240
+    },
+    "gardenBudget": {
+      "releaseJarOnBothPlatforms": true,
+      "differentTimeZones": true,
+      "seed": 160018,
+      "streams": 6000,
+      "quotes": 240000,
+      "accepted": 94835,
+      "denied": 145165,
+      "plantings": 5892,
+      "nextDay": 38017,
+      "dailyRejections": 2678,
+      "totalRejections": 2785,
+      "reversals": 18941
+    },
+    "gardenComparison": {
+      "seed": 160017,
+      "samples": 4000,
+      "reachable": 689,
+      "visits": 301,
+      "detours": 420
+    },
+    "dashboard": {
+      "desktop": true,
+      "mobileCssWidths": [
+        320,
+        390
+      ],
+      "pendingIdVisible": true,
+      "verifiedReceiptKeptTogether": true,
+      "testData": "synthetic"
+    },
+    "ordersCheckedAgainstFabric": {
+      "orders": {
+        "matchedReceipts": 3,
+        "quantities": [
+          1,
+          2,
+          8
+        ],
+        "outstanding": 0
+      },
+      "session": {
+        "matchedReceipts": 1,
+        "quantities": [
+          2
+        ],
+        "outstanding": 0
+      }
+    },
+    "gardenProofMutations": {
+      "actualReplays": 12,
+      "missingField": 444,
+      "alteredTerms": 252,
+      "invalidEnvelope": 84,
+      "invalidAccounting": 18111,
+      "acceptedAccounting": 33
+    },
+    "fixtureDatabases": {
+      "fixtures": 55,
+      "sqliteFiles": 87,
+      "integrityCheck": "ok",
+      "foreignKeyViolations": 0,
+      "unexpectedPendingActions": 0,
+      "preexistingPendingDeposit": {
+        "version": "0.8.0",
+        "orders": 1,
+        "copies": 3,
+        "quantity": 2
+      },
+      "unsettledHandoffs": 0,
+      "unsettledGardenWork": 0
+    }
+  },
+  "isolated": {
+    "passed": [
+      "e2e:garden",
+      "e2e:garden-care",
+      "e2e:upgrade-v0150",
+      "e2e:survival --refill",
+      "e2e:camp-handoff",
+      "e2e:camp-occupied",
+      "e2e:camp-light",
+      "e2e:cooperation",
+      "e2e:survival",
+      "e2e:camp-supply",
+      "e2e:handoff-model",
+      "e2e --base",
+      "e2e:foraging",
+      "e2e:food-choice",
+      "e2e:handoff",
+      "e2e:camp-tool",
+      "e2e:upgrade-v0140",
+      "e2e:route-memory",
+      "e2e:camp-cursor",
+      "e2e:pilot",
+      "e2e:shelter-rollback",
+      "e2e:camp",
+      "e2e:upgrade-v0130",
+      "e2e:session",
+      "e2e:shelter",
+      "e2e:survival --with-pilot",
+      "e2e:orders",
+      "e2e:restock",
+      "e2e:duty-model",
+      "e2e:spatial",
+      "e2e:spatial-steps",
+      "e2e:guide-terrain",
+      "e2e:duty-reconnect",
+      "e2e:dialogue",
+      "e2e:dialogue-recovery",
+      "e2e:guide",
+      "e2e:work-model",
+      "e2e:patrol",
+      "e2e:exploration",
+      "e2e:work-choice",
+      "e2e:duty",
+      "e2e --placement",
+      "e2e:upgrade-v0120",
+      "e2e:remainder"
+    ],
+    "additionalUpgradeFixtures": [
+      "e2e:upgrade-v0111",
+      "e2e:upgrade-v0110",
+      "e2e:upgrade-v0101",
+      "e2e:upgrade-v091",
+      "e2e:upgrade-v080",
+      "e2e:upgrade-v070",
+      "e2e:upgrade-v060",
+      "e2e:upgrade-v050",
+      "e2e:upgrade-v040",
+      "e2e:upgrade-v030",
+      "e2e:upgrade"
+    ],
+    "camp": {
+      "camp": {
+        "sameOrder": true,
+        "restoredDeadline": true,
+        "automaticReviews": 1,
+        "steps": 75,
+        "fromBreadOnly": false,
+        "logs": 1,
+        "coal": 0,
+        "doorsCrafted": 3,
+        "doorInstalled": 1,
+        "placements": 57,
+        "torches": 1,
+        "privateQueries": [
+          "local",
+          "model"
+        ],
+        "midnightLightAndDoor": true,
+        "recordedIntervalsMs": [
+          30291
+        ],
+        "acceptedSites": [
+          0,
+          1
+        ],
+        "picksCrafted": 0,
+        "pending": 0,
+        "preparation": {
+          "requiredPlanks": 61,
+          "planksPerLog": 4,
+          "plankBatches": 16,
+          "harvest": {
+            "oak_log": 1,
+            "coal_ore": 0
+          },
+          "modelSelected": true,
+          "actualPlankBatches": 16
+        }
+      },
+      "camp-supply": {
+        "sameOrder": true,
+        "restoredDeadline": true,
+        "automaticReviews": 1,
+        "steps": 99,
+        "fromBreadOnly": true,
+        "logs": 17,
+        "coal": 1,
+        "doorsCrafted": 3,
+        "doorInstalled": 1,
+        "placements": 57,
+        "torches": 1,
+        "privateQueries": [
+          "local",
+          "model"
+        ],
+        "midnightLightAndDoor": true,
+        "recordedIntervalsMs": [
+          30232
+        ],
+        "acceptedSites": [
+          0,
+          1
+        ],
+        "picksCrafted": 1,
+        "pending": 0,
+        "preparation": {
+          "requiredPlanks": 66,
+          "planksPerLog": 4,
+          "plankBatches": 17,
+          "harvest": {
+            "oak_log": 17,
+            "coal_ore": 1
+          },
+          "modelSelected": true,
+          "actualPlankBatches": 17
+        },
+        "toolDriftInjected": false,
+        "reconnectedBeforeCoalDig": false,
+        "workstationDistanceSquared": [
+          2,
+          2
+        ]
+      },
+      "camp-occupied": {
+        "sameOrder": true,
+        "restoredDeadline": true,
+        "automaticReviews": 2,
+        "steps": 75,
+        "fromBreadOnly": false,
+        "logs": 1,
+        "coal": 0,
+        "doorsCrafted": 3,
+        "doorInstalled": 1,
+        "placements": 57,
+        "torches": 1,
+        "privateQueries": [
+          "local",
+          "model"
+        ],
+        "midnightLightAndDoor": true,
+        "recordedIntervalsMs": [
+          30172,
+          300186
+        ],
+        "acceptedSites": [
+          0,
+          0,
+          1
+        ],
+        "picksCrafted": 0,
+        "pending": 0,
+        "preparation": {
+          "requiredPlanks": 61,
+          "planksPerLog": 4,
+          "plankBatches": 16,
+          "harvest": {
+            "oak_log": 1,
+            "coal_ore": 0
+          },
+          "modelSelected": true,
+          "actualPlankBatches": 16
+        },
+        "occupiedBeforeAndDuring": true,
+        "pausedAfterPlacements": 2,
+        "explicitResume": true
+      },
+      "camp-tool": {
+        "sameOrder": true,
+        "restoredDeadline": true,
+        "automaticReviews": 1,
+        "steps": 99,
+        "fromBreadOnly": true,
+        "logs": 17,
+        "coal": 1,
+        "doorsCrafted": 3,
+        "doorInstalled": 1,
+        "placements": 57,
+        "torches": 1,
+        "privateQueries": [
+          "local",
+          "model"
+        ],
+        "midnightLightAndDoor": true,
+        "recordedIntervalsMs": [
+          30334
+        ],
+        "acceptedSites": [
+          0,
+          1
+        ],
+        "picksCrafted": 1,
+        "pending": 0,
+        "preparation": {
+          "requiredPlanks": 66,
+          "planksPerLog": 4,
+          "plankBatches": 17,
+          "harvest": {
+            "oak_log": 17,
+            "coal_ore": 1
+          },
+          "modelSelected": true,
+          "actualPlankBatches": 17
+        },
+        "toolDriftInjected": true,
+        "reconnectedBeforeCoalDig": true,
+        "workstationDistanceSquared": [
+          2,
+          2
+        ]
+      },
+      "camp-light": {
+        "sameOrder": true,
+        "restoredDeadline": true,
+        "automaticReviews": 2,
+        "steps": 75,
+        "fromBreadOnly": false,
+        "logs": 1,
+        "coal": 0,
+        "doorsCrafted": 3,
+        "doorInstalled": 1,
+        "placements": 57,
+        "torches": 1,
+        "privateQueries": [
+          "local",
+          "local",
+          "model"
+        ],
+        "midnightLightAndDoor": true,
+        "recordedIntervalsMs": [
+          30109,
+          305997
+        ],
+        "acceptedSites": [
+          0,
+          1,
+          1
+        ],
+        "picksCrafted": 0,
+        "pending": 0,
+        "preparation": {
+          "requiredPlanks": 61,
+          "planksPerLog": 4,
+          "plankBatches": 16,
+          "harvest": {
+            "oak_log": 1,
+            "coal_ore": 0
+          },
+          "modelSelected": true,
+          "actualPlankBatches": 16
+        },
+        "heldWithoutSupply": true,
+        "postDelayTorch": 1,
+        "manualResume": false
+      },
+      "camp-cursor": {
+        "sameOrder": true,
+        "restoredDeadline": true,
+        "automaticReviews": 1,
+        "steps": 75,
+        "fromBreadOnly": false,
+        "logs": 1,
+        "coal": 0,
+        "doorsCrafted": 3,
+        "doorInstalled": 1,
+        "placements": 57,
+        "torches": 1,
+        "privateQueries": [
+          "local",
+          "model"
+        ],
+        "midnightLightAndDoor": true,
+        "recordedIntervalsMs": [
+          30483
+        ],
+        "acceptedSites": [
+          0,
+          1
+        ],
+        "picksCrafted": 0,
+        "pending": 0,
+        "preparation": {
+          "requiredPlanks": 61,
+          "planksPerLog": 4,
+          "plankBatches": 16,
+          "harvest": {
+            "oak_log": 1,
+            "coal_ore": 0
+          },
+          "modelSelected": true,
+          "actualPlankBatches": 16
+        },
+        "lostCursorUpdateInjected": true,
+        "confirmedStack": 4,
+        "plankBatches": 16,
+        "remainingPlanks": 3,
+        "reconnectedToReconcile": false
+      },
+      "camp-handoff": {
+        "sameOrder": true,
+        "restoredDeadline": true,
+        "automaticReviews": 2,
+        "steps": 75,
+        "fromBreadOnly": false,
+        "logs": 1,
+        "coal": 0,
+        "doorsCrafted": 3,
+        "doorInstalled": 1,
+        "placements": 57,
+        "torches": 1,
+        "privateQueries": [
+          "local",
+          "local",
+          "model"
+        ],
+        "midnightLightAndDoor": true,
+        "recordedIntervalsMs": [
+          30285,
+          300742
+        ],
+        "acceptedSites": [
+          0,
+          1,
+          1
+        ],
+        "picksCrafted": 0,
+        "pending": 0,
+        "preparation": {
+          "requiredPlanks": 61,
+          "planksPerLog": 4,
+          "plankBatches": 16,
+          "harvest": {
+            "oak_log": 1,
+            "coal_ore": 0
+          },
+          "modelSelected": true,
+          "actualPlankBatches": 16
+        },
+        "confirmedTransfers": [
+          {
+            "item": "torch",
+            "count": 1,
+            "recovered": false
+          }
+        ],
+        "heldAfter": 1,
+        "receiptLinkedToOriginalOrder": true,
+        "waitedForOriginalDeadline": true,
+        "manualResume": false
+      }
+    },
+    "craftRemainder": {
+      "plankBatches": 3,
+      "heldLogs": 6,
+      "serverVerifiedLogsAfterPick": 5,
+      "tableDebitedBeforeNextRecipe": true,
+      "disconnectedWhileCrafting": false,
+      "pending": 0
+    },
+    "shelterInterruption": {
+      "beforeCommit": true,
+      "afterCommit": true,
+      "firstTorchSettledOnce": true,
+      "independentChecks": 2
+    },
+    "upgrade-v0150": {
+      "schema": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "preservedPlaces": 2,
+      "preservedPrivateRoutes": 1,
+      "initialPublicEdges": 0,
+      "initialLandmarks": 3,
+      "preservedGoals": 3,
+      "preservedOrderReferences": 1,
+      "box": 6,
+      "restockUsed": 2,
+      "restockRemaining": 2
+    },
+    "upgrade-v0140": {
+      "schema": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "preservedPlaces": 2,
+      "preservedPrivateRoutes": 1,
+      "initialPublicEdges": 0,
+      "initialLandmarks": 3,
+      "preservedGoals": 3,
+      "preservedOrderReferences": 1,
+      "box": 6,
+      "restockUsed": 2,
+      "restockRemaining": 2
+    },
+    "upgrade-v0130": {
+      "schema": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "preservedPlaces": 2,
+      "preservedPrivateRoutes": 1,
+      "initialPublicEdges": 0,
+      "initialLandmarks": 3,
+      "preservedGoals": 3,
+      "preservedOrderReferences": 1,
+      "box": 6,
+      "restockUsed": 2,
+      "restockRemaining": 2
+    },
+    "upgrade-v0120": {
+      "schema": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "preservedPlaces": 2,
+      "preservedPrivateRoutes": 1,
+      "initialPublicEdges": 0,
+      "initialLandmarks": 3,
+      "preservedGoals": 3,
+      "preservedOrderReferences": 1,
+      "box": 6,
+      "restockUsed": 2,
+      "restockRemaining": 2
+    },
+    "survival": {
+      "claimed": 4,
+      "plainLeft": 4,
+      "claims": 1,
+      "recovered": true,
+      "dayUsed": 4,
+      "delivered": 2,
+      "orderContinuity": true,
+      "questionModel": "deepseek-flash",
+      "modelReply": true,
+      "meal": {
+        "before": 16,
+        "after": 20
+      },
+      "retreat": {
+        "spent": 1,
+        "moved": 1
+      }
+    },
+    "routeChoices": [
+      {
+        "stock": 1,
+        "first": "light",
+        "actual": 2,
+        "light": 13
+      },
+      {
+        "stock": 0,
+        "first": "restock",
+        "actual": 1,
+        "light": 13
+      }
+    ],
+    "detours": [
+      {
+        "cargo": false,
+        "walked": 7
+      },
+      {
+        "cargo": true,
+        "walked": 7
+      }
+    ],
+    "guideTerrain": {
+      "verifiedMoves": 40,
+      "failedMoves": 0,
+      "walked": 44,
+      "litterCells": 11,
+      "sandDepth": 3,
+      "surfaceUnchanged": true,
+      "charges": 0,
+      "verifiedSavedRoute": true,
+      "publicApproachSteps": 5,
+      "witnessReceivedReport": false
+    },
+    "cooperation": {
+      "model": "deepseek-flash",
+      "nonOp": true,
+      "giftDelta": 1,
+      "workerDeposits": [
+        1,
+        1
+      ],
+      "closingStock": 3,
+      "light": 7,
+      "identifiedSourceVerified": true,
+      "twoLogins": true,
+      "sharedVisitAndDesignationPresent": true,
+      "privateLightReply": true
+    },
+    "guide": {
+      "model": "deepseek-flash",
+      "nonAdmin": true,
+      "authenticatedSessions": 5,
+      "witnessReceivedPrivateMessages": false,
+      "autoResumed": false
+    },
+    "dialogue": {
+      "dialogue": {
+        "model": "deepseek-flash",
+        "decisions": [
+          "create",
+          "revise",
+          "history",
+          "stock"
+        ],
+        "verifiedCrafts": 1,
+        "chestBeforeWithdrawal": 1,
+        "chestAfterWithdrawal": 0
+      },
+      "dialogue-recovery": {
+        "model": "dialogue-fixture",
+        "decisions": [
+          "create",
+          "revise",
+          "history",
+          "stock"
+        ],
+        "verifiedCrafts": 1,
+        "chestBeforeWithdrawal": 1,
+        "chestAfterWithdrawal": 0
+      }
+    },
+    "workChoice": [
+      {
+        "model": "deepseek-flash",
+        "firstAction": "getInventory",
+        "selectedExecuted": true,
+        "changedOrder": false
+      },
+      {
+        "model": "controlled",
+        "firstAction": "collectBlock",
+        "selectedExecuted": true,
+        "changedOrder": true
+      }
+    ],
+    "dutyModel": {
+      "state": "succeeded",
+      "harvest": {
+        "oak_log": 0,
+        "coal": 0
+      },
+      "planSources": [
+        "model",
+        "model"
+      ],
+      "light": 13
+    },
+    "spatial": {
+      "directionalReuse": true,
+      "passiveInvalidation": true,
+      "detour": true,
+      "verifiedReopening": true,
+      "nativePath": {
+        "movements": 1,
+        "sharedSuffix": 7,
+        "outsideApproach": 0,
+        "stock": 4,
+        "receiptSizes": [
+          2,
+          2,
+          2
+        ]
+      },
+      "interruptedApproach": {
+        "stepsBeforeInterruption": 6,
+        "creditedArrival": false,
+        "settledOnce": true,
+        "unfinishedTrips": 0,
+        "nextShipmentFromNewOrigin": true
+      },
+      "verifiedSteps": {
+        "movements": 15,
+        "sharedSuffix": 7,
+        "outsideApproach": 0,
+        "stock": 4,
+        "receiptSizes": [
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    "pilot": {
+      "state": "succeeded",
+      "placed": 57,
+      "independentInspection": true,
+      "midnightLightAtLeast": 10,
+      "playerFenceInvalidatedPermit": true,
+      "replayedStart": true,
+      "preparation": {
+        "requiredPlanks": 55,
+        "planksPerLog": 4,
+        "plankBatches": 14,
+        "harvest": {
+          "oak_log": 0,
+          "coal_ore": 0
+        },
+        "modelSelected": true,
+        "actualPlankBatches": 14
+      },
+      "logsHarvested": 0,
+      "coalHarvested": 0,
+      "remainingPlanks": 1,
+      "remainingLogs": 2
+    },
+    "protectedSurvival": {
+      "pilotRadius": 96,
+      "spawnProtection": 16,
+      "registeredApproach": true,
+      "supplyApproach": {
+        "steps": 40,
+        "distance": 44
+      },
+      "claims": 1,
+      "claimed": 4,
+      "plainLeft": 4,
+      "dayUsed": 4,
+      "delivered": 2,
+      "orderContinuity": true,
+      "pairedRestart": true,
+      "questionModel": "deepseek-flash",
+      "modelReply": true,
+      "meal": {
+        "before": 16,
+        "after": 20
+      },
+      "retreat": {
+        "cause": "敌对生物",
+        "spent": 1,
+        "moved": 1
+      }
+    },
+    "patrol": {
+      "recoveredOriginalBatch": true,
+      "verifiedMeals": 5,
+      "deposited": 2,
+      "verifiedDeposits": 1,
+      "cargoTripsLeft": 0,
+      "pending": 0,
+      "controlledLandings": {
+        "chargedHarvests": 3,
+        "firstLeftOnGround": 3,
+        "firstCredited": 0,
+        "verifiedInventory": [
+          2,
+          5
+        ]
+      },
+      "hungerAtCompletionPeakAndResult": [
+        [
+          18,
+          20,
+          20
+        ],
+        [
+          19,
+          20,
+          20
+        ],
+        [
+          17,
+          19,
+          19
+        ],
+        [
+          19,
+          20,
+          20
+        ],
+        [
+          19,
+          20,
+          20
+        ]
+      ]
+    },
+    "session": {
+      "authenticatedWake": true,
+      "completedOriginalOrder": true,
+      "deposited": 2,
+      "debited": 2,
+      "verifiedDeposits": 1,
+      "verifiedGifts": 1,
+      "pending": 0
+    },
+    "emptyAndRefill": {
+      "adminOnly": true,
+      "respondedToInquiry": true,
+      "shortageStated": true,
+      "initialStock": 0,
+      "initialUsed": 0,
+      "remainedAtStart": true,
+      "stockBefore": [
+        5,
+        12
+      ],
+      "claimSizes": [
+        1,
+        3
+      ],
+      "stockAfter": [
+        4,
+        9
+      ],
+      "dayUsed": 4,
+      "remainingToday": 0,
+      "claims": 2,
+      "pendingAfter": 0,
+      "modelReply": true,
+      "model": "deepseek-flash"
+    },
+    "foraging": {
+      "harvests": [
+        {
+          "distance": 3,
+          "picked": 3,
+          "reused": false
+        },
+        {
+          "distance": 3,
+          "picked": 2,
+          "reused": true
+        }
+      ],
+      "obstructedBushSkipped": true,
+      "restart": true,
+      "pending": 0,
+      "noThirdHarvest": true,
+      "forcedFarSidePickup": true
+    },
+    "food-choice": {
+      "harvests": [
+        {
+          "distance": 3,
+          "picked": 1,
+          "reused": false
+        },
+        {
+          "distance": 3,
+          "picked": 2,
+          "reused": true
+        }
+      ],
+      "obstructedBushSkipped": true,
+      "restart": true,
+      "pending": 0,
+      "closerBreadSelected": true,
+      "claimed": 1,
+      "chestBefore": 8,
+      "chestAfter": 7
+    },
+    "handoff": {
+      "confirmedTransfers": [
+        {
+          "item": "bread",
+          "count": 2,
+          "recovered": false
+        },
+        {
+          "item": "bread",
+          "count": 1,
+          "recovered": true
+        }
+      ],
+      "hand": [
+        6,
+        4,
+        3
+      ],
+      "servings": [
+        1,
+        3,
+        4
+      ],
+      "privateHistory": true,
+      "modelQueries": 0,
+      "pending": 0,
+      "expiredRejected": true,
+      "reloginRejected": true,
+      "lostAcknowledgmentReadOnlyRecovery": true
+    },
+    "handoff-model": {
+      "confirmedTransfers": [
+        {
+          "item": "bread",
+          "count": 2,
+          "recovered": false
+        },
+        {
+          "item": "bread",
+          "count": 1,
+          "recovered": true
+        }
+      ],
+      "hand": [
+        6,
+        4,
+        3
+      ],
+      "servings": [
+        1,
+        3,
+        4
+      ],
+      "privateHistory": true,
+      "modelQueries": 2,
+      "pending": 0,
+      "expiredRejected": true,
+      "reloginRejected": true,
+      "lostAcknowledgmentReadOnlyRecovery": true
+    },
+    "earlierUpgrades": [
+      {
+        "version": "0.11.1",
+        "upgrade": true,
+        "rollback": true,
+        "schema": [
+          11,
+          12,
+          12,
+          11
+        ],
+        "retryDeposit": false
+      },
+      {
+        "version": "0.11.0",
+        "upgrade": true,
+        "rollback": true,
+        "schema": [
+          11,
+          12,
+          12,
+          11
+        ],
+        "retryDeposit": false
+      },
+      {
+        "version": "0.10.1",
+        "upgrade": true,
+        "rollback": true,
+        "schema": [
+          10,
+          12,
+          12,
+          10
+        ],
+        "retryDeposit": false
+      },
+      {
+        "version": "0.9.1",
+        "upgrade": true,
+        "rollback": true,
+        "schema": [
+          9,
+          12,
+          12,
+          9
+        ],
+        "retryDeposit": false
+      },
+      {
+        "version": "0.8.0",
+        "upgrade": true,
+        "rollback": true
+      },
+      {
+        "version": "0.7.0",
+        "upgrade": true,
+        "rollback": true
+      },
+      {
+        "version": "0.6.0",
+        "upgrade": true,
+        "rollback": true
+      },
+      {
+        "version": "0.5.0",
+        "upgrade": true,
+        "rollback": true
+      },
+      {
+        "version": "0.4.0",
+        "upgrade": true,
+        "rollback": true,
+        "receiptAndPendingOrder": true
+      },
+      {
+        "version": "0.3.0",
+        "upgrade": true,
+        "rollback": true,
+        "receiptAndPendingOrder": true
+      },
+      {
+        "version": "0.2.0",
+        "upgrade": true,
+        "rollback": true,
+        "receiptAndPendingOrder": true
+      }
+    ],
+    "garden": {
+      "planted": 2,
+      "wear": 2,
+      "gifts": 3,
+      "gross": [
+        3
+      ],
+      "net": [
+        2
+      ],
+      "receipts": 3,
+      "pending": 0,
+      "world": {
+        "ages": [
+          7,
+          0
+        ],
+        "remainingCarrots": 0,
+        "hoe": 1,
+        "wear": 2
+      },
+      "inviteOnly": true,
+      "onlyReservedSeed": true,
+      "thirdPlotRejected": true,
+      "receiptRecoveredOnce": true,
+      "revokedStayedMature": true,
+      "serverOnlyHold": true,
+      "ledgerMismatchHeld": true
+    },
+    "garden-care": {
+      "planted": 0,
+      "wear": -1,
+      "gifts": 0,
+      "gross": [
+        3,
+        4,
+        4,
+        2
+      ],
+      "net": [
+        2,
+        3,
+        3,
+        1
+      ],
+      "receipts": 4,
+      "pending": 0,
+      "world": {
+        "ages": [
+          7
+        ],
+        "remainingCarrots": 0,
+        "hoe": 0,
+        "wear": null
+      },
+      "privateModelQuery": true,
+      "fifthPlantLeftMature": true,
+      "serverAndAgentRestart": true,
+      "reloginRejected": true,
+      "cropRemovedPaused": true,
+      "fullDryOccupiedWait": true
+    },
+    "supplementaryGardenTrials": {
+      "observedGrowth": {
+        "growth": {
+          "observations": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            0
+          ],
+          "gross": 4,
+          "net": 3
+        },
+        "meal": {
+          "before": 16,
+          "after": 19,
+          "left": 2,
+          "harvests": 1,
+          "age": 0,
+          "pending": false
+        },
+        "randomTickSpeed": 180,
+        "world": {
+          "ages": [
+            0
+          ],
+          "remainingCarrots": 2,
+          "hoe": 1,
+          "wear": 1
+        }
+      },
+      "delayedProof": {
+        "aimShiftRejected": true,
+        "removedAdminRejected": true,
+        "expiredAfterSeconds": 31,
+        "missingProofHeld": true,
+        "alteredProofHeld": true,
+        "reloadedOriginal": true,
+        "harvests": 1,
+        "reads": 3,
+        "planted": 1,
+        "workPosts": 2,
+        "unsettled": 0,
+        "world": {
+          "ages": [
+            0
+          ],
+          "remainingCarrots": 3,
+          "hoe": 1,
+          "wear": 1
+        }
+      },
+      "separatedPlots": {
+        "refusedOnInjury": {
+          "plantedSlot": null,
+          "health": 9,
+          "food": 0,
+          "retainedSeeds": 1,
+          "toolWear": 0,
+          "firstUnchanged": true
+        },
+        "afterSynchronizedClear": {
+          "plantedSlot": 2,
+          "health": 20,
+          "food": 16,
+          "retainedSeeds": 0,
+          "toolWear": 1,
+          "firstUnchanged": true
+        },
+        "separation": 7,
+        "firstRevoked": true,
+        "excessSeedRejected": true
+      }
+    }
+  }
+}
