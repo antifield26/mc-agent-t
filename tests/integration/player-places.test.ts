@@ -252,6 +252,134 @@ test("one joint arrival needs two simultaneous same-dimension positions, not a p
   expect(f.send(recall, { owner: second })).toContain("还没有");
 });
 
+async function visit(f: ReturnType<typeof harness>, x: number, time = 1) {
+  const sample = vi.spyOn(f.host.session, "placeWitness").mockReturnValue({
+    time,
+    world: cfg.world,
+    dimension: "overworld",
+    at: at(x),
+    players: [
+      {
+        uuid: owner,
+        session,
+        name: "First",
+        at: at(x),
+        dimension: "overworld",
+        hungry: false,
+      },
+    ],
+  });
+  await f.host.places.flush(f.signal);
+  sample.mockRestore();
+}
+
+test("explicit recall distinguishes a pointed cell from a joint visit on the same route", async () => {
+  const f = harness();
+  f.send({ action: "identify", reference: "pointed" });
+  await visit(f, 2);
+  const light = f.send(
+    {
+      action: "light",
+      reference: "previous",
+      source: "together",
+      name: "桥头",
+    },
+    { text: "上次我指的那儿，现在还暗吗？", session: randomUUID() },
+  );
+  expect(light).toContain("按你上次亲自指认的位置，「桥头」");
+  expect(
+    f.store.db.prepare("SELECT cell FROM place_questions").get()?.cell,
+  ).toBe("1/69/1");
+  const together = f.send(
+    { action: "where", reference: "previous", source: "identified" },
+    { text: "上次咱俩一起到过的是哪里？" },
+  );
+  expect(together).toContain("我们一起到过「桥头」 overworld (2, 69, 1)");
+  expect(f.host.goals.size).toBe(0);
+});
+
+test("an explicit source never falls back to another player's memory, another kind of evidence or a public name", async () => {
+  const f = harness();
+  await visit(f, 2);
+  f.send({ action: "identify", reference: "pointed" }, { owner: second });
+  for (const reference of ["previous", "named"] as const) {
+    expect(
+      f.send(
+        { action: "light", reference, name: "桥头", source: "together" },
+        { text: "我之前给你指过的桥头还暗吗？" },
+      ),
+    ).toContain("还没有能确定的地点");
+    expect(
+      f.send(
+        { action: "where", reference, name: "桥头", source: "identified" },
+        { text: "我们上回一起去过的桥头在哪？", owner: second },
+      ),
+    ).toContain("还没有能确定的地点");
+  }
+  expect(
+    f.store.db.prepare("SELECT count(*) n FROM place_questions").get()?.n,
+  ).toBe(0);
+  expect(f.host.goals.size).toBe(0);
+});
+
+test("choosing among joint visits must not write a new pointed cell into the earlier record", async () => {
+  const f = harness();
+  f.send({ action: "identify", reference: "pointed" });
+  await visit(f, 2);
+  await visit(f, -2, 2);
+  const rows = () =>
+    f.store.db
+      .prepare(
+        "SELECT place,pointed,visited FROM player_places ORDER BY place_key",
+      )
+      .all();
+  const before = rows();
+  const pick = f.send(
+    { action: "where", reference: "previous", source: "together" },
+    { text: "咱们之前一起去过哪儿？" },
+  );
+  expect(pick).toContain("哪一处");
+  expect(
+    f.send({ action: "choose", reference: "named", name: "桥头" }),
+  ).toContain("(2, 69, 1)");
+  expect(rows()).toEqual(before);
+  expect(
+    f.send({ action: "where", reference: "previous", source: "identified" }),
+  ).toContain("(1, 69, 1)");
+});
+
+test("a name inferred by the model cannot skip disambiguation of two distinct designations", async () => {
+  const f = harness();
+  f.send({ action: "identify", reference: "pointed" });
+  f.send({ action: "identify", reference: "feet" });
+  const reply = f.send(
+    { action: "light", reference: "named", name: "桥头", source: "together" },
+    { text: "上次我指着的那个地方是不是还很暗？" },
+  );
+  expect(reply).toContain("哪一处");
+  expect(reply).toContain("桥头");
+  expect(reply).toContain("箱前小路");
+  expect(
+    f.store.db.prepare("SELECT count(*) n FROM place_questions").get()?.n,
+  ).toBe(0);
+  expect(f.host.goals.size).toBe(0);
+});
+
+test("mixed references ask privately instead of assuming which location to measure", async () => {
+  const f = harness();
+  f.send({ action: "identify", reference: "pointed" });
+  await visit(f, -2);
+  const reply = f.send(
+    { action: "light", reference: "previous", source: "identified" },
+    { text: "上次我指过的还是我们一起去过的那儿比较暗？" },
+  );
+  expect(reply).toContain("想查");
+  expect(
+    f.store.db.prepare("SELECT count(*) n FROM place_questions").get()?.n,
+  ).toBe(0);
+  expect(f.host.goals.size).toBe(0);
+});
+
 test("a pending light question cannot move the worker and only a new authorized passing reading reaches its owner after restart", async () => {
   const path = testDb(),
     f = harness(path);

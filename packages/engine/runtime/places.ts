@@ -1,6 +1,7 @@
 import type { Config } from "../config.ts";
 import { distance, same, type Pos } from "../contracts.ts";
 import {
+  bindRecallSource,
   bindSpokenAlias,
   type PlaceDecision,
   type PlaceScene,
@@ -410,7 +411,10 @@ export class PlaceMemory {
     if (u.scene && u.scene.world !== this.world)
       return "无法核实发话时的世界。";
     const source = this.pending(u);
-    let d = bindSpokenAlias(decision, u.text);
+    const recall = bindRecallSource(decision, u.text);
+    if (!recall)
+      return "你想查自己指认的位置，还是我们一起到过的地方？请再说一下。";
+    let d = bindSpokenAlias(recall, u.text);
     if (d.action === "guide") {
       const refusal = this.host.guide.refusal(u);
       if (refusal) return refusal;
@@ -503,8 +507,11 @@ export class PlaceMemory {
     );
     if (d.action === "remember" && !d.alias)
       return "你希望把这里记成什么名字？";
+    const readingMemory =
+      d.reference === "previous" &&
+      (d.action === "where" || d.action === "light");
     if (
-      selecting ||
+      (selecting && !readingMemory) ||
       d.action === "remember" ||
       (d.reference !== "previous" && d.action !== "where")
     ) {
