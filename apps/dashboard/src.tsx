@@ -175,7 +175,106 @@ function Camp({
     </section>
   );
 }
-function SelfCare({ data: s }: { data: Data["survival"] }) {
+const inBeijing = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+function Supplies({
+  data,
+  reason,
+}: {
+  data: Data["supplies"];
+  reason: string;
+}) {
+  const { stock, target, short, torch, decision, handoff, last } = data;
+  const pending = handoff.pending || handoff.blocked;
+  const receipt = last?.source === "handoff" && handoff.last?.recovered;
+  return (
+    <>
+      <div className="supply">
+        <div className="sectionHead">
+          <strong>随身口粮</strong>
+          <span>
+            {stock === null ? "未实测" : stock + " / " + target + " 份"}
+          </span>
+        </div>
+        {stock !== null && (
+          <progress
+            aria-label="口粮储备"
+            max={target}
+            value={Math.min(target, stock)}
+          />
+        )}
+        {stock !== null && (
+          <p>
+            {short ? "距储备目标还差 " + short + " 份" : "已达到储备目标"}
+            {torch ? " · 木屋还缺 1 支普通火把" : ""}
+          </p>
+        )}
+        {pending && <strong role="status">递交凭证待核，暂停收取</strong>}
+      </div>
+      {decision && decision.reason !== reason && (
+        <Field title="补给选择" value={decision.reason} />
+      )}
+      {decision && decision.distance !== undefined && (
+        <Field
+          title={decision.source === "berries" ? "采摘路程" : "到箱路程"}
+          value={
+            decision.distance === 0
+              ? "已在可操作位置"
+              : decision.distance + " 格（含升降）"
+          }
+        />
+      )}
+      {!!data.breadToAdd && decision?.source === "wait" && !pending && (
+        <Field
+          title="按近期箱存和额度"
+          value={"箱内再补 " + data.breadToAdd + " 个普通面包"}
+        />
+      )}
+      <Field
+        title="当面递交"
+        value={
+          pending
+            ? "等待核对"
+            : !handoff.enabled
+              ? "未开启"
+              : !handoff.connected
+                ? "等待服务端确认"
+                : !data.canMeet
+                  ? "暂不接收"
+                  : short || torch
+                    ? "需要本人逐次确认"
+                    : "暂无需求"
+        }
+      />
+      {handoff.pending && (
+        <Field title="待核编号" value={<code>{handoff.pending}</code>} />
+      )}
+      {last && (
+        <div className="lastSupply">
+          <small>上次补给 · 北京时间 {inBeijing.format(last.at)}</small>
+          <p>
+            {last.text}
+            {receipt ? " · 已核回执" : ""}
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+function SelfCare({
+  data: s,
+  supplies,
+}: {
+  data: Data["survival"];
+  supplies: Data["supplies"];
+}) {
   const { rations: r } = s;
   const recent = s.episode ?? s.lastRetreat;
   return (
@@ -185,10 +284,7 @@ function SelfCare({ data: s }: { data: Data["survival"] }) {
         <small>{s.online ? "现场" : "离线"}</small>
       </div>
       <Field title="当前安排" value={s.reason} />
-      <Field
-        title="随身口粮"
-        value={s.stock === null ? "未实测" : s.stock + " / " + s.target + " 份"}
-      />
+      <Supplies data={supplies} reason={s.reason} />
       {r.policy && (
         <Field
           title="指定共用箱"
@@ -615,7 +711,9 @@ function App() {
             <code>{w.online ? w.entities.length : "—"}</code>
           </div>
         </section>
-        {data.survival.enabled && <SelfCare data={data.survival} />}
+        {data.survival.enabled && (
+          <SelfCare data={data.survival} supplies={data.supplies} />
+        )}
         <Camp
           data={data.camp}
           busy={busy}

@@ -63,6 +63,7 @@ export function reserved(item: string, goals: readonly Goal[]) {
       )
         amount += g.order.count;
       if (item === "oak_log" && g.restock) amount += g.restock.allocated;
+      if (item === "torch" && g.shelter?.torchHandoff) amount++;
       if (
         g.shelter?.started &&
         [
@@ -81,6 +82,33 @@ export function reserved(item: string, goals: readonly Goal[]) {
   return amount;
 }
 
+// A write with an uncertain outcome continues to use the original limit.
+export function dutyBudget(
+  policy: PatrolPolicy,
+  kind: Candidate["kind"],
+  goals: readonly Goal[],
+) {
+  const prior = goals.filter(
+    (g) =>
+      g.world === policy.world &&
+      g.maintenance?.policy === policy.id &&
+      g.maintenance.kind === kind,
+  );
+  const cap =
+    policy.limits[
+      kind === "food"
+        ? "berryBushes"
+        : kind === "road"
+          ? "cobblestone"
+          : "torch"
+    ];
+  return {
+    prior,
+    remaining:
+      cap - prior.filter((g) => g.maintenance!.stage !== "planned").length,
+  };
+}
+
 // Coordinates are identified from the authorized walking route; no new area can be supplied by a model.
 export function survey(
   policy: PatrolPolicy,
@@ -91,6 +119,8 @@ export function survey(
   berries?: readonly Pos[],
 ) {
   const options: Candidate[] = [];
+  const budgets = new Map<Candidate["kind"], ReturnType<typeof dutyBudget>>();
+  const seen = new Set<string>();
   const area = policy.zone,
     version = policyVersion(policy);
   if (
@@ -120,24 +150,11 @@ export function survey(
           ? "cobblestone"
           : "torch";
     const key = kind + "/" + [at.x, at.y, at.z].join(",");
-    if (options.some((c) => c.key === key)) return;
-    const prior = goals.filter(
-      (g) =>
-        g.world === w.world &&
-        g.maintenance?.policy === policy.id &&
-        g.maintenance.kind === kind,
-    );
-    const cap =
-      policy.limits[
-        kind === "food"
-          ? "berryBushes"
-          : item === "torch"
-            ? "torch"
-            : "cobblestone"
-      ];
-    // An uncertain write continues to consume its authorization until reconciled.
-    if (prior.filter((g) => g.maintenance!.stage !== "planned").length >= cap)
-      return;
+    if (seen.has(key)) return;
+    const budget = budgets.get(kind) ?? dutyBudget(policy, kind, goals);
+    budgets.set(kind, budget);
+    if (budget.remaining <= 0) return;
+    const { prior } = budget;
     if (
       prior.some(
         (g) =>
@@ -154,6 +171,7 @@ export function survey(
       return;
     if (kind === "road" && (w.inventory[item] ?? 0) <= reserved(item, goals))
       return;
+    seen.add(key);
     options.push({
       policy: policy.id,
       policyVersion: version,

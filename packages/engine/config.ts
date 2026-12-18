@@ -125,6 +125,7 @@ export function config(env: NodeJS.ProcessEnv) {
         .default(3181),
       AUTONOMY: flag,
       SELF_CARE: flag,
+      CAMP_HANDOFF: flag,
       RATION_POLICY: z.string().optional(),
       EXPERIMENT_RESTOCK_LIGHT: flag,
       DB_PATH: z.string().default("data/agent.sqlite"),
@@ -297,6 +298,17 @@ export function config(env: NodeJS.ProcessEnv) {
     throw Error("Dynamic sessions require a Fabric bridge");
   if (parsed.PILOT_SITE_REVIEW && (!pilot || sessionMode !== "dynamic"))
     throw Error("PILOT_SITE_REVIEW requires SPAWN_PILOT and dynamic sessions");
+  if (
+    parsed.CAMP_HANDOFF &&
+    (!parsed.SELF_CARE ||
+      sessionMode !== "dynamic" ||
+      !zone ||
+      !parsed.MC_WORLD ||
+      (patrol && patrol.foodReserve !== 4))
+  )
+    throw Error(
+      "CAMP_HANDOFF requires self care, a dynamic session, a fixed world and zone, and a reserve of four",
+    );
   const rations = parsed.RATION_POLICY
     ? z
         .strictObject({

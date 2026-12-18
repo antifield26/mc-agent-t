@@ -313,40 +313,55 @@ test.each([
     }
   },
 );
-test("a source occupied on approach is rechecked without a write and another one feeds the original job", async () => {
-  const f = fixture();
-  const { a, s, db } = f;
-  const close = p(3),
-    other = p(-4);
-  a.set(close, bush);
-  a.set(other, bush);
-  const act = a.act.bind(a);
-  let moved = false;
-  vi.spyOn(a, "act").mockImplementation(async (...args) => {
-    const res = await act(...args);
-    if (!moved && args[0].id === "moveTo") {
-      moved = true;
-      a.world.entities = [{ at: close, name: "Traveller", kind: "player" }];
+test.each(["bush", "landing"])(
+  "a newly occupied %s is rechecked without a write and another bush feeds the worker",
+  async (occupied) => {
+    const f = fixture();
+    const { a, s, db } = f;
+    const close = p(3),
+      other = p(-4);
+    a.set(close, bush);
+    a.set(other, bush);
+    const act = a.act.bind(a);
+    let moved = false;
+    vi.spyOn(a, "act").mockImplementation(async (...args) => {
+      const res = await act(...args);
+      if (
+        !moved &&
+        args[0].id === "moveTo" &&
+        (occupied === "bush" || a.world.at.x === 2)
+      ) {
+        moved = true;
+        a.world.entities = [
+          {
+            at: occupied === "bush" ? close : a.world.at,
+            name: "Traveller",
+            kind: "player",
+          },
+        ];
+      }
+      return res;
+    });
+    try {
+      s.start();
+      await vi.waitFor(
+        () =>
+          expect(db.goals().some((g) => g.state === "succeeded")).toBe(true),
+        { timeout: 5500 },
+      );
+      const jobs = db.goals().filter((g) => g.maintenance);
+      expect(
+        jobs.find((g) => g.state === "cancelled")?.maintenance,
+      ).toMatchObject({ at: close, stage: "planned" });
+      expect(
+        jobs.find((g) => g.state === "succeeded")?.maintenance,
+      ).toMatchObject({ at: other, stage: "verified" });
+      expect(a.ripeBerry(close)).toBe(true);
+      expect(a.world.inventory.sweet_berries).toBe(1);
+      expect(db.ledger.pending()).toEqual([]);
+    } finally {
+      await f.close();
     }
-    return res;
-  });
-  try {
-    s.start();
-    await vi.waitFor(
-      () => expect(db.goals().some((g) => g.state === "succeeded")).toBe(true),
-      { timeout: 5500 },
-    );
-    const jobs = db.goals().filter((g) => g.maintenance);
-    expect(
-      jobs.find((g) => g.state === "cancelled")?.maintenance,
-    ).toMatchObject({ at: close, stage: "planned" });
-    expect(
-      jobs.find((g) => g.state === "succeeded")?.maintenance,
-    ).toMatchObject({ at: other, stage: "verified" });
-    expect(a.ripeBerry(close)).toBe(true);
-    expect(a.world.inventory.sweet_berries).toBe(1);
-    expect(db.ledger.pending()).toEqual([]);
-  } finally {
-    await f.close();
-  }
-}, 8000);
+  },
+  8000,
+);

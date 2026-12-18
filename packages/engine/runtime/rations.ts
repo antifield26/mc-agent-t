@@ -130,7 +130,13 @@ export class Rations {
     if (!policy || !chest || Date.now() < this.retry) return;
     if (this.quote && this.state.balance) {
       const age = Date.now() - this.state.balance.observedAt;
-      if (age >= 0 && age < 5000) return;
+      if (
+        age >= 0 &&
+        age < 5000 &&
+        this.quote.carried === foodStock(w) &&
+        this.quote.bread === edibleCount(w, "bread")
+      )
+        return;
       this.quote = undefined;
     }
     if (this.pending) {

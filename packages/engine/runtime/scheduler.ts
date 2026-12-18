@@ -15,6 +15,7 @@ import { configurePilot } from "./pilot.ts";
 import { Exploration } from "./exploration.ts";
 import { Spatial } from "./spatial.ts";
 import { Survival } from "./survival.ts";
+import { Handoffs, busy, type HandoffRequest } from "./handoff.ts";
 import { Assistance } from "./assistance.ts";
 import { Guide } from "./guide.ts";
 import { GameSession } from "./session.ts";
@@ -72,6 +73,7 @@ export class Scheduler {
   restock: Restocking;
   patrol: Patrol;
   survival: Survival;
+  handoffs: Handoffs;
   private checkingOrders?: Promise<void>;
   private nextOrderCheck = 0;
   goals: Map<string, Goal>;
@@ -193,6 +195,7 @@ export class Scheduler {
       }
     }
     this.survival = new Survival(this);
+    this.handoffs = new Handoffs(this);
     if (cfg.SELF_CARE) {
       this.skills.shortPath = (action, w, id) =>
         this.survival.shortPath(action, w, this.goals.get(id));
@@ -411,6 +414,7 @@ export class Scheduler {
     this.session.start();
     this.timer = setInterval(() => {
       try {
+        this.handoffs.tick();
         this.assistance.tick();
         this.guide.tick();
         if (!this.session.allowed()) return;
@@ -474,6 +478,7 @@ export class Scheduler {
     );
     await Promise.all([
       this.pending,
+      this.handoffs.close(),
       this.survival.close(),
       this.assistance.close(),
       this.session.close(),
@@ -1143,6 +1148,32 @@ export class Scheduler {
       })),
       waiting: waits,
     };
+  }
+  // The bridge owns no game controls. A handoff uses the same exclusive slot
+  // as eating, claiming from the chest and normal duty dispatch.
+  async requestHandoff(input: HandoffRequest) {
+    if (
+      this.pending ||
+      this.active ||
+      this.legacyReview ||
+      this.closed ||
+      this.stopped
+    )
+      return busy;
+    const exchange = this.handoffs.handle(input);
+    this.pending = exchange.then(
+      () => {},
+      () => {},
+    );
+    try {
+      return await exchange;
+    } finally {
+      this.pending = undefined;
+      if (this.wakeAgain || input.phase === "confirm") {
+        this.wakeAgain = false;
+        this.wake();
+      }
+    }
   }
   private wake() {
     if (

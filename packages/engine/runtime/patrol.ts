@@ -7,6 +7,7 @@ import {
 } from "./provision.ts";
 import { harvestUsed } from "../cognition/duty.ts";
 import { duty } from "./work-selection.ts";
+import { berryRoute } from "../cognition/foraging.ts";
 import { forageScope } from "./foraging.ts";
 import { z } from "zod";
 import { RouteIssues, type LightReading } from "../memory/route-issues.ts";
@@ -997,11 +998,17 @@ export class Patrol {
           return () => {
             checkBudget();
             job.before = recheck();
-            if (job.forage)
-              job.forage.edibleBefore = edibleCount(
-                adapter.snapshot(),
-                job.item,
-              );
+            if (job.forage) {
+              const live = adapter.snapshot();
+              const map = skills.spatial?.view(live, "supply", -1)?.map;
+              if (
+                !map ||
+                berryRoute(map, adapter, live, live.at, [job.at])?.cost !== 0 ||
+                adapter.siteConflict?.(job.at, job.at)
+              )
+                throw new SiteChanged("采摘落脚点或灌木已不可用");
+              job.forage.edibleBefore = edibleCount(live, job.item);
+            }
             if (
               job.kind !== "food" &&
               job.before <=

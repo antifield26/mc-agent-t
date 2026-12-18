@@ -1,6 +1,7 @@
 import { berryRoute, visibleBerries } from "../cognition/foraging.ts";
 import { guideKey } from "../cognition/guide-path.ts";
 import {
+  dutyBudget,
   foodStock,
   policyVersion,
   survey,
@@ -71,6 +72,12 @@ export class Foraging {
 
   view() {
     return this.last;
+  }
+  recent(stock: number | null, now = Date.now()) {
+    const c = this.last;
+    return c && c.stock === stock && now >= c.time && now - c.time <= 5000
+      ? c
+      : undefined;
   }
   reset() {
     this.last = undefined;
@@ -144,6 +151,8 @@ export class Foraging {
       else return decide("上次采摘仍需核实");
     }
     if (!allowed) return decide("采摘额度、技能或背包空间不足");
+    if (dutyBudget(p, "food", jobs).remaining <= 0)
+      return decide("这次值守的采摘次数已用完");
     if (chestDistance === 0) return decide();
     const origin = JSON.stringify([
       scope,

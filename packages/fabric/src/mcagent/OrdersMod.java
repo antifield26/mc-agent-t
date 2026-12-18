@@ -41,6 +41,7 @@ public final class OrdersMod implements ModInitializer {
     private final PilotActions pilotActions = new PilotActions(()->settings);
     private DeliveryLedger ledger;
     private RationLedger rations;
+    private CampHandoff handoffs;
     private RestockLedger restocks;
     private final java.util.Map<ServerPlayer, UUID> sessions = new java.util.WeakHashMap<>();
     UUID session(ServerPlayer player) {
@@ -60,7 +61,10 @@ public final class OrdersMod implements ModInitializer {
         result.add("spawn",origin);
         if(settings.pilotVersion()!=null)result.addProperty("pilotVersion",settings.pilotVersion());
         result.addProperty("worker", authenticated(worker));
+        result.addProperty("campHandoff", settings.campHandoff());
+        result.addProperty("handoffBlocked", handoffs.blocked());
         if (authenticated(worker)) {
+            result.addProperty("workerSession", session(worker).toString());
             result.addProperty("workerDimension", worker.level().dimension().identifier().getPath());
             result.add("workerAt", JSON.toJsonTree(new Point(worker.getBlockX(), worker.getBlockY(), worker.getBlockZ())));
         }
@@ -83,7 +87,8 @@ public final class OrdersMod implements ModInitializer {
     private Assistance assistance;
     record Point(int x, int y, int z) {}
     record Settings(String token, int agentPort, int bridgePort, String agent, String world, String dimension,
-                    Point at, String pilotVersion, RationLedger.Policy rations, String rationAnchor) {}
+                    Point at, String pilotVersion, RationLedger.Policy rations, String rationAnchor,
+                    boolean campHandoff) {}
 
     static boolean authenticated(ServerPlayer player) {
         return player != null && ((PlayerAuth) player).easyAuth$isAuthenticated();
@@ -108,6 +113,7 @@ public final class OrdersMod implements ModInitializer {
             player.sendSystemMessage(Component.literal("无法使用委托服务"));
             return 0;
         }
+        if (handoffs != null && handoffs.command(player, input.strip())) return 1;
         JsonObject body = new JsonObject();
         body.addProperty("owner", player.getUUID().toString());
         body.addProperty("player", player.getGameProfile().name());
@@ -229,6 +235,7 @@ public final class OrdersMod implements ModInitializer {
             if (listener != null) listener.stop(0);
             if (threads != null) threads.shutdownNow();
             settings = null;
+            handoffs = null;
         });
     }
     private void start(MinecraftServer running) {
@@ -243,6 +250,10 @@ public final class OrdersMod implements ModInitializer {
                 throw new IllegalArgumentException("Invalid order configuration");
             pilotActions.open();
             assistance = new Assistance(server, settings, this::session);
+            handoffs = new CampHandoff(server, settings, this::session, data ->
+                client.sendAsync(request("handoff", data), HttpResponse.BodyHandlers.ofString())
+                    .thenApply(response -> response.statusCode() == 200
+                        ? JSON.fromJson(response.body(), JsonObject.class) : status("review")));
             if (settings.rations != null && settings.at == null)
                 throw new IllegalArgumentException("Rations require the registered delivery chest");
             if (settings.at != null) {
@@ -271,6 +282,7 @@ public final class OrdersMod implements ModInitializer {
             try {
                 JsonObject request = JSON.fromJson(new String(bytes,StandardCharsets.UTF_8),JsonObject.class);
                 JsonObject response = CompletableFuture.supplyAsync(() -> {
+                    if (path.startsWith("/handoff/")) return handoffs.process(path, request);
                     if("/pilot/permit".equals(path))return pilotActions.permit(server,request);
                     if(settings.pilotVersion()!=null && (path.equals("/deliver") || path.equals("/restock/deliver") || path.equals("/aid/give"))){
                         var worker=server.getPlayerList().getPlayerByName(settings.agent);

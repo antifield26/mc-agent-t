@@ -24,6 +24,7 @@ type Host = Pick<
   | "session"
   | "stopped"
   | "survival"
+  | "handoffs"
   | "patrol"
   | "adapter"
 >;
@@ -192,6 +193,8 @@ function eligible(host: Host, g: CampGoal) {
 
 function unavailable(host: Host, g: Goal, w: World) {
   if (host.stopped) return "已急停";
+  if (host.handoffs.pending || host.session.handoffsBlocked())
+    return "递交凭证待核";
   if (!host.session.allowed() || !w.online) return "等待玩家认证在线和角色就绪";
   if (w.world !== g.world || !inside(w.at, host.cfg.zone, w.dimension))
     return "等待回到授权范围";
@@ -232,6 +235,40 @@ function unavailable(host: Host, g: Goal, w: World) {
     )
       return needsLighting;
   }
+}
+
+// A handoff may supply an already documented lighting shortage. An unstarted
+// survey, a generic lack of tools or a manual pause is never such a request.
+export function campNeedsTorch(host: Host, w: World) {
+  return !!torchOrder(host, w);
+}
+export function torchOrder(host: Host, w: World) {
+  const g = registered(host);
+  return g &&
+    g.shelter.waiting === "lighting" &&
+    !host.stopped &&
+    host.session.allowed() &&
+    !host.session.handoffsBlocked() &&
+    !host.handoffs.pending &&
+    !host.store.ledger.pending().length &&
+    !w.danger &&
+    !eligible(host, g) &&
+    "nextAt" in reviewWindow(g.shelter, Date.now()) &&
+    remaining(host, "placement") >= cabinPlacements &&
+    remaining(host, "torches") >= 1 &&
+    !host.store
+      .get<string[]>("disabled", [])
+      .some((id) =>
+        ["placeBlock", "collectBlock", "moveTo", "craftItem"].includes(id),
+      ) &&
+    w.online &&
+    w.world === g.world &&
+    inside(w.at, host.cfg.zone, w.dimension) &&
+    !w.inventory.torch &&
+    !w.inventory.coal &&
+    !reserved("torch", [...host.goals.values()])
+    ? g.id
+    : undefined;
 }
 
 // Called only from the idle branch of the serialized scheduler. The caller

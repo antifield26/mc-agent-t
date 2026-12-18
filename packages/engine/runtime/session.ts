@@ -7,6 +7,9 @@ const snapshot = z.object({
   status: z.literal("observed"),
   world: z.string(),
   worker: z.boolean(),
+  workerSession: z.uuid().optional(),
+  campHandoff: z.boolean().optional(),
+  handoffBlocked: z.boolean().optional(),
   workerDimension: z.string().optional(),
   workerAt: position.optional(),
   pilotVersion: z.string().optional(),
@@ -84,6 +87,12 @@ export class GameSession {
   }
   players() {
     return this.fresh() ? this.last!.players : [];
+  }
+  handoffsEnabled() {
+    return this.fresh() && this.last?.campHandoff === true;
+  }
+  handoffsBlocked() {
+    return this.fresh() && this.last?.handoffBlocked === true;
   }
   placeWitness() {
     const sample = this.last;

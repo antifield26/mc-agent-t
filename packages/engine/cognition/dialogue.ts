@@ -40,6 +40,8 @@ export const dialogueDecision = z.strictObject({
   decision: z.discriminatedUnion("kind", [
     placeDecision,
     z.strictObject({ kind: z.literal("camp_status") }),
+    z.strictObject({ kind: z.literal("supply_status") }),
+    z.strictObject({ kind: z.literal("handoff_history") }),
     z.strictObject({
       kind: z.literal("self_care"),
       lead: z.enum(["vitals", "rations", "work", "retreat", "meal"]),

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { createApi } from "../../apps/server/api.ts";
 import { config } from "../../packages/engine/config.ts";
+import { reserved } from "../../packages/engine/cognition/patrol.ts";
+import type { HandoffRequest } from "../../packages/engine/runtime/handoff.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import {
   cabinNeeds,
@@ -13,6 +15,7 @@ import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 import {
   beginReview,
   campOwner,
+  campNeedsTorch,
   campView,
   reviewWindow,
   siteUnavailable,
@@ -178,6 +181,8 @@ const exclusions: Record<string, (f: Fixture) => void> = {
   "revised requirements": ({ j }) => j.revision++,
   "a different reason": ({ g }) => (g.reason = "施工区出现玩家"),
   "a different dimension": ({ g }) => (g.dimension = "the_nether"),
+  "unresolved game transfer": ({ s }) =>
+    (s.session.handoffsBlocked = () => true),
   "absent player": ({ s }) => (s.session.allowed = () => false),
   "death or danger": ({ adapter }) => (adapter.world.danger = true),
   "short rations": ({ cfg, adapter }) => {
@@ -848,3 +853,163 @@ test("the daily cap and lifetime cap stay on the original dormant order", async 
     await close();
   }
 });
+
+test.each([
+  "unregistered order",
+  "different owner",
+  "player work",
+  "prior placement",
+  "changed policy",
+  "a different reason",
+  "absent player",
+  "emergency",
+  "expired budget",
+  "disabled skills",
+  "pending receipt",
+  "previous action",
+  "reserved allowance",
+  "retired authorization",
+  "unresolved game transfer",
+])(
+  "the recorded lighting shortage stops requesting a torch after %s",
+  async (name) => {
+    const f = await lightingWait();
+    try {
+      expect(campNeedsTorch(f.s, f.adapter.snapshot())).toBe(true);
+      exclusions[name](f);
+      expect(campNeedsTorch(f.s, f.adapter.snapshot())).toBe(false);
+      expect(f.j.started).toBe(name === "prior placement");
+    } finally {
+      await f.close();
+    }
+  },
+);
+test("only one uncovered lighting gap can request a torch, without modifying the survey or clock", async () => {
+  const f = await lightingWait();
+  const { s, j, adapter } = f;
+  try {
+    const needs = () => campNeedsTorch(s, adapter.snapshot());
+    const saved = structuredClone(j);
+    expect(needs()).toBe(true);
+    expect(j).toEqual(saved);
+    for (const item of ["coal", "torch"]) {
+      adapter.world.inventory[item] = 1;
+      expect(needs()).toBe(false);
+      delete adapter.world.inventory[item];
+    }
+    j.review!.total = 9;
+    expect(needs()).toBe(false);
+    j.review!.total = 1;
+    j.survey!.accepted = 0;
+    expect(needs()).toBe(false);
+    j.survey!.accepted = 1;
+    s.control(f.g.id, "pause", "manual");
+    expect(needs()).toBe(false);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(["received", "uncertain", "refused", "replaced"])(
+  "a cabin torch is reserved for the same order throughout the backoff: %s",
+  async (result) => {
+    const f = await lightingWait();
+    const { s, cfg, g, j, db, adapter } = f;
+    cfg.SELF_CARE = true;
+    cfg.CAMP_HANDOFF = true;
+    const original = structuredClone(j.review),
+      when = j.waitingSince! + 300000;
+    const body: HandoffRequest = {
+      phase: "offer",
+      issuedAt: Date.now(),
+      terms: {
+        id: randomUUID(),
+        owner: randomUUID(),
+        session: randomUUID(),
+        workerSession: randomUUID(),
+        world: cfg.world,
+        dimension: "overworld",
+        donorAt: p(1),
+        workerAt: p(0),
+        item: "torch",
+        count: 1,
+        slot: 0,
+        held: 2,
+        before: 0,
+        carried: 4,
+      },
+    };
+    const t = body.terms;
+    s.session.confirm = async () => ({
+      status: "observed",
+      world: cfg.world,
+      campHandoff: true,
+      worker: true,
+      workerAt: t.workerAt,
+      workerDimension: "overworld",
+      workerSession: t.workerSession,
+      players: [
+        {
+          uuid: t.owner,
+          session: t.session,
+          at: t.donorAt,
+          name: "Donor",
+          hungry: false,
+          dimension: t.dimension,
+        },
+      ],
+    });
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      expect(reserved("torch", [db.goal(g.id)!])).toBe(1);
+      if (result === "refused") return Response.json({ status: "changed" });
+      adapter.world.inventory.torch = 1;
+      if (result === "uncertain") throw Error("lost");
+      return Response.json({
+        status: "received",
+        issuedAt: body.issuedAt,
+        terms: t,
+        proof: randomUUID(),
+        time: Date.now(),
+        agent: cfg.MC_USERNAME,
+        heldAfter: 1,
+        after: 1,
+        carriedAfter: 4,
+      });
+    });
+    try {
+      expect(await s.requestHandoff(body)).toEqual({ status: "offer" });
+      expect(reserved("torch", [g])).toBe(0);
+      if (result === "replaced") {
+        const replacement = structuredClone(g);
+        replacement.id = randomUUID();
+        s.goals.set(replacement.id, replacement);
+        db.set(key, replacement.id);
+        expect(campNeedsTorch(s, adapter.snapshot())).toBe(true);
+      }
+      const outcome = await s.requestHandoff({ ...body, phase: "confirm" });
+      expect(outcome.status).toBe(
+        result === "received"
+          ? "received"
+          : result === "uncertain"
+            ? "review"
+            : "changed",
+      );
+      expect(send).toHaveBeenCalledTimes(result === "replaced" ? 0 : 1);
+      expect(j.review).toEqual(original);
+      const held = result === "received" || result === "uncertain";
+      expect(reserved("torch", [g])).toBe(held ? 1 : 0);
+      expect(db.goal(g.id)?.shelter?.torchHandoff).toBe(
+        held ? t.id : undefined,
+      );
+      expect(beginReview(s, adapter.snapshot(), when - 1)).toBeUndefined();
+      if (result !== "replaced")
+        expect(beginReview(s, adapter.snapshot(), when)).toBe(
+          result === "received" ? g : undefined,
+        );
+      expect(db.ledger.usage("torches").total).toBe(0);
+    } finally {
+      await f.close();
+      send.mockRestore();
+    }
+  },
+);

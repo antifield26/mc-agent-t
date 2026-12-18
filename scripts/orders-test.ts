@@ -21,6 +21,7 @@ import mineflayer from "mineflayer";
 import { createServer as httpServer } from "node:http";
 import { Vec3 } from "vec3";
 import type { Goal } from "../packages/engine/contracts.ts";
+import { runSupplyTest } from "./supply-test.ts";
 import { runCamp, pilotVersion, verifyCabinPlan } from "./camp-test.ts";
 import { runExploration } from "./exploration-test.ts";
 import { runGuide } from "./guide-test.ts";
@@ -37,6 +38,9 @@ import {
 
 const dir = await mkdtemp(resolve("data/fabric/fixture-"));
 const camp = process.argv.includes("--camp");
+const handoff = process.argv.includes("--handoff");
+const foraging = process.argv.includes("--foraging");
+const compare = foraging && process.argv.includes("--with-rations");
 const shelter = process.argv.includes("--shelter");
 const interruptCommit = shelter && process.argv.includes("--interrupt-commit");
 const dialogueRecovery = process.argv.includes("--dialogue-recovery");
@@ -67,6 +71,7 @@ const upgradeV7 = process.argv.includes("--upgrade-v070");
 const upgradeV8 = process.argv.includes("--upgrade-v080");
 const cooperativeUpgrade = (
   [
+    { version: "0.14.0", revision: 12 },
     { version: "0.13.0", revision: 12 },
     { version: "0.12.0", revision: 12 },
     { version: "0.11.1", revision: 11 },
@@ -82,6 +87,7 @@ const upgradeV5 = process.argv.includes("--upgrade-v050");
 const upgradePatrol = upgradeV5 || upgradeV6 || upgradeV7 || upgradeV8;
 const realModel =
   (cooperation ||
+    handoff ||
     camp ||
     dialogue ||
     shelter ||
@@ -167,7 +173,7 @@ const rationAnchor = randomUUID();
 const chest = {
   world: "fixture",
   dimension: "overworld",
-  at: pilotWorld ? { x: 3, y: 65, z: 45 } : { x: 0, y: 69, z: 2 },
+  at: pilotWorld ? { x: 3, y: 65, z: 45 } : { x: 0, y: 69, z: compare ? 6 : 2 },
 };
 await writeFile(
   join(dir, "config", "mc-agent-orders.json"),
@@ -178,7 +184,9 @@ await writeFile(
     agent: "lofii",
     ...chest,
     ...(survival ? { rations: rationPolicy, rationAnchor } : {}),
+    ...(compare ? { rations: rationPolicy } : {}),
     ...(camp ? { pilotVersion } : {}),
+    ...(handoff ? { campHandoff: true } : {}),
     ...(pilotWorld ? { pilotVersion: "replica-v080" } : {}),
     ...(guidance ? { pilotVersion: "guided-public-walk" } : {}),
   }),
@@ -233,7 +241,12 @@ async function until(predicate: () => boolean, label: string, ms = 30000) {
 const clients = new Set<mineflayer.Bot>();
 const credentials = new Map<string, string>();
 let cut:
-  "/deliver" | "/restock/deliver" | "/aid/give" | "/rations/claim" | undefined;
+  | "/deliver"
+  | "/restock/deliver"
+  | "/aid/give"
+  | "/rations/claim"
+  | "/handoff/receive"
+  | undefined;
 let originalClaim: unknown;
 let lost = false;
 let delayDelivery: Promise<void> | undefined;
@@ -317,7 +330,11 @@ const proxy = httpServer(async (req, res) => {
       cut &&
       req.url === cut &&
       JSON.parse(result).status ===
-        (cut === "/rations/claim" ? "claimed" : "delivered")
+        (cut === "/rations/claim"
+          ? "claimed"
+          : cut === "/handoff/receive"
+            ? "received"
+            : "delivered")
     ) {
       if (cut === "/rations/claim")
         originalClaim = JSON.parse(Buffer.concat(chunks).toString());
@@ -343,6 +360,8 @@ const agentEnv: NodeJS.ProcessEnv = {
   ...fixtureEnv(),
   ADAPTER: "minecraft",
   SESSION_MODE:
+    handoff ||
+    foraging ||
     camp ||
     cooperation ||
     (cooperativeUpgrade?.revision ?? 0) >= 11 ||
@@ -368,10 +387,17 @@ const agentEnv: NodeJS.ProcessEnv = {
   MC_VERSION: "26.1.2",
   MC_AUTH: "offline",
   AUTONOMY: "false",
-  SELF_CARE: String(survival),
-  RATION_POLICY: survival ? JSON.stringify(rationPolicy) : "",
-  PATROL_POLICY:
-    cooperation || (cooperativeUpgrade?.revision ?? 0) >= 11
+  SELF_CARE: String(survival || handoff || foraging),
+  CAMP_HANDOFF: String(handoff),
+  RATION_POLICY: survival || compare ? JSON.stringify(rationPolicy) : "",
+  PATROL_POLICY: foraging
+    ? JSON.stringify({
+        ...fixturePatrol,
+        id: "food-site",
+        routes: [],
+        limits: { torch: 0, cobblestone: 0, berryBushes: compare ? 3 : 2 },
+      })
+    : cooperation || (cooperativeUpgrade?.revision ?? 0) >= 11
       ? JSON.stringify(cooperationPolicy)
       : dialogue
         ? JSON.stringify({
@@ -428,6 +454,7 @@ const agentEnv: NodeJS.ProcessEnv = {
   DB_PATH: join(dir, "agent.sqlite"),
   DEEPSEEK_API_KEY:
     (camp ||
+      handoff ||
       cooperation ||
       dialogue ||
       patrol ||
@@ -443,6 +470,7 @@ const agentEnv: NodeJS.ProcessEnv = {
         : "",
   DEEPSEEK_MODEL:
     (camp ||
+      handoff ||
       cooperation ||
       dialogue ||
       patrol ||
@@ -668,7 +696,9 @@ fixtureTest: try {
   const b = await joinGame("TestOther");
   const worker = await joinGame("lofii");
   a.bot.chat("/lofii");
+  if (handoff) a.bot.chat("/lofii 递交 面包 1");
   await delay(400);
+  assert(!a.messages.some((s) => s.includes("确认递交")));
   assert(!a.messages.some((s) => s.includes("已认证账户")));
   for (const session of [a, b, worker]) await authenticate(session);
   console.log("Three test accounts authenticated");
@@ -701,6 +731,45 @@ fixtureTest: try {
       "M1 passed: EasyAuth, private response, stable account after relog",
     );
   }
+  if (!camp && (handoff || foraging)) {
+    await runSupplyTest({
+      dir,
+      owner: again,
+      observer: b,
+      worker,
+      command,
+      until,
+      wait: waitState,
+      start: startAgent,
+      foraging,
+      compare,
+      realModel,
+      rejoin: async () => {
+        const returned = await joinGame("TestOwner");
+        await authenticate(returned);
+        return returned;
+      },
+      restart: async () => {
+        const ended = once(child!, "exit");
+        child!.kill();
+        await ended;
+        await delay(700);
+        await startAgent();
+      },
+      disconnectAfterCommit: () => {
+        cut = "/handoff/receive";
+        const ended = once(child!, "exit");
+        return async () => {
+          await until(() => lost, "acknowledgment cut after verified receipt");
+          await ended;
+          await delay(1000);
+          await startAgent();
+        };
+      },
+      send: sendDelivery,
+    });
+    break fixtureTest;
+  }
   if (camp) {
     assert(realModel, "camp requires --real-model");
     await runCamp({
@@ -710,6 +779,7 @@ fixtureTest: try {
       drift: process.argv.includes("--tool-drift"),
       cursor: process.argv.includes("--cursor-drift"),
       lighting: process.argv.includes("--lighting"),
+      handoff,
       resume: async (id) => {
         await admin("goals/" + id + "/resume", "POST", {});
       },

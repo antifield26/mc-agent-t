@@ -22,6 +22,7 @@ import {
 } from "../cognition/survival.ts";
 import { foodStock } from "../cognition/patrol.ts";
 import type { Scheduler } from "./scheduler.ts";
+import { breadRequest } from "./supplies.ts";
 import { CareNotices } from "./care-notices.ts";
 import { Rations } from "./rations.ts";
 
@@ -112,6 +113,7 @@ export class Survival {
     );
   }
   cancel() {
+    this.host.handoffs.invalidate();
     this.current?.controller.abort();
     this.foraging.reset();
     this.meals.reset();
@@ -214,6 +216,14 @@ export class Survival {
       return stop === mealDue && this.host.skills.isCollecting(g.id)
         ? undefined
         : stop;
+    if (
+      g.maintenance?.kind === "food" &&
+      g.maintenance.stage === "planned" &&
+      (this.host.handoffs.pending ||
+        this.host.session.handoffsBlocked() ||
+        this.meals.pending)
+    )
+      return "补给凭证待核";
     const at = destination(g, this.host.cfg.chest?.at);
     if (
       [pending?.origin, pending?.at, at].some(
@@ -340,6 +350,32 @@ export class Survival {
     this.lastReport = key;
     this.notices.report(message, affected);
   }
+  private foodAdvice(stock: number) {
+    if (this.host.handoffs.pending || this.host.session.handoffsBlocked())
+      return "递交凭证待核，暂停收取";
+    if (this.meals.pending) return this.meals.reason;
+    const selected = this.foraging.recent(stock);
+    if (selected && selected.source !== "wait") return selected.reason;
+    const p = this.host.cfg.patrol;
+    if (
+      !selected &&
+      (this.host.cfg.rations || (p?.supplyZone && p.limits.berryBushes)) &&
+      !this.meals.reason
+    )
+      return "";
+    const reason = this.meals.reason || "需要补充口粮";
+    const n = breadRequest({
+      online: true,
+      stock,
+      target: this.target(),
+      rations: this.meals.view(),
+    });
+    const detail =
+      n && selected?.source === "wait"
+        ? "，按刚才的箱存和额度还差 " + n + " 个普通面包"
+        : "";
+    return reason + detail;
+  }
   tick(w: World) {
     if (!this.eligible(w) || this.host.stopped) return;
     const state = this.saved;
@@ -357,15 +393,28 @@ export class Survival {
     const risk = assess(w, this.target());
     const issue =
       this.halt(w) ?? (affected.length ? this.wait(affected[0], w) : undefined);
+    const supply = risk.short && this.foraging.recent(risk.stock);
     const need =
-      this.meals.reason ||
-      (!this.host.cfg.rations && risk.short ? "需要补充口粮" : "");
+      risk.short &&
+      (!supply || supply.source === "wait") &&
+      !risk.threat &&
+      !this.saved.episode
+        ? this.foodAdvice(risk.stock)
+        : "";
     if ((issue && issue !== mealDue) || need) {
       const message = [
         issue,
         this.problem,
         need && risk.short
-          ? need + "，随身 " + risk.stock + "/" + risk.target + " 份"
+          ? need +
+            "，随身 " +
+            risk.stock +
+            "/" +
+            risk.target +
+            " 份" +
+            (this.host.cfg.CAMP_HANDOFF && this.host.session.handoffsEnabled()
+              ? "。用 /lofii 补给 查看当前需要"
+              : "")
           : undefined,
       ]
         .filter(Boolean)
@@ -394,7 +443,7 @@ export class Survival {
             ? "等待行动授权"
             : this.problem ||
               this.halt(w) ||
-              this.meals.reason ||
+              (r.short ? this.foodAdvice(r.stock) : this.meals.reason) ||
               (Object.values(this.saved.holds).some((h) =>
                 [h.at, h.origin].some((p) => p && exposed(p, r.hazards)),
               )
@@ -631,6 +680,11 @@ export class Survival {
     return true;
   }
   private async supply(w: World, parent: AbortSignal) {
+    if (
+      (this.host.handoffs.pending || this.host.session.handoffsBlocked()) &&
+      !this.meals.pending
+    )
+      return false;
     const { skills, adapter, cfg, session } = this.host,
       chest = cfg.chest!;
     const signal = AbortSignal.any([parent, AbortSignal.timeout(17000)]);

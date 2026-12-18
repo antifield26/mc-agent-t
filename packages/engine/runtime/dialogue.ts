@@ -11,6 +11,7 @@ import { type Goal, terminal } from "../contracts.ts";
 import { bridge, queryOrder } from "./orders.ts";
 import { sendPrivateNotice } from "./private-notices.ts";
 import { campView } from "./camp.ts";
+import { supplyView } from "./supplies.ts";
 import { shelterMessage } from "./shelter-job.ts";
 import { recipes, mining } from "../cognition/recipes.ts";
 import { reserved } from "../cognition/patrol.ts";
@@ -151,6 +152,18 @@ export class Dialogue {
           this.host.cfg.world,
           JSON.stringify(input),
         );
+      if (input.text === "补给" || input.text === "我的递交") {
+        const history = input.text === "我的递交";
+        this.finish(
+          input,
+          "local",
+          history ? "handoff_history" : "supply_status",
+          history
+            ? this.host.handoffs.ownerReport(input.owner)
+            : supplyView(this.host).summary,
+        );
+        return true;
+      }
       if (input.text === "营地进度") {
         this.finish(input, "local", "camp_status", campView(this.host).summary);
         return true;
@@ -164,7 +177,9 @@ export class Dialogue {
       message: handled
         ? input.text === "营地进度"
           ? "已收到营地查询。"
-          : "已收到带路操作。"
+          : input.text === "补给" || input.text === "我的递交"
+            ? "已收到补给查询。"
+            : "已收到带路操作。"
         : "已记下，等待理解。",
     };
   }
@@ -457,6 +472,17 @@ export class Dialogue {
     this.signal.throwIfAborted();
     if (!h.session.allowed() || !h.adapter.snapshot().online)
       throw Error("等待复核现场");
+    if (d.kind === "supply_status" || d.kind === "handoff_history") {
+      this.finish(
+        u,
+        model.model,
+        d.kind,
+        d.kind === "supply_status"
+          ? supplyView(h).summary
+          : h.handoffs.ownerReport(u.owner),
+      );
+      return;
+    }
     if (d.kind === "camp_status" || campQuestion) {
       this.finish(
         u,

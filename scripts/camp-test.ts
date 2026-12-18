@@ -7,6 +7,7 @@ import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
 import type { Goal, Pos } from "../packages/engine/contracts.ts";
 import type { overview } from "../apps/server/api.ts";
+import { supplyTorch } from "./supply-test.ts";
 import { verifyActualRoom } from "./shelter-test.ts";
 
 type Session = { bot: Bot; messages: string[] };
@@ -18,6 +19,7 @@ type Fixture = {
   drift: boolean;
   cursor: boolean;
   lighting: boolean;
+  handoff: boolean;
   resume: (id: string) => Promise<void>;
   owner: Session;
   observer: Session;
@@ -222,24 +224,45 @@ export async function runCamp(f: Fixture) {
     await f.restart();
     const afterRestart = (await f.admin("camp")) as State["camp"];
     assert.equal(afterRestart.review?.nextAt, secondDeadline);
-    console.log(
-      "Lighting unavailable. Waiting beyond the real five-minute backoff with no supplies.",
-    );
-    await delay(Math.max(0, secondDeadline - Date.now() + 5000));
+    if (!f.handoff) {
+      console.log(
+        "Lighting unavailable. Waiting beyond the real five-minute backoff with no supplies.",
+      );
+      await delay(Math.max(0, secondDeadline - Date.now() + 5000));
+    }
     const held = await f.wait(
       (s) => s.session.state === "ready" && s.world.online,
       "authenticated after waiting",
     );
     assert.equal(held.camp.review?.total, 1);
     assert.equal(held.camp.state, "paused");
-    assert.match(held.camp.reason!, /火把或煤/);
+    assert.match(held.camp.reason!, f.handoff ? /等待下次复勘时间/ : /火把或煤/);
+    assert.equal(goal(held).shelter?.waiting,"lighting");
     assert.equal(goal(held).steps, 0);
     assert.equal(held.pilot.resources.logs.total, 0);
     assert.equal(held.pilot.resources.placement.total, 0);
     assert.equal(held.pilot.pending.length, 0);
     assert.equal(held.world.inventory.torch ?? 0, 0);
     assert.equal(held.world.inventory.coal ?? 0, 0);
-    command("give lofii torch 1");
+    if (f.handoff) {
+      assert(held.supplies.torch && held.supplies.canMeet);
+      await supplyTorch(f);
+      assert(Date.now() < secondDeadline);
+      await f.restart();
+      const waiting = await f.wait(
+        (s) => s.session.state === "ready" && s.world.inventory.torch === 1,
+        "reserved torch after restart",
+      );
+      assert(goal(waiting).shelter?.torchHandoff);
+      assert.equal(goal(waiting).steps, 0);
+      assert.equal(waiting.camp.review?.nextAt, secondDeadline);
+      assert.equal(waiting.pilot.resources.torches.total, 0);
+      assert.equal(waiting.supplies.handoff.last?.item, "torch");
+      console.log(
+        "Cabin torch retained through restart. Waiting for the original review deadline.",
+      );
+      await delay(Math.max(0, secondDeadline - Date.now() - 2000));
+    } else command("give lofii torch 1");
     console.log("One fixture torch supplied. No resume command.");
   }
   if (f.occupied) {

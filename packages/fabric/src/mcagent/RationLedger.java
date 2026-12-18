@@ -82,7 +82,7 @@ final class RationLedger {
         return data;
     }
 
-    private static int carried(Container inventory) {
+    static int carried(Container inventory) {
         return FOODS.stream().mapToInt(item -> DeliveryLedger.count(inventory, 36, item)).sum();
     }
 

@@ -60,6 +60,10 @@ class BackupGuards(unittest.TestCase):
                 (root / "shared/credentials.env").symlink_to(secret)
             with sqlite3.connect(data / "agent.sqlite") as db:
                 db.execute("create table goals (json text not null)")
+                if scenario == "handoff":
+                    db.execute("create table settings (key text primary key, json text not null)")
+                    db.execute("insert into settings values (?,?)", (
+                        '["camp.handoffs","fixture","worker"]', '{"pending":{"terms":{}}}'))
                 if scenario == "ration":
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
@@ -69,6 +73,10 @@ class BackupGuards(unittest.TestCase):
                     db.execute("insert into goals values (?)", (json.dumps(g),))
                 db.executemany("insert into goals values (?)", [('{"state":"succeeded"}',)] * 101)
 
+            if scenario == "fabric handoff":
+                journal = home / "minecraft/mc-agent-orders/handoffs"
+                journal.mkdir(parents=True)
+                (journal / "pending.json").write_text('{"status":"prepared"}')
             if scenario == "late login":
                 (home / "late-login").touch()
             commands = {
@@ -82,7 +90,9 @@ esac""",
 case "$*" in
   "-n find "*) echo mc-agent-orders-0.8.0.jar ;;
   "-n cat "*) cat "$HOME/minecraft/mods/mc-agent-orders-0.8.0.jar" ;;
-  "-n tar "*) tar -czf - -C "$HOME/minecraft" world mods ;;
+  "-n tar "*) cd "$HOME/minecraft" || exit 1
+    mkdir -p mc-agent-orders
+    tar -czf - world mods mc-agent-orders ;;
 esac""",
                 "node": """if [ "$1" = -p ]; then echo 0.8.0; else
 echo '{"active":null,"session":{"count":0,"state":"empty"},"restock":{"batch":null},"patrol":{"outstanding":[]}}'
@@ -99,7 +109,7 @@ fi""",
                                     text=True, timeout=15)
             calls = (home / "calls").read_text()
             self.assertIn("systemctl --user stop mc-agent-t", calls)
-            self.assertEqual("execute unless entity @a run stop" in calls, scenario not in ("unconfirmed", "ration"))
+            self.assertEqual("execute unless entity @a run stop" in calls, scenario not in ("unconfirmed", "ration", "handoff"))
             if scenario == "complete":
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("systemctl --user start mc-agent-t", calls)
@@ -110,8 +120,12 @@ fi""",
                 return
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("systemctl --user start mc-agent-t", calls)
-            if scenario in ("late login", "unconfirmed", "ration"):
+            if scenario in ("late login", "unconfirmed", "ration", "handoff"):
                 self.assertNotIn("tar -czf", calls)
+            if scenario == "handoff":
+                self.assertIn("unsettled player handoff", result.stderr)
+            if scenario == "fabric handoff":
+                self.assertIn("unsettled Fabric handoff", result.stderr)
             if scenario == "ration":
                 self.assertIn("unsettled ration claim", result.stderr)
             if scenario == "unconfirmed":
@@ -133,6 +147,12 @@ fi""",
 
     def test_pending_ration_before_stopping_world(self):
         self.run_backup("ration")
+
+    def test_pending_handoff_in_sqlite_before_stopping_world(self):
+        self.run_backup("handoff")
+
+    def test_pending_handoff_on_game_server_without_agent_record(self):
+        self.run_backup("fabric handoff")
 
     def test_complete_offline_snapshot(self):
         self.run_backup("complete")

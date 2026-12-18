@@ -1,0 +1,177 @@
+import { assess } from "../cognition/survival.ts";
+import { inside } from "../contracts.ts";
+import { beijingDay } from "../memory/action-ledger.ts";
+import { forageScope } from "./foraging.ts";
+import { campNeedsTorch } from "./camp.ts";
+import type { Scheduler } from "./scheduler.ts";
+
+// Use the number of plain loaves required to reach a *permitted* withdrawal.
+// Exhausted limits or old balances must not cause requests for unusable stock.
+export function breadRequest(
+  care: {
+    online: boolean;
+    stock: number | null;
+    target: number;
+    rations: ReturnType<import("./rations.ts").Rations["view"]>;
+  },
+  now = Date.now(),
+) {
+  const { balance: b, policy: p, pending } = care.rations;
+  if (
+    !b ||
+    !p ||
+    pending ||
+    !care.online ||
+    care.stock === null ||
+    b.day !== beijingDay(now) ||
+    now < b.observedAt ||
+    now - b.observedAt > 30000
+  )
+    return;
+  const canTake = Math.min(
+    care.target - care.stock,
+    p.daily - b.today,
+    p.total - b.used,
+  );
+  if (canTake <= 0) return;
+  return Math.max(0, p.floor + canTake - b.stock);
+}
+
+export function supplyView(
+  h: Scheduler,
+  w = h.adapter.snapshot(),
+  now = Date.now(),
+) {
+  const care = h.survival.view(w),
+    handoff = h.handoffs.view();
+  const stock = care.stock,
+    short = stock === null ? null : Math.max(0, care.target - stock);
+  const decision =
+    short &&
+    !handoff.pending &&
+    !handoff.blocked &&
+    !care.rations.pending &&
+    !care.episode &&
+    !h.stopped &&
+    !w.danger
+      ? h.survival.foraging.recent(stock, now)
+      : undefined;
+  const torch = care.online && campNeedsTorch(h, w);
+  const need = breadRequest(care, now);
+  const canMeet =
+    handoff.enabled &&
+    handoff.connected &&
+    care.online &&
+    !h.stopped &&
+    (!h.cfg.patrol || h.patrol.mode() === "active") &&
+    !care.rations.pending &&
+    !handoff.pending &&
+    !handoff.blocked &&
+    !h.store.ledger.pending().length &&
+    inside(w.at, h.cfg.zone, w.dimension) &&
+    !care.episode &&
+    !w.danger &&
+    !assess(w, 4).threat;
+  const sources = [];
+  const roads = h.skills.spatial?.view(w, "supply", -1);
+  const scope = roads && forageScope(roads, h.cfg.MC_USERNAME);
+  for (const g of h.goals.values()) {
+    const m = g.maintenance;
+    if (
+      g.world === h.cfg.world &&
+      g.actor === "patrol" &&
+      g.state === "succeeded" &&
+      m?.kind === "food" &&
+      m.stage === "verified" &&
+      m.forage?.picked &&
+      m.forage.scope === scope &&
+      g.updated <= now
+    )
+      sources.push({
+        source: "berries",
+        at: g.updated,
+        count: m.forage.picked,
+        reused: m.forage.reused,
+        text:
+          "采到 " +
+          m.forage.picked +
+          " 份普通甜浆果" +
+          (m.forage.reused ? "，这处以前也采到过" : ""),
+      });
+  }
+  const meal = care.rations.last;
+  if (meal && meal.at <= now)
+    sources.push({
+      source: "chest",
+      count: meal.count,
+      at: meal.at,
+      text: "从共用箱领了 " + meal.count + " 个普通面包",
+    });
+  const given = handoff.last;
+  if (given && given.at <= now)
+    sources.push({
+      source: "handoff",
+      count: given.count,
+      at: given.at,
+      text:
+        given.item === "bread"
+          ? "当面收到了 " + given.count + " 个普通面包"
+          : "当面收到了 1 支普通火把",
+    });
+  const last = sources.sort((a, b) => b.at - a.at)[0];
+  const parts: string[] = [];
+  if (stock === null || h.stopped) parts.push(care.reason + "。");
+  else {
+    parts.push(
+      "我随身有 " +
+        stock +
+        "/" +
+        care.target +
+        " 份口粮，饱食度 " +
+        care.food +
+        "/20。",
+    );
+    if (handoff.pending || handoff.blocked)
+      parts.push("有一笔递交待核，先别再交。");
+    else if (care.rations.pending) parts.push("领粮凭证待核，先别再交。");
+    else if (w.danger || care.episode) parts.push("先等现场安全。");
+    else {
+      if (short) {
+        if (decision) parts.push(decision.reason + "。");
+        if (need && decision?.source === "wait")
+          parts.push(
+            "共用箱需要补充普通面包，按刚才的箱存和额度还差 " + need + " 个。",
+          );
+        if (
+          canMeet &&
+          decision?.source !== "berries" &&
+          decision?.source !== "chest"
+        )
+          parts.push(
+            "也可以靠近我，主手拿普通面包，用 /lofii 递交 面包 " +
+              short +
+              "，等我核实后再确认。",
+          );
+      }
+      if (torch)
+        parts.push(
+          "木屋上次没找到可达的煤矿石，还缺一支普通火把。" +
+            (canMeet ? "可以主手拿火把，在我身边用 /lofii 递交 火把。" : ""),
+        );
+      if (!short && !torch) parts.push("目前不需要再给我补这两样。");
+    }
+  }
+  if (last && care.enabled) parts.push("最近一次补给，我" + last.text + "。");
+  return {
+    stock,
+    target: care.target,
+    short,
+    torch,
+    decision,
+    last,
+    canMeet,
+    handoff,
+    breadToAdd: need,
+    summary: parts.join(""),
+  };
+}
