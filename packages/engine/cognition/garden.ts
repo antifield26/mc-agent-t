@@ -1,0 +1,234 @@
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import {
+  distance,
+  edibleCount,
+  inside,
+  position,
+  same,
+  type Pos,
+  type World,
+  type Zone,
+} from "../contracts.ts";
+import { beijingDay } from "../memory/action-ledger.ts";
+import { foodStock } from "./patrol.ts";
+import {
+  guideCost,
+  routeCost,
+  type GuideMap,
+  type Preference,
+} from "./guide-path.ts";
+import { neighbours } from "./inspection.ts";
+import { assess, exposed } from "./survival.ts";
+
+const stamp = z.int().positive();
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const amount = z.int().min(0).max(2304);
+const stock = z
+  .strictObject({
+    seeds: z.int().min(0).max(2),
+    wear: z.int().min(-1).max(2),
+    carrots: amount,
+    food: amount,
+    room: amount,
+  })
+  .refine((s) => s.carrots <= s.food && s.carrots + s.room <= 2304);
+const stage = z.enum(["bare", "growing"]);
+const meeting = {
+  owner: z.uuid(),
+  session: z.uuid(),
+  workerSession: z.uuid(),
+  at: position,
+  stage,
+};
+export const gardenRequest = z.strictObject({
+  ...meeting,
+  issuedAt: stamp,
+  world: z.string().min(1),
+});
+export type GardenRequest = z.infer<typeof gardenRequest>;
+const quota = {
+  day,
+  today: z.int().min(0).max(4),
+  used: z.int().min(0).max(16),
+};
+const plot = z.strictObject({
+  slot: z.int().min(1).max(2),
+  id: z.uuid(),
+  at: position,
+  stage: z.enum(["bare", "growing", "paused", "revoked"]),
+  age: z.int().min(-1).max(7),
+  condition: z.enum([
+    "disabled",
+    "protected",
+    "changed",
+    "covered",
+    "unloaded",
+    "dry",
+    "occupied",
+    "danger",
+    "clear",
+  ]),
+});
+export const gardenSnapshot = z
+  .discriminatedUnion("blocked", [
+    z.object({ blocked: z.literal(true) }),
+    z.strictObject({
+      blocked: z.literal(false),
+      ...quota,
+      plots: z.array(plot).max(2),
+      stock: stock.optional(),
+      visit: z.strictObject({ ...meeting, expires: stamp }).optional(),
+    }),
+  ])
+  .refine(
+    (s) =>
+      s.blocked ||
+      (s.today <= s.used &&
+        s.plots.every(
+          (p, i) =>
+            p.slot === i + 1 &&
+            !s.plots.slice(0, i).some((a) => a.id === p.id || same(a.at, p.at)),
+        )),
+  );
+export type GardenSample = Extract<
+  z.infer<typeof gardenSnapshot>,
+  { blocked: false }
+>;
+export type Plot = GardenSample["plots"][number];
+const terms = z.strictObject({
+  ...quota,
+  id: z.uuid(),
+  plot: z.uuid(),
+  at: position,
+  workerAt: position,
+  workerSession: z.uuid(),
+  world: z.string().min(1),
+  version: z.string().min(1),
+  action: z.enum(["plant", "harvest"]),
+  before: stock,
+  issuedAt: stamp,
+});
+export type GardenTerms = z.infer<typeof terms>;
+const proof = z.strictObject({
+  terms,
+  status: z.literal("verified"),
+  proof: z.uuid(),
+  agent: z.string().min(1),
+  gross: z.int().min(0).max(5),
+  after: stock,
+  age: z.literal(0),
+  time: stamp,
+});
+
+export function gardenProof(
+  request: GardenTerms,
+  raw: unknown,
+  agent: string,
+  now = Date.now(),
+) {
+  const parsed = proof.safeParse(raw);
+  if (!parsed.success) return;
+  const r = parsed.data,
+    t = r.terms,
+    b = t.before,
+    a = r.after;
+  if (
+    !isDeepStrictEqual(t, request) ||
+    r.agent !== agent ||
+    t.issuedAt > r.time ||
+    r.time > now + 1000 ||
+    t.day !== beijingDay(t.issuedAt) ||
+    t.today > t.used ||
+    t.at.y !== t.workerAt.y ||
+    guideCost(t.at, t.workerAt) !== 1
+  )
+    return;
+  if (t.action === "plant") {
+    if (
+      r.gross !== 0 ||
+      t.used >= 16 ||
+      b.wear < 0 ||
+      a.room !== b.room + (b.seeds === 1 ? 64 : 0) ||
+      a.wear !== b.wear + 1 ||
+      a.seeds !== b.seeds - 1 ||
+      a.food !== b.food ||
+      a.carrots !== b.carrots
+    )
+      return;
+  } else {
+    const net = r.gross - 1;
+    if (
+      t.today >= 4 ||
+      t.used >= 16 ||
+      b.food >= 4 ||
+      b.room < 4 ||
+      net < 1 ||
+      a.wear !== b.wear ||
+      a.seeds !== b.seeds ||
+      a.food !== b.food + net ||
+      a.carrots !== b.carrots + net ||
+      a.room !== b.room - net
+    )
+      return;
+  }
+  return r;
+}
+
+export function matchesStock(w: World, s: GardenSample) {
+  const b = s.stock;
+  return (
+    !!b &&
+    b.food === foodStock(w) &&
+    b.carrots === edibleCount(w, "carrot") &&
+    b.carrots + b.seeds <= (w.inventory.carrot ?? 0) &&
+    (b.wear < 0 || (w.inventory.wooden_hoe ?? 0) > 0)
+  );
+}
+
+export type GardenPick = {
+  id: string;
+  action: "visit" | "harvest" | "plant";
+  at: Pos;
+  path: Pos[];
+  cost: number;
+  yield: number;
+};
+
+export function gardenRoute(
+  map: GuideMap,
+  w: World,
+  supply: Zone,
+  at: Pos,
+  room: number,
+  avoid: Pos[],
+  preference?: Preference,
+  meet?: Pos,
+) {
+  const risk = assess(w, 4);
+  if (
+    room < 0 ||
+    w.danger ||
+    risk.threat ||
+    risk.hurt ||
+    exposed(at, risk.hazards) ||
+    !inside(at, supply, w.dimension)
+  )
+    return;
+  const safe = (p: Pos) =>
+    inside(p, supply, w.dimension) &&
+    !avoid.some((q) => q.x === p.x && q.z === p.z) &&
+    !exposed(p, risk.hazards) &&
+    !w.entities.some((e) => same(e.at, p));
+  const ends = neighbours(at).filter(
+    (p) => safe(p) && (!meet || distance(p, meet) <= 3) && map.walkable(p),
+  );
+  const path = map.route(w.at, ends, room, preference, safe);
+  if (path) return { path, cost: routeCost(path) };
+}
+
+// Only verified net yields break ties between equally distant ripe plots.
+export function rankPlots(picks: GardenPick[]) {
+  return picks.sort((a, b) => a.cost - b.cost || b.yield - a.yield)[0] as
+    GardenPick | undefined;
+}

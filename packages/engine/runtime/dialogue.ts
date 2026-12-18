@@ -170,6 +170,15 @@ export class Dialogue {
         );
         return true;
       }
+      if (input.text === "菜圃") {
+        this.finish(
+          input,
+          "local",
+          "garden_status",
+          this.host.garden.view().summary,
+        );
+        return true;
+      }
       if (input.text === "营地进度") {
         this.finish(input, "local", "camp_status", campView(this.host).summary);
         return true;
@@ -181,11 +190,13 @@ export class Dialogue {
     this.tick();
     return {
       message: handled
-        ? input.text === "营地进度"
-          ? "已收到营地查询。"
-          : input.text === "补给" || input.text === "我的递交"
-            ? "已收到补给查询。"
-            : "已收到带路操作。"
+        ? input.text === "菜圃"
+          ? "已收到菜圃查询。"
+          : input.text === "营地进度"
+            ? "已收到营地查询。"
+            : input.text === "补给" || input.text === "我的递交"
+              ? "已收到补给查询。"
+              : "已收到带路操作。"
         : "已记下，等待理解。",
     };
   }
@@ -478,6 +489,10 @@ export class Dialogue {
     this.signal.throwIfAborted();
     if (!h.session.allowed() || !h.adapter.snapshot().online)
       throw Error("等待复核现场");
+    if (d.kind === "garden_status") {
+      this.finish(u, model.model, d.kind, h.garden.view().summary);
+      return;
+    }
     if (d.kind === "supply_status" || d.kind === "handoff_history") {
       this.finish(
         u,

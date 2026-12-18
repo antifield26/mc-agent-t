@@ -1,3 +1,4 @@
+import { describe } from "./handoff.ts";
 import { assess } from "../cognition/survival.ts";
 import { inside } from "../contracts.ts";
 import { beijingDay } from "../memory/action-ledger.ts";
@@ -52,11 +53,13 @@ export function supplyView(
   now = Date.now(),
 ) {
   const care = h.survival.view(w),
+    garden = h.garden.view(),
     handoff = h.handoffs.view();
   const stock = care.stock,
     short = stock === null ? null : Math.max(0, care.target - stock);
   const decision =
     short &&
+    !h.garden.held &&
     !handoff.pending &&
     !handoff.blocked &&
     !care.rations.pending &&
@@ -69,6 +72,7 @@ export function supplyView(
   const need = breadRequest(care, now);
   const capacity = currentSpace(care, now);
   const canMeet =
+    !h.garden.held &&
     handoff.enabled &&
     handoff.connected &&
     capacity?.space.bag !== 0 &&
@@ -118,16 +122,21 @@ export function supplyView(
       at: meal.at,
       text: "从共用箱领了 " + meal.count + " 个普通面包",
     });
+  const crop = garden.harvest;
+  if (crop && crop.time <= now)
+    sources.push({
+      source: "garden",
+      count: crop.net,
+      at: crop.time,
+      text: `从菜圃收了 ${crop.gross} 根胡萝卜，复种后净得 ${crop.net} 根`,
+    });
   const given = handoff.last;
   if (given && given.at <= now)
     sources.push({
       source: "handoff",
       count: given.count,
       at: given.at,
-      text:
-        given.item === "bread"
-          ? "当面收到了 " + given.count + " 个普通面包"
-          : "当面收到了 1 支普通火把",
+      text: "当面收到了 " + describe(given),
     });
   const last = sources.sort((a, b) => b.at - a.at)[0];
   const parts: string[] = [];
@@ -142,7 +151,8 @@ export function supplyView(
         care.food +
         "/20。",
     );
-    if (handoff.pending || handoff.blocked)
+    if (h.garden.held) parts.push("菜圃凭证待核，先别再交。");
+    else if (handoff.pending || handoff.blocked)
       parts.push("有一笔递交待核，先别再交。");
     else if (care.rations.pending) parts.push("领粮凭证待核，先别再交。");
     else if (w.danger || care.episode) parts.push("先等现场安全。");
@@ -158,6 +168,7 @@ export function supplyView(
         if (
           canMeet &&
           decision?.source !== "berries" &&
+          decision?.source !== "garden" &&
           decision?.source !== "chest"
         )
           parts.push(
@@ -174,6 +185,12 @@ export function supplyView(
       if (!short && !torch) parts.push("目前不需要再给我补这两样。");
     }
   }
+  if (
+    garden.enabled &&
+    !h.garden.held &&
+    (garden.hoe || garden.seeds || garden.plots.length)
+  )
+    parts.push("用 /lofii 菜圃 查看作物和种用物资。");
   if (last && care.enabled) parts.push("最近一次补给，我" + last.text + "。");
   return {
     stock,
@@ -184,6 +201,7 @@ export function supplyView(
     last,
     canMeet,
     handoff,
+    garden,
     breadToAdd: need,
     summary: parts.join(""),
   };

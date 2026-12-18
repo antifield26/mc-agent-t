@@ -32,12 +32,13 @@ pnpm test
 pnpm test:rations
 pnpm test:escape
 pnpm test:foraging
+pnpm test:garden
 pnpm build
 ```
 
-文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 的 `javac` 和 `java` 离线核对生产模组使用的口粮额度算法。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
+文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 的 `javac` 和 `java` 离线核对生产模组使用的口粮及菜圃额度算法。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
 
-`test:escape` 在固定种子的 6,000 组小型地形上，将短撤决策与独立的最短路搜索逐例比较。它在本地运行，覆盖台阶、未知格、多处威胁、着火起点和熟路偏好。`test:foraging` 另对照 3,000 组有多处候选、绕行和经验偏好的采摘路径。实际角色移动另由隔离服验证。
+`test:escape` 在固定种子的 6,000 组小型地形上，将短撤决策与独立的最短路搜索逐例比较。它在本地运行，覆盖台阶、未知格、多处威胁、着火起点和熟路偏好。`test:foraging` 另对照 3,000 组有多处候选、绕行和经验偏好的采摘路径。`test:garden` 用独立的逐边松弛算法对照 4,000 组看地及作业路线，包含占用、升降、补给区边界与不得踩踏的种植格。实际角色移动另由隔离服验证。
 
 ## 隔离服验收
 
@@ -48,6 +49,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 | 变更 | 隔离验收 |
 | --- | --- |
 | 自主觅食 | `pnpm e2e:foraging` 核实近处受阻、掉落滚到灌木另一侧、重新成熟、重启记忆和次数用尽。`pnpm e2e:food-choice` 让口粮箱和多处浆果同时可用，检查先采后领和最终箱存。 |
+| 营地菜圃 | `pnpm e2e:garden` 复现当面看地、两格开垦、专用物资、实际掉落、复种、撤权与丢回包。`pnpm e2e:garden-care` 用真实模型核验托管问答，复测换登录、作物变化、缺水、占用、跨整服重启的日限。隔离服固定随机刻并设置作物年龄，收获采用游戏掉落表。用 `pnpm e2e:upgrade-v0150` 核对升级与回退，需保留 `artifacts/mc-agent-orders-0.15.0.jar`。 |
 | 当面递交 | `pnpm e2e:handoff` 核实认证、逐次确认、拒收、真实超时、重连、双方库存和回包丢失。`pnpm e2e:handoff-model` 增加两次真实模型问答。`pnpm e2e:camp-handoff` 在原单等候复勘时由玩家递交一支火把，重启核对预留和原时限，再实测完工。 |
 | 营地木屋与复勘 | `pnpm e2e:camp` 用真实模型验证无场地、重启、原单复勘、采木、工位制门、入户与夜间照明。`pnpm e2e:camp-supply` 从仅携口粮起步，实测采木、制镐、采煤和制作照明。`pnpm e2e:camp-tool` 在采煤前模拟客户端丢失工具，核对重连、原镐和唯一一次采煤。`pnpm e2e:camp-cursor` 模拟合成木板时客户端漏收光标更新，核对原批次入包、无断线和无重复合成。`pnpm e2e:camp-light` 实测缺照明材料时跨重启等待，超过退避时间仍保持零步，夹具补入一支火把后继续。另跑 `pnpm e2e:camp-occupied`，让玩家在复勘及开工后两次进入占地，实等五分钟并验证人工接管。配合 `pnpm e2e:upgrade-v0140` 核对成套升级和回退，旧版 JAR 放在 `artifacts/mc-agent-orders-0.14.0.jar`。 |
 | 生存与自我照料 | `pnpm e2e:survival` 核实领粮、丢失回执、进食、避险、原单交付与追问。另开两轮，分别加 `--with-pilot` 和 `--refill` 验证出生保护与缺货后分批领取。 |

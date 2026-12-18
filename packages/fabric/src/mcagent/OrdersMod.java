@@ -23,6 +23,8 @@ import java.util.concurrent.Executors;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -42,6 +44,7 @@ public final class OrdersMod implements ModInitializer {
     private DeliveryLedger ledger;
     private RationLedger rations;
     private CampHandoff handoffs;
+    private CampGarden garden;
     private RestockLedger restocks;
     private final java.util.Map<ServerPlayer, UUID> sessions = new java.util.WeakHashMap<>();
     UUID session(ServerPlayer player) {
@@ -63,6 +66,8 @@ public final class OrdersMod implements ModInitializer {
         result.addProperty("worker", authenticated(worker));
         result.addProperty("campHandoff", settings.campHandoff());
         result.addProperty("handoffBlocked", handoffs.blocked());
+        var beds = garden.view(worker);
+        if (beds != null) result.add("garden", beds);
         if (authenticated(worker)) {
             result.addProperty("workerSession", session(worker).toString());
             result.addProperty("workerDimension", worker.level().dimension().identifier().getPath());
@@ -88,7 +93,7 @@ public final class OrdersMod implements ModInitializer {
     record Point(int x, int y, int z) {}
     record Settings(String token, int agentPort, int bridgePort, String agent, String world, String dimension,
                     Point at, String pilotVersion, RationLedger.Policy rations, String rationAnchor,
-                    boolean campHandoff) {}
+                    boolean campHandoff, boolean campGarden) {}
 
     static boolean authenticated(ServerPlayer player) {
         return player != null && ((PlayerAuth) player).easyAuth$isAuthenticated();
@@ -113,6 +118,7 @@ public final class OrdersMod implements ModInitializer {
             player.sendSystemMessage(Component.literal("无法使用委托服务"));
             return 0;
         }
+        if (garden != null && garden.command(player, input.strip())) return 1;
         if (handoffs != null && handoffs.command(player, input.strip())) return 1;
         JsonObject body = new JsonObject();
         body.addProperty("owner", player.getUUID().toString());
@@ -225,6 +231,12 @@ public final class OrdersMod implements ModInitializer {
 
     @Override public void onInitialize() {
         pilotActions.register();
+        ServerTickEvents.END_SERVER_TICK.register(s -> {
+            if (garden != null) garden.observe(null);
+        });
+        PlayerBlockBreakEvents.AFTER.register((level, player, at, state, entity) -> {
+            if (garden != null && level == server.overworld()) garden.observe(at);
+        });
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) ->
             dispatcher.register(Commands.literal("lofii")
                 .executes(ctx -> command(ctx.getSource().getPlayerOrException(), ""))
@@ -236,6 +248,8 @@ public final class OrdersMod implements ModInitializer {
             if (threads != null) threads.shutdownNow();
             settings = null;
             handoffs = null;
+            garden = null;
+            pilotActions.garden = null;
         });
     }
     private void start(MinecraftServer running) {
@@ -250,7 +264,15 @@ public final class OrdersMod implements ModInitializer {
                 throw new IllegalArgumentException("Invalid order configuration");
             pilotActions.open();
             assistance = new Assistance(server, settings, this::session);
-            handoffs = new CampHandoff(server, settings, this::session, data ->
+            if (settings.campGarden() && (!settings.campHandoff() || settings.pilotVersion() == null ||
+                settings.pilotVersion().isBlank())) throw new IllegalArgumentException("Garden requires pilot and handoff");
+            garden = new CampGarden(server, settings, pilotActions, this::session, this::admin,
+                () -> handoffs == null || handoffs.blocked(), data ->
+                client.sendAsync(request("garden", data), HttpResponse.BodyHandlers.ofString())
+                    .thenApply(response -> response.statusCode() == 200
+                        ? JSON.fromJson(response.body(), JsonObject.class) : status("review")));
+            pilotActions.garden = garden;
+            handoffs = new CampHandoff(server, settings, this::session, garden, data ->
                 client.sendAsync(request("handoff", data), HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> response.statusCode() == 200
                         ? JSON.fromJson(response.body(), JsonObject.class) : status("review")));
@@ -282,6 +304,7 @@ public final class OrdersMod implements ModInitializer {
             try {
                 JsonObject request = JSON.fromJson(new String(bytes,StandardCharsets.UTF_8),JsonObject.class);
                 JsonObject response = CompletableFuture.supplyAsync(() -> {
+                    if (path.startsWith("/garden/")) return garden.process(path, request);
                     if (path.startsWith("/handoff/")) return handoffs.process(path, request);
                     if("/pilot/permit".equals(path))return pilotActions.permit(server,request);
                     if(settings.pilotVersion()!=null && (path.equals("/deliver") || path.equals("/restock/deliver") || path.equals("/aid/give"))){

@@ -163,10 +163,9 @@ final class Assistance {
         Item item=FOOD.get(req.get("item").getAsString());
         if(item==null)return OrdersMod.status("unavailable");
         var sample=new ItemStack(item); var src=worker.getInventory(); var dst=player.getInventory();
-        int before=DeliveryLedger.count(src,36,sample), received=DeliveryLedger.count(dst,36,sample), from=-1,to=-1,total=0;
+        int before=DeliveryLedger.count(src,36,sample), received=DeliveryLedger.count(dst,36,sample), from=-1,to=-1,total=RationLedger.carried(src);
         for(int i=0;i<36;i++){
             var s=src.getItem(i);var d=dst.getItem(i);
-            if(FOOD.containsValue(s.getItem()))total+=s.getCount();
             if(from<0 && ItemStack.isSameItemSameComponents(s,sample))from=i;
             if(to<0 && (d.isEmpty() || (ItemStack.isSameItemSameComponents(d,sample) && d.getCount()<d.getMaxStackSize())))to=i;
         }

@@ -1,3 +1,4 @@
+import type { GardenPick } from "../cognition/garden.ts";
 import { berryRoute, visibleBerries } from "../cognition/foraging.ts";
 import { guideKey } from "../cognition/guide-path.ts";
 import {
@@ -22,7 +23,7 @@ import type { Scheduler } from "./scheduler.ts";
 
 export type FoodChoice = {
   time: number;
-  source: "berries" | "chest" | "wait";
+  source: "berries" | "garden" | "chest" | "wait";
   reason: string;
   stock: number;
   ripe: number;
@@ -86,7 +87,7 @@ export class Foraging {
 
   // Run inside the scheduler's single physical-action loop. A selected bush
   // still goes through an ordinary patrol job, its guards and action ledger.
-  choose(w: World, anchor: Pos, chestDistance?: number) {
+  choose(w: World, anchor: Pos, chestDistance?: number, crop?: GardenPick) {
     const h = this.h,
       p = h.cfg.patrol;
     const now = Date.now(),
@@ -103,6 +104,17 @@ export class Foraging {
           ? "暂无可用的自动补给"
           : "共用箱可领且有安全通路",
     };
+    if (
+      crop?.action === "harvest" &&
+      (chestDistance === undefined || crop.cost <= chestDistance)
+    ) {
+      result.source = "garden";
+      result.distance = crop.cost;
+      result.reused = crop.yield > 0;
+      result.reason = crop.yield
+        ? "按上次实收和近路选了已成熟的胡萝卜"
+        : "菜圃的成熟胡萝卜有安全近路，收后留一复种";
+    }
     const decide = (reason?: string) => {
       if (reason && result.source === "wait") result.reason = reason;
       this.last = result;
@@ -153,13 +165,15 @@ export class Foraging {
     if (!allowed) return decide("采摘额度、技能或背包空间不足");
     if (dutyBudget(p, "food", jobs).remaining <= 0)
       return decide("这次值守的采摘次数已用完");
-    if (chestDistance === 0) return decide();
+    if (result.distance === 0) return decide();
     const origin = JSON.stringify([
       scope,
       stock,
       w.at,
       anchor,
-      chestDistance !== undefined,
+      chestDistance,
+      crop?.id,
+      crop?.cost,
     ]);
     if (
       now < this.nextScan &&
@@ -188,6 +202,8 @@ export class Foraging {
     );
     if (!pick || (pick.cost && disabled.includes("moveTo")))
       return decide("附近有成熟浆果，暂未核实可安全采摘");
+    if (result.source === "garden" && result.distance! <= pick.cost)
+      return decide();
     if (chestDistance !== undefined && chestDistance < pick.cost) {
       result.reason = "共用箱有可领面包，路程更短";
       return decide();

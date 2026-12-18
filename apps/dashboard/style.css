@@ -277,9 +277,40 @@ section .field b {
   margin-top: 6px;
   color: #884816;
 }
+.receiptNote {
+  white-space: nowrap;
+  display: inline-block;
+  margin-inline-start: 0.3em;
+}
 .lastSupply {
   padding: 12px 0;
   border-top: 1px solid #e6ebe2;
+}
+.garden .beds {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  margin-bottom: 12px;
+}
+.beds > div,
+.garden .review {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  background: #edf3e9;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 0.91rem;
+}
+.garden progress {
+  width: 100%;
+  height: 9px;
+  accent-color: #317356;
+}
+.garden .review {
+  background: #fff0dc;
+  color: #7c4111;
+  overflow-wrap: anywhere;
 }
 .camp strong {
   font-size: 1.08rem;

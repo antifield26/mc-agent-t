@@ -76,7 +76,7 @@ export class Registry {
     signal: AbortSignal,
     goal?: string,
     action?: Action,
-  ) => Promise<void>;
+  ) => Promise<void | import("./session.ts").Presence>;
   mayDispatch: () => boolean = () => true;
   getGoal?: (id: string) => import("../contracts.ts").Goal | undefined;
   exploration?: import("./exploration.ts").Exploration;
@@ -254,7 +254,11 @@ export class Registry {
   // The sole exception to the ordinary danger veto is an internal,
   // one-cell step checked again after the async presence fence. No request
   // field, model output or serialized skill can opt in to this path.
-  async careStep(at: Pos, signal: AbortSignal, check: (w: World) => void) {
+  async careStep(
+    at: Pos,
+    signal: AbortSignal,
+    check: (w: World, sample?: import("./session.ts").Presence) => void,
+  ) {
     return this.perform(
       { id: "moveTo", args: { at, exact: true, adjacentOnly: true } },
       signal,
@@ -274,7 +278,7 @@ export class Registry {
     shelter?: ShelterWork,
     beforeWrite?: BeforeWrite,
     step?: PlannedStep,
-    care?: (w: World) => void,
+    care?: (w: World, sample?: import("./session.ts").Presence) => void,
   ) {
     const a = parseAction(raw.id, raw.args);
     parent.throwIfAborted();
@@ -300,14 +304,14 @@ export class Registry {
     let interrupt: (() => void) | undefined;
     let delivery: ReturnType<Spatial["trackDelivery"]>;
     try {
-      await this.confirmSession?.(signal, goal, a);
+      const presence = await this.confirmSession?.(signal, goal, a);
       signal.throwIfAborted();
       const w = this.adapter.snapshot();
       if (!w.online) throw Error("Offline");
       if (!this.mayDispatch()) throw Error("等待已认证玩家与角色就绪");
       if (this.store.get<string[]>("disabled", []).includes(a.id))
         throw Error("Skill disabled");
-      if (care) care(w);
+      if (care) care(w, presence ?? undefined);
       else this.beforeAction?.(a, w, goal);
       signal.throwIfAborted();
       if (step && !same(step.from, w.at))

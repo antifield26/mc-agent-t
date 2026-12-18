@@ -172,7 +172,7 @@ export class Survival {
       this.save();
     }
     if (!risk.short && !this.meals.pending && !this.current) {
-      if (state.supply) {
+      if (state.supply && !this.host.garden.wanted()) {
         delete state.supply;
         this.save();
       }
@@ -381,6 +381,7 @@ export class Survival {
     this.notices.report(message, affected);
   }
   private foodAdvice(stock: number) {
+    if (this.host.garden.held) return "菜圃凭证待核，暂停补给";
     if (this.host.handoffs.pending || this.host.session.handoffsBlocked())
       return "递交凭证待核，暂停收取";
     if (this.meals.pending) return this.meals.reason;
@@ -409,6 +410,9 @@ export class Survival {
   tick(w: World) {
     if (!this.eligible(w) || this.host.stopped) return;
     const state = this.saved;
+    // A normal in-flight write is not a missing receipt. Don't send
+    // review warnings while its synchronous acknowledgement is pending.
+    if (this.host.garden.committing || this.host.handoffs.committing) return;
     this.notices.prune();
     for (const id of Object.keys(state.holds)) {
       const g = this.host.goals.get(id);
@@ -577,8 +581,9 @@ export class Survival {
           : !r.threat &&
               !state.episode &&
               (!w.danger || r.hurt) &&
-              (r.short || this.meals.pending) &&
-              (this.host.cfg.rations ||
+              (r.short || this.meals.pending || this.host.garden.wanted()) &&
+              (this.host.cfg.CAMP_GARDEN ||
+                this.host.cfg.rations ||
                 (r.short &&
                   this.host.cfg.patrol?.supplyZone &&
                   this.host.cfg.patrol.limits.berryBushes))
@@ -711,7 +716,9 @@ export class Survival {
   }
   private async supply(w: World, parent: AbortSignal) {
     if (
-      (this.host.handoffs.pending || this.host.session.handoffsBlocked()) &&
+      (this.host.garden.held ||
+        this.host.handoffs.pending ||
+        this.host.session.handoffsBlocked()) &&
       !this.meals.pending
     )
       return false;
@@ -720,37 +727,107 @@ export class Survival {
     const signal = AbortSignal.any([parent, AbortSignal.timeout(17000)]);
     const wasPending = this.meals.pending;
     try {
-      await this.meals.check(w, signal);
+      if (wasPending || foodStock(w) < this.target())
+        await this.meals.check(w, signal);
     } catch (e) {
       if (wasPending || signal.aborted) throw e;
       this.meals.defer("暂时无法核实共用箱", 10000);
     }
     if (wasPending) return !this.meals.pending;
-    const pick = (distance?: number) => {
+    const garden = this.host.garden;
+    const b = this.saved.supply ?? { since: Date.now(), spent: 0 };
+    if (
+      cfg.CAMP_GARDEN &&
+      (Date.now() < b.since || Date.now() - b.since >= careLimits.supplyMs)
+    ) {
+      // A cancelled visit must not leave a short-of-food worker with an
+      // expired budget forever. Close that trip before considering another.
+      delete this.saved.supply;
+      this.save();
+      return false;
+    }
+    // A boolean ends this iteration. Only an explicit chest choice falls
+    // through to the existing withdrawal route and its independent checks.
+    const pick = async (distance?: number) => {
+      let sample = session.gardenSample();
+      const seen = sample?.garden;
+      if (
+        cfg.CAMP_GARDEN &&
+        seen &&
+        !seen.blocked &&
+        (seen.visit ||
+          (seen.used < 16 &&
+            seen.plots.some(
+              (p) =>
+                p.condition === "clear" &&
+                ((p.stage === "growing" && p.age === 7 && seen.today < 4) ||
+                  (p.stage === "bare" &&
+                    seen.stock &&
+                    seen.stock.seeds > 0 &&
+                    seen.stock.wear >= 0)),
+            )))
+      )
+        sample = await session.confirm(signal);
       const current = adapter.snapshot();
       if (
         !this.authorized(current) ||
         !same(current.at, w.at) ||
         this.saved.episode ||
         Date.now() < this.injuryUntil ||
-        signal.aborted ||
-        foodStock(current) >= this.target()
+        signal.aborted
       )
         return false;
-      return this.foraging.choose(
-        current,
-        this.saved.restrictedFrom ?? current.at,
-        distance,
+      const plot = garden.choose(current, b, sample);
+      const risk = assess(current, this.target());
+      if (risk.short && !(plot?.action === "visit" && !risk.hungry)) {
+        if (
+          this.foraging.choose(
+            current,
+            this.saved.restrictedFrom ?? current.at,
+            distance,
+            plot,
+          )
+        )
+          return false;
+        const source = this.foraging.view()?.source;
+        if (source === "chest") return;
+        if (source !== "garden" && plot?.action !== "plant") return false;
+      }
+      if (!plot) return false;
+      if (plot.action === "visit" && plot.cost === 0) {
+        if (this.saved.supply) {
+          delete this.saved.supply;
+          this.save();
+        }
+        return false;
+      }
+      const moved = await garden.dispatch(
+        plot,
+        current.at,
+        b,
+        this.timed(b, careLimits.supplyMs, signal),
+        (cost) => {
+          b.spent += cost;
+          this.saved.supply = b;
+          this.save();
+        },
       );
+      if (moved) {
+        if (plot.cost === 0) {
+          delete this.saved.supply;
+          this.meals.reset();
+          this.foraging.reset();
+        } else if (this.saved.restrictedFrom)
+          this.saved.restrictedFrom = plot.path[1];
+        this.save();
+      }
+      return moved;
     };
-    if (!this.meals.ready) {
-      pick();
-      return false;
-    }
+    if (!this.meals.ready || foodStock(w) >= this.target())
+      return (await pick()) ?? false;
     if (adapter.blockAt(chest.at) !== "chest") {
       this.meals.defer("共用箱暂不可达", 10000);
-      pick();
-      return false;
+      return (await pick()) ?? false;
     }
     const live = () => {
       signal.throwIfAborted();
@@ -773,7 +850,8 @@ export class Survival {
     if (!view || !view.map.walkable(w.at)) throw Error("补给起点尚未确认安全");
     const ends = view.map.landings({ kind: "chest", at: chest.at });
     if (ends.some((at) => same(at, w.at))) {
-      if (pick(0)) return false;
+      const alternative = await pick(0);
+      if (alternative !== undefined) return alternative;
       const sample = await session.confirm(signal);
       if (
         cfg.pilot &&
@@ -797,7 +875,6 @@ export class Survival {
       this.meals.defer("受伤较重，先在原地等候补给", 10000);
       return false;
     }
-    const b = this.saved.supply ?? { since: Date.now(), spent: 0 };
     const room =
       (r.hurt || r.hungry ? careLimits.nearby : careLimits.supply) - b.spent;
     const path = view.map.route(here.at, ends, room, view.preference);
@@ -810,12 +887,12 @@ export class Survival {
       delete this.saved.supply;
       this.save();
       this.meals.defer("缺少限额内安全的共用箱通路");
-      pick();
-      return false;
+      return (await pick()) ?? false;
     }
     const to = path[1];
     const distance = routeCost(path);
-    if (pick(distance)) return false;
+    const alternative = await pick(distance);
+    if (alternative !== undefined) return alternative;
     this.saved.supply = b;
     await skills.careStep(
       to,

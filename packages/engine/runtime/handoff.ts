@@ -26,7 +26,8 @@ const terms = z
     dimension: z.string().min(1),
     donorAt: position,
     workerAt: position,
-    item: z.enum(["bread", "torch"]),
+    item: z.enum(["bread", "torch", "wooden_hoe", "carrot"]),
+    garden: z.uuid().optional(),
     count: amount.min(1),
     slot: z.int().min(0).max(8),
     held: z.int().min(1).max(64),
@@ -36,9 +37,12 @@ const terms = z
   .refine(
     (t) =>
       t.count <= t.held &&
+      !!t.garden === (t.item === "carrot" || t.item === "wooden_hoe") &&
       (t.item === "bread"
         ? t.before <= t.carried && t.carried + t.count <= 4
-        : t.count === 1 && t.before === 0),
+        : t.count === 1 &&
+          (t.item === "carrot" ? t.before <= 1 : t.before === 0) &&
+          (t.item !== "wooden_hoe" || t.held === 1)),
   );
 const stamp = z.int().positive();
 export const handoffRequest = z.strictObject({
@@ -83,8 +87,13 @@ export const busy = {
   status: "busy",
   message: "我还在忙，请等我停稳后再发起递交。",
 };
-const describe = (entry: Entry) =>
-  entry.item === "bread" ? entry.count + " 个普通面包" : "1 支普通火把";
+export const describe = (entry: Pick<Entry, "item" | "count">) =>
+  ({
+    bread: entry.count + " 个普通面包",
+    torch: "1 支普通火把",
+    wooden_hoe: "1 把菜圃专用木锄",
+    carrot: "1 根种用胡萝卜",
+  })[entry.item];
 
 export function receivedProof(
   claim: Claim,
@@ -131,6 +140,9 @@ export class Handoffs {
       h.cfg.MC_USERNAME,
     ]);
     this.state = h.store.get<State>(this.key, { latest: [] });
+  }
+  get committing() {
+    return this.dispatching;
   }
   get pending() {
     return !!this.state.pending;
@@ -185,6 +197,8 @@ export class Handoffs {
       !cfg.CAMP_HANDOFF ||
       !sample?.campHandoff ||
       sample.handoffBlocked ||
+      sample.garden?.blocked ||
+      this.h.garden.held ||
       this.state.latest.some((entry) => entry.id === t.id) ||
       this.abort.signal.aborted ||
       this.h.stopped ||
@@ -223,6 +237,12 @@ export class Handoffs {
     if (t.item === "bread")
       return t.before === edibleCount(w, "bread") &&
         t.carried + t.count <= care.target
+        ? claim
+        : undefined;
+    if (t.item === "carrot" || t.item === "wooden_hoe")
+      return p.admin &&
+        t.garden &&
+        this.h.garden.material(sample, w, t.item, t.garden, t.before)
         ? claim
         : undefined;
     const cabin = torchOrder(this.h, w);

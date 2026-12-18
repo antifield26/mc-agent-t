@@ -126,6 +126,7 @@ export function config(env: NodeJS.ProcessEnv) {
       AUTONOMY: flag,
       SELF_CARE: flag,
       CAMP_HANDOFF: flag,
+      CAMP_GARDEN: flag,
       RATION_POLICY: z.string().optional(),
       EXPERIMENT_RESTOCK_LIGHT: flag,
       DB_PATH: z.string().default("data/agent.sqlite"),
@@ -308,6 +309,13 @@ export function config(env: NodeJS.ProcessEnv) {
   )
     throw Error(
       "CAMP_HANDOFF requires self care, a dynamic session, a fixed world and zone, and a reserve of four",
+    );
+  if (
+    parsed.CAMP_GARDEN &&
+    (!parsed.CAMP_HANDOFF || !pilot || !patrol?.supplyZone)
+  )
+    throw Error(
+      "CAMP_GARDEN requires CAMP_HANDOFF, SPAWN_PILOT and a patrol supply zone",
     );
   const rations = parsed.RATION_POLICY
     ? z

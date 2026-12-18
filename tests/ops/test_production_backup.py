@@ -60,10 +60,10 @@ class BackupGuards(unittest.TestCase):
                 (root / "shared/credentials.env").symlink_to(secret)
             with sqlite3.connect(data / "agent.sqlite") as db:
                 db.execute("create table goals (json text not null)")
-                if scenario == "handoff":
+                if scenario in ("handoff", "garden"):
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
-                        '["camp.handoffs","fixture","worker"]', '{"pending":{"terms":{}}}'))
+                        json.dumps(["camp." + ("handoffs" if scenario == "handoff" else "garden"), "fixture", "worker"]), '{"pending":{"terms":{}}}'))
                 if scenario == "ration":
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
@@ -73,8 +73,8 @@ class BackupGuards(unittest.TestCase):
                     db.execute("insert into goals values (?)", (json.dumps(g),))
                 db.executemany("insert into goals values (?)", [('{"state":"succeeded"}',)] * 101)
 
-            if scenario == "fabric handoff":
-                journal = home / "minecraft/mc-agent-orders/handoffs"
+            if scenario in ("fabric handoff", "fabric garden"):
+                journal = home / "minecraft/mc-agent-orders" / ("garden" if scenario == "fabric garden" else "handoffs")
                 journal.mkdir(parents=True)
                 (journal / "pending.json").write_text('{"status":"prepared"}')
             if scenario == "late login":
@@ -109,7 +109,7 @@ fi""",
                                     text=True, timeout=15)
             calls = (home / "calls").read_text()
             self.assertIn("systemctl --user stop mc-agent-t", calls)
-            self.assertEqual("execute unless entity @a run stop" in calls, scenario not in ("unconfirmed", "ration", "handoff"))
+            self.assertEqual("execute unless entity @a run stop" in calls, scenario not in ("unconfirmed", "ration", "handoff", "garden"))
             if scenario == "complete":
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("systemctl --user start mc-agent-t", calls)
@@ -120,8 +120,12 @@ fi""",
                 return
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("systemctl --user start mc-agent-t", calls)
-            if scenario in ("late login", "unconfirmed", "ration", "handoff"):
+            if scenario in ("late login", "unconfirmed", "ration", "handoff", "garden"):
                 self.assertNotIn("tar -czf", calls)
+            if scenario == "garden":
+                self.assertIn("unsettled garden action", result.stderr)
+            if scenario == "fabric garden":
+                self.assertIn("unsettled Fabric garden action", result.stderr)
             if scenario == "handoff":
                 self.assertIn("unsettled player handoff", result.stderr)
             if scenario == "fabric handoff":
@@ -147,6 +151,12 @@ fi""",
 
     def test_pending_ration_before_stopping_world(self):
         self.run_backup("ration")
+
+    def test_pending_garden_in_sqlite_before_stopping_world(self):
+        self.run_backup("garden")
+
+    def test_pending_garden_on_game_server_without_agent_record(self):
+        self.run_backup("fabric garden")
 
     def test_pending_handoff_in_sqlite_before_stopping_world(self):
         self.run_backup("handoff")

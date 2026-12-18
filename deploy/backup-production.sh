@@ -32,6 +32,8 @@ s = json.load(sys.stdin)
 if (s["session"]["state"] != "empty" or s["session"]["count"] != 0
         or s["active"] or s["restock"]["batch"] or s["patrol"]["outstanding"] or s.get("pilot", {}).get("pending")
         or s.get("survival", {}).get("rations", {}).get("pending")
+        or s.get("supplies", {}).get("garden", {}).get("pending")
+        or s.get("supplies", {}).get("garden", {}).get("blocked")
         or s.get("supplies", {}).get("handoff", {}).get("pending")
         or s.get("supplies", {}).get("handoff", {}).get("blocked")):
     sys.exit("production has players, pending work or unconfirmed actions")
@@ -60,6 +62,9 @@ python3 - "$db" <<'PY'
 import json, sqlite3, sys
 with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
     if db.execute("select 1 from sqlite_master where type='table' and name='settings'").fetchone():
+        for key, value in db.execute("select key, json from settings where key like ?", ('["camp.garden",%',)):
+            if json.loads(value).get("pending"):
+                sys.exit("unsettled garden action")
         for key, value in db.execute("select key, json from settings where key like ?", ('["camp.handoffs",%',)):
             if json.loads(value).get("pending"):
                 sys.exit("unsettled player handoff")
@@ -114,6 +119,8 @@ for path in chain((shared,), shared.rglob("*")):
         sys.exit("shared backup contains an unverified symlink: " + str(path.relative_to(Path.cwd())))
 # A tar entry by name does not establish that it contains the actual data.
 with tarfile.open("minecraft.tgz", "r:gz") as game:
+    if "mc-agent-orders/garden/pending.json" in game.getnames():
+        sys.exit("unsettled Fabric garden action")
     if "mc-agent-orders/handoffs/pending.json" in game.getnames():
         sys.exit("unsettled Fabric handoff")
     if any(not (m.isfile() or m.isdir()) for m in game):

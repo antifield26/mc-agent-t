@@ -17,6 +17,7 @@ final class PilotActions {
     private record Grant(ServerPlayer player, BlockPos at, String action, String item, long expires) {}
     private final Supplier<OrdersMod.Settings> settings;
     private Grant pending;
+    CampGarden garden;
     private final java.util.Set<Long> changed = new java.util.HashSet<>();
     private java.nio.file.Path changes;
     void open() throws java.io.IOException {
@@ -29,6 +30,7 @@ final class PilotActions {
         }
     }
     private static long column(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
+    boolean undisturbed(BlockPos at) { return changes != null && !buffered(at); }
     private boolean buffered(BlockPos at){
         for(int x=at.getX()-4;x<=at.getX()+4;x++)for(int z=at.getZ()-4;z<=at.getZ()+4;z++)
             if(changed.contains(column(x,z)))return true;
@@ -72,7 +74,7 @@ final class PilotActions {
         var action=req.get("action").getAsString();
         String item=req.get("item").getAsString();
         boolean workstation=action.equals("use") && (item.equals("furnace") || item.equals("crafting_table"));
-        if(!workstation && buffered(at))return OrdersMod.status("protected");
+        if(!workstation && (buffered(at) || (garden != null && garden.protects(at))))return OrdersMod.status("protected");
         if(req.has("footprint")){
             var site=req.getAsJsonObject("footprint");
             var a=site.getAsJsonObject("anchor");var d=site.getAsJsonObject("door");
@@ -80,7 +82,7 @@ final class PilotActions {
             if(Math.abs((long)dx-x)>5 || Math.abs((long)dz-z)>5)return OrdersMod.status("unavailable");
             for(int i=Math.min(x,dx);i<=Math.max(x+4,dx);i++)for(int j=Math.min(z,dz);j<=Math.max(z+4,dz);j++){
                 var cell=new BlockPos(i,y,j);
-                if(!inside(server,cell)||buffered(cell))return OrdersMod.status("protected");
+                if(!inside(server,cell)||buffered(cell)||(garden!=null && garden.protects(cell)))return OrdersMod.status("protected");
             }
         }
         pending=new Grant(p,at,action,req.get("item").getAsString(),server.getTickCount()+160);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { gardenSnapshot } from "../cognition/garden.ts";
 import { position, type MinecraftAdapter } from "../contracts.ts";
 import type { Config } from "../config.ts";
 import { bridge } from "./orders.ts";
@@ -9,6 +10,7 @@ const snapshot = z.object({
   worker: z.boolean(),
   workerSession: z.uuid().optional(),
   campHandoff: z.boolean().optional(),
+  garden: gardenSnapshot.optional(),
   handoffBlocked: z.boolean().optional(),
   workerDimension: z.string().optional(),
   workerAt: position.optional(),
@@ -87,6 +89,9 @@ export class GameSession {
   }
   players() {
     return this.fresh() ? this.last!.players : [];
+  }
+  gardenSample() {
+    return this.fresh() && this.last?.garden ? this.last : undefined;
   }
   handoffsEnabled() {
     return this.fresh() && this.last?.campHandoff === true;

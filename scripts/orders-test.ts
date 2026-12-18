@@ -21,6 +21,7 @@ import mineflayer from "mineflayer";
 import { createServer as httpServer } from "node:http";
 import { Vec3 } from "vec3";
 import type { Goal } from "../packages/engine/contracts.ts";
+import { runGardenTest } from "./garden-test.ts";
 import { runSupplyTest } from "./supply-test.ts";
 import { runCamp, pilotVersion, verifyCabinPlan } from "./camp-test.ts";
 import { runExploration } from "./exploration-test.ts";
@@ -38,7 +39,8 @@ import {
 
 const dir = await mkdtemp(resolve("data/fabric/fixture-"));
 const camp = process.argv.includes("--camp");
-const handoff = process.argv.includes("--handoff");
+const garden = process.argv.includes("--garden");
+const handoff = garden || process.argv.includes("--handoff");
 const foraging = process.argv.includes("--foraging");
 const compare = foraging && process.argv.includes("--with-rations");
 const shelter = process.argv.includes("--shelter");
@@ -71,6 +73,7 @@ const upgradeV7 = process.argv.includes("--upgrade-v070");
 const upgradeV8 = process.argv.includes("--upgrade-v080");
 const cooperativeUpgrade = (
   [
+    { version: "0.15.0", revision: 12 },
     { version: "0.14.0", revision: 12 },
     { version: "0.13.0", revision: 12 },
     { version: "0.12.0", revision: 12 },
@@ -185,6 +188,7 @@ await writeFile(
     ...chest,
     ...(survival ? { rations: rationPolicy, rationAnchor } : {}),
     ...(compare ? { rations: rationPolicy } : {}),
+    ...(garden ? { pilotVersion: "garden-test", campGarden: true } : {}),
     ...(camp ? { pilotVersion } : {}),
     ...(handoff ? { campHandoff: true } : {}),
     ...(pilotWorld ? { pilotVersion: "replica-v080" } : {}),
@@ -245,6 +249,7 @@ let cut:
   | "/restock/deliver"
   | "/aid/give"
   | "/rations/claim"
+  | "/garden/work"
   | "/handoff/receive"
   | undefined;
 let originalClaim: unknown;
@@ -332,9 +337,11 @@ const proxy = httpServer(async (req, res) => {
       JSON.parse(result).status ===
         (cut === "/rations/claim"
           ? "claimed"
-          : cut === "/handoff/receive"
-            ? "received"
-            : "delivered")
+          : cut === "/garden/work"
+            ? "verified"
+            : cut === "/handoff/receive"
+              ? "received"
+              : "delivered")
     ) {
       if (cut === "/rations/claim")
         originalClaim = JSON.parse(Buffer.concat(chunks).toString());
@@ -389,6 +396,7 @@ const agentEnv: NodeJS.ProcessEnv = {
   AUTONOMY: "false",
   SELF_CARE: String(survival || handoff || foraging),
   CAMP_HANDOFF: String(handoff),
+  CAMP_GARDEN: String(garden),
   RATION_POLICY: survival || compare ? JSON.stringify(rationPolicy) : "",
   PATROL_POLICY: foraging
     ? JSON.stringify({
@@ -732,7 +740,26 @@ fixtureTest: try {
     );
   }
   if (!camp && (handoff || foraging)) {
-    await runSupplyTest({
+    const run = garden ? runGardenTest : runSupplyTest;
+    await run({
+      env: agentEnv,
+      care: process.argv.includes("--garden-care"),
+      restartGame: async () => {
+        await stopFixture();
+        output = "";
+        server = startFabric(fixture);
+        end = once(server, "exit");
+        await until(
+          () => output.includes("Done ("),
+          "restart saved garden",
+          150000,
+        );
+        const owner = await joinGame("TestOwner");
+        await authenticate(owner);
+        await startAgent();
+        return owner;
+      },
+      admin,
       dir,
       owner: again,
       observer: b,
@@ -757,7 +784,7 @@ fixtureTest: try {
         await startAgent();
       },
       disconnectAfterCommit: () => {
-        cut = "/handoff/receive";
+        cut = garden ? "/garden/work" : "/handoff/receive";
         const ended = once(child!, "exit");
         return async () => {
           await until(() => lost, "acknowledgment cut after verified receipt");

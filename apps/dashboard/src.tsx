@@ -223,7 +223,13 @@ function Supplies({
       )}
       {decision && decision.distance !== undefined && (
         <Field
-          title={decision.source === "berries" ? "采摘路程" : "到箱路程"}
+          title={
+            decision.source === "garden"
+              ? "到菜圃路程"
+              : decision.source === "berries"
+                ? "采摘路程"
+                : "到箱路程"
+          }
           value={
             decision.distance === 0
               ? "已在可操作位置"
@@ -248,7 +254,7 @@ function Supplies({
                 ? "等待服务端确认"
                 : !data.canMeet
                   ? "暂不接收"
-                  : short || torch
+                  : short || torch || data.garden.seeds || data.garden.hoe
                     ? "需要本人逐次确认"
                     : "暂无需求"
         }
@@ -261,11 +267,96 @@ function Supplies({
           <small>上次补给 · 北京时间 {inBeijing.format(last.at)}</small>
           <p>
             {last.text}
-            {receipt ? " · 已核回执" : ""}
+            {receipt && <span className="receiptNote"> · 已核回执</span>}
           </p>
         </div>
       )}
     </>
+  );
+}
+function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
+  if (!g.enabled && !g.pending && !g.blocked) return null;
+  const held = g.pending || g.blocked;
+  const harvest = g.harvest;
+  return (
+    <section className="garden">
+      <div className="sectionHead">
+        <h2>营地菜圃</h2>
+        <small>
+          {held
+            ? "暂停作业"
+            : !g.connected
+              ? "等待核实"
+              : g.visiting
+                ? "看地中"
+                : "胡萝卜"}
+        </small>
+      </div>
+      {held && (
+        <div className="review" role="status">
+          菜圃凭证待核，暂停作业和递交
+          {g.pending && <code>{g.pending}</code>}
+        </div>
+      )}
+      {g.connected && !held ? (
+        <>
+          {g.plots.length === 0 ? (
+            <p>
+              还没有登记菜地。管理员可在水边瞄准地块，用{" "}
+              <code>/lofii 来看菜地</code> 邀请我到场。
+            </p>
+          ) : (
+            <div className="beds">
+              {g.plots.map((p) => (
+                <div key={p.slot}>
+                  <small>第 {p.slot} 格</small>
+                  <strong>{p.note}</strong>
+                  {p.stage === "growing" && p.age >= 0 && (
+                    <progress
+                      aria-label={`第 ${p.slot} 格生长阶段`}
+                      max={7}
+                      value={p.age}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <Field
+            title={"收获 · " + g.day + " 北京时间"}
+            value={`当日 ${g.today}/4 株 · 累计 ${g.used}/16 株`}
+          />
+          {g.stock && (
+            <Field
+              title="菜圃专用物资"
+              value={`种用胡萝卜 ${g.stock.seeds} 根 · ${g.stock.wear < 0 ? "无木锄" : "木锄已用 " + g.stock.wear + " 次"}`}
+            />
+          )}
+          {(g.hoe || !!g.seeds) && (
+            <Field
+              title="等待管理员当面递交"
+              value={[
+                g.hoe ? "全新木锄 1 把" : "",
+                g.seeds ? `种用胡萝卜 ${g.seeds} 根` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+          )}
+        </>
+      ) : (
+        !held && <p>等待游戏服确认菜圃状态。</p>
+      )}
+      {harvest && (
+        <div className="lastSupply">
+          <small>上次收获 · 北京时间 {inBeijing.format(harvest.time)}</small>
+          <p>
+            收 {harvest.gross} 根，留 1 根复种，净得 {harvest.net} 根
+            {harvest.recovered && <span className="receiptNote"> · 已核回执</span>}
+          </p>
+        </div>
+      )}
+    </section>
   );
 }
 function SelfCare({
@@ -714,6 +805,7 @@ function App() {
         {data.survival.enabled && (
           <SelfCare data={data.survival} supplies={data.supplies} />
         )}
+        <Garden data={data.supplies.garden} />
         <Camp
           data={data.camp}
           busy={busy}

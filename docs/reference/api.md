@@ -6,6 +6,7 @@ Fastify 在同一监听地址提供 REST、WebSocket 和构建后的 Dashboard�
 | --- | --- | --- |
 | 轻量验收 | GET /api/health | version、mode、session、online、username、configuredUsername、auth、world、dimension、stopped、model。离线 username 与 dimension 为空 |
 | 完整状态 | GET /api/state | 世界观测、目标、技能、记忆、模型、候选工作与等待原因、工作选择记录、路线及试点账本 |
+| 营地菜圃 | GET /api/garden | 与状态页的 `supplies.garden` 一致。CLI 使用 `pnpm cli garden` |
 | 补给与交接 | GET /api/supplies | 当前缺口、可用来源、上次实收与递交状态。CLI 使用 `pnpm cli supplies` |
 | 营地木屋 | GET /api/camp | 当前登记的自主木屋，含上次勘察、原单复勘计数和下一次最早时间。CLI 使用 `pnpm cli camp` |
 | 试点账本 | GET /api/pilot | 授权版本、北京时间账期、各资源每日与累计用量、原动作及待核预留 |
@@ -67,6 +68,20 @@ Fabric 自由文本请求带有 `dialogue: true`、消息 `requestId`、认证�
 
 Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回环桥使用。管理端不提供绕过现场判断的直接领粮、移动或改账接口。`/lofii` 查询只返回可告知玩家的状态摘要。
 
+## 营地菜圃
+
+`GET /api/garden` 只读，使用管理令牌。Agent 不通过管理接口接收种植坐标或确认码。`GET /api/state` 的 `supplies.garden` 和 `GET /api/supplies` 的 `garden` 返回相同结构。
+
+| 字段 | 含义 |
+| --- | --- |
+| `enabled`、`connected`、`blocked`、`pending` | Agent 开关、近期服务端应答、服务端待核、本地未结请求编号。连接正常仍需检查两端待核状态 |
+| `plots` | 最多两格的编号、阶段、年龄与当前条件。阶段为 `bare`、`growing`、`paused` 或 `revoked`，年龄 7 才算成熟，-1 表示未见作物 |
+| `day`、`today`、`used` | 北京日期、当日及累计已收株数。缺少服务端观测时不推算余额 |
+| `stock`、`hoe`、`seeds` | 在线核实的库存、是否需要木锄与尚缺种用胡萝卜数。`stock.wear` 为专用木锄的已用耐久，-1 表示没有。`stock.seeds` 不计入口粮 |
+| `visiting`、`last`、`harvest`、`summary` | 看地邀请、最近确认的作业、最近实收和玩家可读摘要。收获保留毛数、净数与是否通过补查恢复 |
+
+`POST /bridge/garden` 只供本机 Fabric 在玩家确认时核对范围、会话和落脚点。确认码和登记操作留在游戏线程。游戏服只接受受认证的私有 `/garden/work` 请求，按地块授权号、角色登录、位置、库存、当前用量与时限复查。`/garden/receipt` 只按完整原请求查凭证。玩家私信和模型分类 `garden_status` 只能查询，均不包含地块坐标或交付者身份。
+
 ## 补给与交接
 
 管理端读取 `GET /api/supplies` 或 `GET /api/state` 的 `supplies`。本接口只读，口粮以件计数。时间戳是 Unix 毫秒。
@@ -74,7 +89,7 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 | 字段 | 含义 |
 | --- | --- |
 | `stock`、`target`、`short` | 已核实的普通食物、目标和缺口。离线时实数和缺口为 `null` |
-| `decision` | 5 秒内且库存相符时的补给选择。含 `source`（`berries`、`chest` 或 `wait`）、原因、观测时间和可用的路程或经验信息 |
+| `decision` | 5 秒内且库存相符时的补给选择。含 `source`（`garden`、`berries`、`chest` 或 `wait`）、原因、观测时间和可用的路程或经验信息 |
 | `breadToAdd` | 使用同一北京日内最近 30 秒的箱存、箱底、剩余额度和可用空间计算补箱数量。已有足够余粮时为 0，缺少新鲜观测、容量不足以领取或额度用尽时省略 |
 | `torch`、`canMeet` | 原木屋是否符合请求火把的条件、当前是否具备接洽条件。游戏线程还要逐次核对双方、主手和确认码 |
 | `last` | 本次可查的最近一次实际补给，含来源、时间、件数和说明。没有交出者身份和位置 |

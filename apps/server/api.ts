@@ -35,6 +35,7 @@ const { version } = z
   .parse(JSON.parse(readFileSync(resolve("package.json"), "utf8")));
 import { campView } from "../../packages/engine/runtime/camp.ts";
 import { supplyView } from "../../packages/engine/runtime/supplies.ts";
+import { gardenRequest } from "../../packages/engine/cognition/garden.ts";
 import { handoffRequest } from "../../packages/engine/runtime/handoff.ts";
 export function overview(s: Scheduler) {
   const w = s.adapter.snapshot(),
@@ -198,6 +199,9 @@ export async function createApi(s: Scheduler, token: string) {
     s.store.log("pilot.allowance", { resource, amount });
     return s.store.ledger.view();
   });
+  api.post("/bridge/garden", async (req) =>
+    s.garden.review(gardenRequest.parse(req.body)),
+  );
   api.post("/bridge/handoff", async (req) =>
     s.requestHandoff(handoffRequest.parse(req.body)),
   );
@@ -382,6 +386,7 @@ export async function createApi(s: Scheduler, token: string) {
   });
   api.get("/api/state", () => overview(s));
   api.get("/api/camp", () => campView(s));
+  api.get("/api/garden", () => s.garden.view());
   api.get("/api/supplies", () => supplyView(s));
   api.get("/api/patrol", () => s.patrol.view());
   api.post("/api/patrol/:op", (req) =>

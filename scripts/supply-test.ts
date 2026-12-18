@@ -19,7 +19,7 @@ type Scene = {
     ms?: number,
   ) => Promise<State>;
 };
-type Fixture = Scene & {
+export type SupplyFixture = Scene & {
   dir: string;
   worker: Session;
   foraging: boolean;
@@ -32,7 +32,8 @@ type Fixture = Scene & {
   send: (path: string, body: unknown) => Promise<unknown>;
 };
 
-function ask(f: Scene, who: Session, text: string, result: RegExp) {
+type Fixture = SupplyFixture;
+export function ask(f: Scene, who: Session, text: string, result: RegExp) {
   const offset = who.messages.length;
   who.bot.chat("/lofii " + text);
   const line = () => who.messages.slice(offset).find((s) => result.test(s));
@@ -46,7 +47,7 @@ function ask(f: Scene, who: Session, text: string, result: RegExp) {
       })
   );
 }
-async function offer(f: Scene, who: Session, item: string) {
+export async function offer(f: Scene, who: Session, item: string) {
   for (let n = 0; n < 5; n++) {
     const answer = await ask(
       f,
@@ -65,7 +66,12 @@ async function offer(f: Scene, who: Session, item: string) {
   }
   throw Error("Worker did not become idle");
 }
-async function hold(f: Scene, who: Session, item: string, count: number) {
+export async function hold(
+  f: Scene,
+  who: Session,
+  item: string,
+  count: number,
+) {
   f.command(
     "item replace entity " +
       who.bot.username +

@@ -24,7 +24,7 @@ import static mcagent.OrdersMod.status;
 // Only a literal, authenticated in-game command can arm a transfer. The Agent
 // knows the proposed quantities but never receives the confirmation code.
 final class CampHandoff {
-    private static final Pattern OFFER = Pattern.compile("递交\\s+(面包|火把)(?:\\s+([1-4]))?");
+    private static final Pattern OFFER = Pattern.compile("递交\\s+(面包|火把|木锄|种用胡萝卜)(?:\\s+([1-4]))?");
     private static final Pattern CONFIRM = Pattern.compile("确认递交\\s+([0-9a-fA-F]{8})");
     private static final long LIFETIME = 30_000;
     private static final String CHANGED = "递交条件已变化。请靠近我，拿好普通物品并重新发起。";
@@ -32,6 +32,7 @@ final class CampHandoff {
 
     private final MinecraftServer server;
     private final OrdersMod.Settings config;
+    private final CampGarden garden;
     private final Function<ServerPlayer, UUID> session;
     private final Function<JsonObject, CompletableFuture<JsonObject>> ask;
     private final Path directory = Path.of("mc-agent-orders", "handoffs");
@@ -40,7 +41,7 @@ final class CampHandoff {
 
     record Terms(UUID id, UUID owner, UUID session, UUID workerSession, String world, String dimension,
                  OrdersMod.Point donorAt, OrdersMod.Point workerAt, String item, int count,
-                 int slot, int held, int before, int carried) {}
+                 int slot, int held, int before, int carried, UUID garden) {}
     private static final class Proposal {
         final Terms terms;
         final long created = System.currentTimeMillis();
@@ -55,10 +56,11 @@ final class CampHandoff {
         }
     }
 
-    CampHandoff(MinecraftServer server, OrdersMod.Settings config, Function<ServerPlayer,UUID> session,
+    CampHandoff(MinecraftServer server, OrdersMod.Settings config, Function<ServerPlayer,UUID> session, CampGarden garden,
                 Function<JsonObject, CompletableFuture<JsonObject>> ask) throws IOException {
         this.server = server;
         this.config = config;
+        this.garden = garden;
         this.session = session;
         this.ask = ask;
         if (config.campHandoff()) Files.createDirectories(directory);
@@ -70,7 +72,7 @@ final class CampHandoff {
         return new OrdersMod.Point(p.getBlockX(), p.getBlockY(), p.getBlockZ());
     }
 
-    private static boolean available(ServerPlayer p) {
+    static boolean available(ServerPlayer p) {
         return authenticated(p) && p.isAlive() && p.gameMode() == GameType.SURVIVAL &&
             !p.isSleeping() && !p.isUsingItem() && p.containerMenu == p.inventoryMenu &&
             p.inventoryMenu.getCarried().isEmpty();
@@ -80,10 +82,16 @@ final class CampHandoff {
         return new ItemStack(switch (item) {
             case "bread" -> Items.BREAD;
             case "torch" -> Items.TORCH;
+            case "carrot" -> Items.CARROT;
+            case "wooden_hoe" -> Items.WOODEN_HOE;
             default -> throw new IllegalArgumentException("Unexpected handoff item");
         });
     }
 
+    private ItemStack received(Terms terms) {
+        var plain = sample(terms.item());
+        return terms.garden() == null ? plain : garden.reserve(plain);
+    }
     private ServerPlayer worker() {
         return server.getPlayerList().getPlayerByName(config.agent());
     }
@@ -100,6 +108,13 @@ final class CampHandoff {
         var kind = sample(item);
         var hand = donor.getMainHandItem();
         if (!ItemStack.isSameItemSameComponents(hand, kind) || hand.getCount() < count || count < 1) return null;
+        if (garden.blocked()) return null;
+        UUID plot = null;
+        if (item.equals("carrot") || item.equals("wooden_hoe")) {
+            plot = garden.material(donor, item);
+            if (plot == null) return null;
+            kind = garden.reserve(kind);
+        }
         var bag = recipient.getInventory();
         int carried = RationLedger.carried(bag);
         if (item.equals("bread") ? count + carried > BreadBudget.TARGET : count != 1) return null;
@@ -112,7 +127,7 @@ final class CampHandoff {
         if (space < count) return null;
         return new Terms(id, donor.getUUID(), session.apply(donor), session.apply(recipient), config.world(),
             donor.level().dimension().identifier().getPath(), at(donor), at(recipient), item, count,
-            donor.getInventory().getSelectedSlot(), hand.getCount(), DeliveryLedger.count(bag, 36, kind), carried);
+            donor.getInventory().getSelectedSlot(), hand.getCount(), DeliveryLedger.count(bag, 36, kind), carried, plot);
     }
 
     private boolean matches(ServerPlayer donor, Terms t) {
@@ -166,7 +181,12 @@ final class CampHandoff {
             return true;
         }
         int n = offer.group(2) == null ? 1 : Integer.parseInt(offer.group(2));
-        String item = offer.group(1).equals("面包") ? "bread" : "torch";
+        String item = switch (offer.group(1)) {
+            case "面包" -> "bread";
+            case "木锄" -> "wooden_hoe";
+            case "种用胡萝卜" -> "carrot";
+            default -> "torch";
+        };
         Terms terms = measure(player, item, n, UUID.randomUUID());
         if (terms == null || offers.size() >= 128) tell(player, "请核对缺口、数量和主手，双方须在生存模式下相距不超过 4 格且彼此可见。");
         else if (!Files.notExists(pending)) tell(player, REVIEW);
@@ -204,7 +224,12 @@ final class CampHandoff {
                 }
                 proposal.shown = true;
                 long left = (LIFETIME - (System.currentTimeMillis() - proposal.created)) / 1000;
-                String item = t.item().equals("bread") ? t.count() + " 个普通面包" : "1 支普通火把，用于原木屋照明";
+                String item = switch (t.item()) {
+                    case "bread" -> t.count() + " 个普通面包";
+                    case "carrot" -> "1 根普通胡萝卜，留作菜圃种用";
+                    case "wooden_hoe" -> "1 把全新普通木锄，留作菜圃开垦";
+                    default -> "1 支普通火把，用于原木屋照明";
+                };
                 tell(player, "将从你主手的 " + t.held() + " 件物品中交给我 " + item +
                     "。保持主手不变，在 " + Math.max(1, left) + " 秒内输入 /lofii 确认递交 " +
                     proposal.code + "，放弃请用 /lofii 取消递交。");
@@ -249,7 +274,7 @@ final class CampHandoff {
             if (!move(sender, worker(), t)) return status("review");
             proof.addProperty("status", "received");
             proof.addProperty("heldAfter", sender.getMainHandItem().getCount());
-            proof.addProperty("after", DeliveryLedger.count(worker().getInventory(), 36, sample(t.item())));
+            proof.addProperty("after", DeliveryLedger.count(worker().getInventory(), 36, received(t)));
             proof.addProperty("carriedAfter", RationLedger.carried(worker().getInventory()));
             proof.addProperty("time", System.currentTimeMillis());
             DeliveryLedger.write(file, proof, false);
@@ -266,6 +291,10 @@ final class CampHandoff {
         var bag = recipient.getInventory();
         ItemStack moved = sender.getInventory().removeItem(t.slot(), t.count());
         if (moved.getCount() != t.count() || !ItemStack.isSameItemSameComponents(moved, kind)) return false;
+        if (t.garden() != null) {
+            kind = received(t);
+            moved = garden.reserve(moved);
+        }
         int left = t.count();
         // Merge identical stacks first. Never use equipment or the cursor.
         for (int pass = 0; pass < 2 && left > 0; pass++) {

@@ -263,6 +263,7 @@ export class GuideMap {
     ends: Pos[],
     budget: number,
     prefer?: Preference,
+    allowStep?: (at: Pos) => boolean,
   ): Pos[] | undefined {
     budget = Math.floor(budget);
     if (!ends.length || !this.walkable(from) || budget < 0) return;
@@ -301,7 +302,12 @@ export class GuideMap {
               )
                 continue;
               const priority = cost + estimate(at);
-              if (priority > budget || !this.step(node.at, at)) continue;
+              if (
+                priority > budget ||
+                (allowStep && !allowStep(at)) ||
+                !this.step(node.at, at)
+              )
+                continue;
               const hits = node.hits + (prefer?.(node.at, at) ? 1 : 0);
               if (prior?.cost === cost && prior.hits >= hits) continue;
               const next = { at, cost, hits, previous: node };

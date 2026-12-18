@@ -15,6 +15,7 @@ import { configurePilot } from "./pilot.ts";
 import { Exploration } from "./exploration.ts";
 import { Spatial } from "./spatial.ts";
 import { Survival } from "./survival.ts";
+import { Garden } from "./garden.ts";
 import { Handoffs, busy, type HandoffRequest } from "./handoff.ts";
 import { Assistance } from "./assistance.ts";
 import { Guide } from "./guide.ts";
@@ -73,6 +74,7 @@ export class Scheduler {
   restock: Restocking;
   patrol: Patrol;
   survival: Survival;
+  garden: Garden;
   handoffs: Handoffs;
   private checkingOrders?: Promise<void>;
   private nextOrderCheck = 0;
@@ -151,6 +153,7 @@ export class Scheduler {
           throw Error("实测出生保护范围已变化");
         const g = id && this.goals.get(id);
         if (g && g.guide && action) this.guide.checkStep(g, action, sample);
+        return sample;
       };
     this.skills.mayDispatch = () =>
       this.session.allowed() && !this.closed && !this.stopped;
@@ -196,6 +199,7 @@ export class Scheduler {
     }
     this.survival = new Survival(this);
     this.handoffs = new Handoffs(this);
+    this.garden = new Garden(this);
     if (cfg.SELF_CARE) {
       this.skills.shortPath = (action, w, id) =>
         this.survival.shortPath(action, w, this.goals.get(id));
@@ -417,6 +421,7 @@ export class Scheduler {
     this.timer = setInterval(() => {
       try {
         this.handoffs.tick();
+        this.garden.tick();
         this.assistance.tick();
         this.guide.tick();
         if (!this.session.allowed()) return;
@@ -481,6 +486,7 @@ export class Scheduler {
     await Promise.all([
       this.pending,
       this.handoffs.close(),
+      this.garden.close(),
       this.survival.close(),
       this.assistance.close(),
       this.session.close(),
@@ -1196,7 +1202,13 @@ export class Scheduler {
           const w = this.adapter.snapshot();
           if (!w.online) break;
           if (this.cfg.SELF_CARE && (await this.survival.advance(w))) continue;
-          if (this.closed || this.stopped || !this.session.allowed()) break;
+          if (
+            this.closed ||
+            this.stopped ||
+            !this.session.allowed() ||
+            this.garden.held
+          )
+            break;
           if (this.cfg.EXPERIMENT_RESTOCK_LIGHT)
             await this.restock.syncForDispatch();
           const choice = this.candidates(),

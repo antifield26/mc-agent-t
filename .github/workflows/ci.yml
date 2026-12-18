@@ -32,6 +32,7 @@ jobs:
       - run: pnpm test
       - run: pnpm test:escape
       - run: pnpm test:foraging
+      - run: pnpm test:garden
       - run: pnpm build
       - run: python scripts/check-rations.py
       - run: python -m unittest discover -s tests/ops
