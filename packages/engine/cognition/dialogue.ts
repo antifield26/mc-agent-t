@@ -22,7 +22,11 @@ export const dialogueStep = z.discriminatedUnion("kind", [
     kind: z.literal("deliver"),
     item: deliveryItem,
     count,
-    mode: z.enum(["make", "bring", "stock"]),
+    mode: z
+      .enum(["make", "bring", "stock"])
+      .describe(
+        "make = craft and deliver count new items. bring = transfer count items, including those already in your bag. stock = reach a final chest total of count.",
+      ),
   }),
   z.strictObject({ kind: z.literal("inspect"), route: phrase }),
   z.strictObject({ kind: z.literal("shelter"), request: phrase }),
@@ -35,6 +39,27 @@ export const dialogueStep = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("routine"), name, version: number }),
 ]);
 export type DialogueStep = z.infer<typeof dialogueStep>;
+
+// Only veto conflicting interpretations. A text match cannot create a job,
+// change its mode or authorize any inventory movement.
+export function deliveryQuestion(text: string, task: DialogueStep) {
+  if (task.kind !== "deliver") return;
+  const request = text.normalize("NFKC").replace(/\s+/gu, "");
+  const fromBag =
+    /(?:背包|包里|身上|随身|手里).{0,40}(?:送|运|放|存|交|搬|带|装|塞)(?:到|入|进|回).{0,10}箱/u.test(
+      request,
+    );
+  const chestTotal =
+    /箱.{0,18}(?:补到|补至|备足|凑够|一共|总共|合计|至少)(?:要有|达到|有|留|要)?[0-9一二两三四五六七八九十]/u.test(
+      request,
+    );
+  if (
+    (fromBag && task.mode === "stock") ||
+    (chestTotal && task.mode !== "stock")
+  )
+    return "你说的数量是这次要送的件数，还是补货后的箱内总数？请说明物品和数量。本次没有新建或修改订单。";
+}
+
 const steps = z.array(dialogueStep).min(1).max(8);
 export const dialogueDecision = z.strictObject({
   decision: z.discriminatedUnion("kind", [

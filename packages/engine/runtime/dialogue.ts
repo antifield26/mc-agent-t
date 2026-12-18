@@ -5,6 +5,7 @@ import {
   type DialogueStep,
   type aidOffers,
   careDraft,
+  deliveryQuestion,
   itemName,
 } from "../cognition/dialogue.ts";
 import { type Goal, terminal } from "../contracts.ts";
@@ -52,10 +53,15 @@ const authority = z.object({
   status: z.literal("observed"),
   admin: z.boolean(),
 });
+const deliveryLabel = {
+  stock: "箱内补至 ",
+  make: "新制并送入 ",
+  bring: "送入 ",
+};
 function kindName(s: DialogueStep) {
   switch (s.kind) {
     case "deliver":
-      return itemName[s.item] + " × " + s.count;
+      return deliveryLabel[s.mode] + itemName[s.item] + " × " + s.count;
     case "inspect":
       return s.route + "测光";
     case "obtain":
@@ -588,6 +594,13 @@ export class Dialogue {
     const h = this.host;
     const j = "number" in d ? this.findJob(u.owner, d.number) : undefined;
     if (!admin || h.stopped) return "当前权限或急停状态不允许执行这项操作。";
+    if (
+      (d.kind === "create" || d.kind === "replace_remaining") &&
+      d.steps.length === 1
+    ) {
+      const question = deliveryQuestion(u.text, d.steps[0]);
+      if (question) return question;
+    }
     if (d.kind === "create") {
       if (
         this.jobs().filter((j) => j.steps.some((s) => !s.result)).length >= 64
@@ -639,6 +652,8 @@ export class Dialogue {
         s.result
       )
         return "这一项无法修改数量，请核对原单。";
+      const question = deliveryQuestion(u.text, s.task);
+      if (question) return question;
       const g = this.child(j, d.step - 1);
       if (s.goal && !g) return "待核对 · 找不到原单记录的子任务";
       if (

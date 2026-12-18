@@ -159,6 +159,109 @@ test("offline text and identity survive restart; recovery checks current stock a
   expect(second.host.goals.size).toBe(0);
   expect(() => second.send("改成五把", id)).toThrow();
 });
+test.each([
+  ["请把你背包里已有的两根橡木原木送到共用箱。", "stock"],
+  ["从你身上拿两根橡木原木，放进营地箱。", "stock"],
+  ["把共用箱的橡木原木补到 2 根。", "bring"],
+  ["请确保箱子里一共有两根橡木原木", "bring"],
+] as const)(
+  "a disputed delivery quantity is clarified before opening a job: %s",
+  async (text, mode) => {
+    const f = harness();
+    f.adapter.world.inventory = { oak_log: 2 };
+    f.world.stock = 2;
+    f.decide({
+      kind: "create",
+      steps: [{ kind: "deliver", item: "oak_log", count: 2, mode }],
+    });
+    f.send(text);
+    await f.host.dialogue.tick();
+    expect(
+      f.store.db.prepare("SELECT reply FROM dialogue_turns").get()?.reply,
+    ).toContain("箱内总数");
+    expect(
+      f.store.db.prepare("SELECT count(*) AS n FROM dialogue_orders").get()?.n,
+    ).toBe(0);
+    expect(f.host.goals.size).toBe(0);
+    expect(f.world.deposits).toBe(0);
+    expect(f.world.stock).toBe(2);
+  },
+);
+
+test.each([
+  ["把背包里的两根橡木原木送进共用箱", "bring", 4],
+  ["将共用箱里的橡木原木补至两根", "stock", 2],
+] as const)(
+  "two logs in the chest satisfy only an explicit chest target: %s",
+  async (text, mode, finalStock) => {
+    const f = harness();
+    f.adapter.world.inventory = { oak_log: 2 };
+    f.world.stock = 2;
+    f.decide({
+      kind: "create",
+      steps: [{ kind: "deliver", item: "oak_log", count: 2, mode }],
+    });
+    f.send(text);
+    await vi.waitFor(async () => {
+      await f.host.dialogue.tick();
+      expect(f.world.stock).toBe(finalStock);
+      expect(f.host.dialogue.summary(speaker.owner, 1)).toContain(
+        mode === "bring" ? "交付" : "备货目标已满足",
+      );
+    });
+    expect(f.world.deposits).toBe(mode === "bring" ? 1 : 0);
+    expect(
+      f.store.db.prepare("SELECT reply FROM dialogue_turns").get()?.reply,
+    ).toContain(
+      mode === "bring" ? "送入 橡木原木 × 2" : "箱内补至 橡木原木 × 2",
+    );
+  },
+);
+
+test.each(["revise", "replace_remaining"] as const)(
+  "an ambiguous %s cannot switch the original delivery to a chest target",
+  async (kind) => {
+    const f = harness();
+    f.adapter.world.inventory = { stone_pickaxe: 2 };
+    f.decide(order(2, "bring"));
+    f.send("把背包里的两把石镐放进共用箱");
+    f.decide(
+      kind === "revise"
+        ? { kind, number: 1, step: 1, count: 1 }
+        : {
+            kind,
+            number: 1,
+            fromStep: 1,
+            steps: [
+              {
+                kind: "deliver",
+                mode: "bring",
+                item: "stone_pickaxe",
+                count: 1,
+              },
+            ],
+          },
+    );
+    f.send("把上一单改成让共用箱里的石镐补到一把。");
+    await f.host.dialogue.tick();
+    await f.host.dialogue.tick();
+    expect(
+      f.store.db
+        .prepare("SELECT reply FROM dialogue_turns ORDER BY rowid DESC LIMIT 1")
+        .get()?.reply,
+    ).toContain("箱内总数");
+    const plan = JSON.parse(
+      String(
+        f.store.db
+          .prepare("SELECT plan FROM dialogue_orders WHERE number=1")
+          .get()?.plan,
+      ),
+    );
+    expect(plan.revisions).toHaveLength(1);
+    expect(plan.steps[0].task).toMatchObject({ mode: "bring", count: 2 });
+  },
+);
+
 test("an ambiguous edit is answered privately; a queued revision supersedes a late two-pickaxe plan before any craft", async () => {
   const f = harness();
   f.adapter.world.inventory = { stone_pickaxe: 1, cobblestone: 6, stick: 4 };
