@@ -73,25 +73,28 @@ export function berryDrop(
   };
 }
 
-// Unlike directing movement, accounting for a miss does not require the
-// absence of older items. Only the original entities can account for the
-// newly released total. A merger into an older stack remains unresolved.
+// This larger observation radius never authorizes movement. New and old
+// stacks can merge, but their combined count must still be accounted for
+// on the original entities. Unknown or replacement stacks cannot contribute.
+const groundRadius = 2.5;
 export function groundBerries(
   b: Bot,
   point: Vec3,
   fresh: ReadonlyMap<Bot["entity"], number>,
+  old: ReadonlyMap<Bot["entity"], number> = new Map(),
 ) {
   const total = [...fresh.values()].reduce((n, v) => n + v, 0);
   if (total < 1 || total > 3) return;
-  let remaining = total;
-  for (const e of fresh.keys()) {
-    if (b.entities[e.id] !== e) continue;
+  let remaining = total + [...old.values()].reduce((n, v) => n + v, 0);
+  for (const [e, before] of [...fresh, ...old]) {
+    if (!b.entities[e.id]) continue;
+    if (b.entities[e.id] !== e) return;
     const stack = e.getDroppedItem();
     if (
-      e.position.distanceTo(point.offset(0.5, 0, 0.5)) > 1.5 ||
+      e.position.distanceTo(point.offset(0.5, 0, 0.5)) > groundRadius ||
       stack?.name !== "sweet_berries" ||
       !plainFood(stack) ||
-      stack.count < 1
+      stack.count < before
     )
       return;
     remaining -= stack.count;
@@ -182,32 +185,48 @@ export async function harvestBlock(
     const prior = count("sweet_berries");
     const seen = new Set(Object.values(b.entities).map((e) => e.id));
     const worker = b.entity;
+    const old = new Map<Bot["entity"], number>();
+    for (const e of Object.values(b.entities)) {
+      if (
+        e.name !== "item" ||
+        e.position.distanceTo(point.offset(0.5, 0, 0.5)) > groundRadius
+      )
+        continue;
+      const stack = e.getDroppedItem();
+      if (stack?.name === "sweet_berries" && plainFood(stack))
+        old.set(e, stack.count);
+    }
+    const fresh = new Map<Bot["entity"], number>();
+    // Inventory metadata can arrive twice for one entity. Capture its
+    // first stack at the bush, before it rolls or merges with another.
+    const remember = (e: Bot["entity"]) => {
+      if (
+        seen.has(e.id) ||
+        fresh.has(e) ||
+        e.name !== "item" ||
+        !e.position.floored().equals(point)
+      )
+        return;
+      const stack = e.getDroppedItem();
+      if (stack?.name === "sweet_berries" && plainFood(stack))
+        fresh.set(e, stack.count);
+    };
     let tried = false;
-    let fresh: Map<Bot["entity"], number> | undefined;
     commit?.();
-    await b.activateBlock(bush);
-    for (let i = 0; i < 40 && count("sweet_berries") <= prior; i++) {
-      await delay(100, undefined, { signal });
-      // Individual berries can stay separate for several ticks before
-      // merging. Freeze eligible identities before waiting for settlement.
-      if (i === 9)
-        fresh = new Map(
-          Object.values(b.entities)
-            .filter(
-              (e) =>
-                !seen.has(e.id) &&
-                e.name === "item" &&
-                e.position.distanceTo(point.offset(0.5, 0, 0.5)) <= 1.5 &&
-                e.getDroppedItem()?.name === "sweet_berries" &&
-                plainFood(e.getDroppedItem()),
-            )
-            .map((e) => [e, e.getDroppedItem()!.count]),
-        );
+    b.on("itemDrop", remember);
+    try {
+      await b.activateBlock(bush);
+      for (let i = 0; i < 10 && count("sweet_berries") <= prior; i++)
+        await delay(100, undefined, { signal });
+    } finally {
+      b.off("itemDrop", remember);
+    }
+    for (let i = 10; i < 40 && count("sweet_berries") <= prior; i++) {
       if (
         pickup &&
         !tried &&
-        fresh?.size &&
-        (fresh.size === 1 || i >= 24) &&
+        fresh.size &&
+        (fresh.size === 1 || i >= 25) &&
         count("sweet_berries") === prior
       ) {
         const locate = berryDrop(b, point, fresh);
@@ -218,12 +237,13 @@ export async function harvestBlock(
           );
         }
       }
+      await delay(100, undefined, { signal });
     }
     // Blindly walking forward can put the worker inside the bush. Report
     // a known miss only if the original drops are still present in full.
     signal.throwIfAborted();
-    if (fresh && b.entity === worker && count("sweet_berries") === prior) {
-      const left = groundBerries(b, point, fresh);
+    if (b.entity === worker && count("sweet_berries") === prior) {
+      const left = groundBerries(b, point, fresh, old);
       if (left) throw new UncollectedBerries(left);
     }
     if (count("sweet_berries") <= prior)

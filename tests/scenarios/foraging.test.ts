@@ -215,6 +215,30 @@ test("only the observed total survives a split or a delayed merger", () => {
   south.count = 4;
   expect(locate()).toBeUndefined();
   expect(account()).toBeUndefined();
+
+  // An observed old stack may be on either side of the merge. This only
+  // explains a missed pickup. It must never authorize another step.
+  const earlier = stack(8, 1, 0.3);
+  const old = new Map([[earlier as unknown as Bot["entity"], earlier.count]]);
+  const reconcile = () =>
+    groundBerries({ entities } as unknown as Bot, point, fresh, old);
+  expect(reconcile()).toBe(3);
+  delete entities[south.id];
+  entities[earlier.id] = earlier;
+  earlier.count = 4;
+  expect(reconcile()).toBe(3);
+  expect(locate()).toBeUndefined();
+  earlier.position = point.offset(2.1, 0, 0.7);
+  expect(reconcile()).toBe(3);
+  expect(locate()).toBeUndefined();
+  earlier.count++;
+  expect(reconcile()).toBeUndefined();
+  earlier.count--;
+  earlier.position = point.offset(3.1, 0, 0.7);
+  expect(reconcile()).toBeUndefined();
+  delete entities[earlier.id];
+  entities[9] = stack(9, 4, 0.3);
+  expect(reconcile()).toBeUndefined();
 });
 
 test.each([
