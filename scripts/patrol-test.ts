@@ -71,15 +71,55 @@ export async function runPatrol(f: Fixture) {
   }
   f.command("tp lofii 0.5 69 0.5");
   f.command("time set day");
+  f.command("gamerule minecraft:random_tick_speed 0");
   f.command("fill 4 69 -4 4 70 -4 stone");
-  f.command("fill 3 69 6 7 69 6 sweet_berry_bush[age=3]");
-  await wait(
-    (s) =>
-      s.goals.some(
-        (g) => g.maintenance?.kind === "food" && g.state === "succeeded",
-      ) && (s.world.inventory.sweet_berries ?? 0) >= 4,
-    "self-stocked provisions",
-  );
+  // The legacy patrol has no pickup detour. Reproduce one miss, then
+  // settle subsequent drops on the near edge, before their pickup delay
+  // expires. Only move the berries released by each actual harvest.
+  const bushes = new Set<number>();
+  const settle = (e: Bot["entity"]) => {
+    const { x, y, z } = e.position.floored();
+    if (
+      y !== 69 ||
+      z !== 6 ||
+      x < 3 ||
+      x > 7 ||
+      bushes.has(x) ||
+      e.getDroppedItem()?.name !== "sweet_berries"
+    )
+      return;
+    const landing = bushes.size ? 6.05 : 7.35;
+    bushes.add(x);
+    f.command(
+      `execute positioned ${x + 0.5} 69.5 6.5 as @e[type=minecraft:item,distance=..0.85,nbt={Item:{id:"minecraft:sweet_berries"}}] run data merge entity @s {Pos:[${x + 0.5}d,69.0d,${landing}d],Motion:[0.0d,0.0d,0.0d]}`,
+    );
+  };
+  f.observer.on("itemDrop", settle);
+  try {
+    f.command("fill 3 69 6 7 69 6 sweet_berry_bush[age=3]");
+    const stocked = await wait(
+      (s) =>
+        (s.world.inventory.sweet_berries ?? 0) >= 4 &&
+        s.pilot.pending.length === 0,
+      "self-stocked provisions",
+    );
+    const attempts = stocked.goals.filter(
+      (g) => g.maintenance?.kind === "food",
+    );
+    assert.equal(attempts.length, 3);
+    assert.equal(bushes.size, 3);
+    assert.equal(stocked.patrol.used.food, 3);
+    assert.equal(
+      attempts.filter(
+        (g) => g.state === "failed" && g.maintenance?.stage === "uncollected",
+      ).length,
+      1,
+    );
+    assert.equal(attempts.filter((g) => g.state === "succeeded").length, 2);
+    assert.deepEqual(stocked.pilot.pending, []);
+  } finally {
+    f.observer.off("itemDrop", settle);
+  }
   f.command("give lofii cobblestone 1");
   f.command("give lofii torch 1");
   await f.waitFault();
