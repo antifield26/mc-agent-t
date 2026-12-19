@@ -1,3 +1,4 @@
+import { beijingDay } from "../../packages/engine/memory/action-ledger.ts";
 import { expect, test, vi } from "vitest";
 import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
@@ -621,7 +622,7 @@ test.each([
         carried: 3,
         used: 0,
         today: 0,
-        day: "2026-12-18",
+        day: beijingDay(Date.now()),
         count: trial.stock ? 0 : 1,
       });
     });

@@ -117,7 +117,8 @@ export class Scheduler {
         this.interrupt("queued", "等待已认证玩家与角色就绪");
       }
     });
-    if (cfg.pilot) store.ledger.activate(cfg.pilot.version, cfg.pilot);
+    if (cfg.pilot)
+      store.ledger.activate(cfg.pilot.version, cfg.pilot, cfg.limits.resources);
     this.skills = new Registry(adapter, store, cfg.zone);
     if (cfg.zone && (cfg.pilot || cfg.patrol || cfg.SELF_CARE)) {
       this.skills.spatial = new Spatial(

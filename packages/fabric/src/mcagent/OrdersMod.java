@@ -93,7 +93,8 @@ public final class OrdersMod implements ModInitializer {
     record Point(int x, int y, int z) {}
     record Settings(String token, int agentPort, int bridgePort, String agent, String world, String dimension,
                     Point at, String pilotVersion, RationLedger.Policy rations, String rationAnchor,
-                    boolean campHandoff, boolean campGarden) {}
+                    boolean campHandoff, boolean campGarden, GardenBudget.Policy gardenLimits,
+                    RestockLedger.Increase restockLimit) {}
 
     static boolean authenticated(ServerPlayer player) {
         return player != null && ((PlayerAuth) player).easyAuth$isAuthenticated();
@@ -257,7 +258,14 @@ public final class OrdersMod implements ModInitializer {
         Path file = FabricLoader.getInstance().getConfigDir().resolve("mc-agent-orders.json");
         if (!Files.exists(file)) return;
         try {
-            settings = JSON.fromJson(Files.readString(file), Settings.class);
+            var raw = JSON.fromJson(Files.readString(file), JsonObject.class);
+            settings = JSON.fromJson(raw, Settings.class);
+            if (raw.has("restockLimit") && (settings.at() == null || settings.restockLimit() == null ||
+                !JSON.toJsonTree(settings.restockLimit()).equals(raw.get("restockLimit"))))
+                throw new IllegalArgumentException("Invalid restock limit");
+            if (raw.has("gardenLimits") && (!settings.campGarden() || settings.gardenLimits() == null ||
+                !JSON.toJsonTree(settings.gardenLimits()).equals(raw.get("gardenLimits"))))
+                throw new IllegalArgumentException("Invalid garden limits");
             if (settings.token == null || !settings.token.matches("[A-Za-z0-9_-]{32,128}") ||
                 settings.agent == null || settings.agent.isBlank() || settings.world == null || settings.world.isBlank() ||
                 (settings.at != null && (settings.dimension == null || settings.dimension.isBlank())) || settings.agentPort < 1 || settings.bridgePort < 1)

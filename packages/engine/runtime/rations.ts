@@ -4,16 +4,17 @@ import { z } from "zod";
 import type { Config } from "../config.ts";
 import { edibleCount, type World } from "../contracts.ts";
 import { foodStock } from "../cognition/patrol.ts";
+import { beijingDay } from "../memory/action-ledger.ts";
 import type { Store } from "../memory/store.ts";
 import { bridge } from "./orders.ts";
 
 const amount = z.int().nonnegative();
 const counts = z.object({
-  stock: amount,
-  bread: amount,
-  carried: amount,
-  used: amount,
-  today: amount,
+  stock: amount.max(1728),
+  bread: amount.max(2304),
+  carried: amount.max(2304),
+  used: amount.max(4096),
+  today: amount.max(64),
   day: z.iso.date(),
   count: amount.max(4),
 });
@@ -66,6 +67,7 @@ export function matchesReceipt(p: Claim, reply: unknown) {
     q = p.quote;
   if (
     r.id !== p.id ||
+    q.today > q.used ||
     r.count < 1 ||
     r.count !== q.count ||
     r.day !== q.day ||
@@ -104,6 +106,10 @@ export class Rations {
     this.state = store.get(this.key, {});
     if (this.state.pending) this.reason = review;
   }
+  private save(next: RecordState) {
+    this.store.set(this.key, next);
+    this.state = next;
+  }
   get pending() {
     return !!this.state.pending;
   }
@@ -141,6 +147,7 @@ export class Rations {
       if (
         age >= 0 &&
         age < 5000 &&
+        this.quote.day === beijingDay(Date.now()) &&
         this.quote.carried === foodStock(w) &&
         this.quote.bread === edibleCount(w, "bread")
       )
@@ -152,6 +159,8 @@ export class Rations {
       return;
     }
     this.space = undefined;
+    const previous = this.state,
+      observedAt = Date.now();
     const raw = await bridge(
       this.cfg,
       "rations/status",
@@ -159,10 +168,20 @@ export class Rations {
       signal,
     );
     signal.throwIfAborted();
+    if (this.state !== previous) return;
     const decoded = observation.safeParse(raw);
     if (!decoded.success) return this.defer("共用箱或领粮授权尚未核实");
     const { space, ...q } = decoded.data;
     if (
+      q.day !== beijingDay(Date.now()) ||
+      Date.now() < observedAt ||
+      Date.now() - observedAt >= 5000 ||
+      q.today > q.used ||
+      (previous.balance &&
+        (q.used < previous.balance.used ||
+          q.day < previous.balance.day ||
+          (q.day === previous.balance.day &&
+            q.today < previous.balance.today))) ||
       q.bread !== edibleCount(w, "bread") ||
       q.carried !== foodStock(w) ||
       q.bread > q.carried ||
@@ -182,15 +201,17 @@ export class Rations {
         )
     )
       return this.defer("等待核实背包和共用箱", 5000);
+    this.save({
+      ...previous,
+      balance: {
+        day: q.day,
+        today: q.today,
+        used: q.used,
+        stock: q.stock,
+        observedAt,
+      },
+    });
     if (space) this.space = { ...space, carried: q.carried };
-    this.state.balance = {
-      day: q.day,
-      today: q.today,
-      used: q.used,
-      stock: q.stock,
-      observedAt: Date.now(),
-    };
-    this.store.set(this.key, this.state);
     if (q.count === 0) {
       if (q.used >= policy.total)
         return this.defer("领粮总额度已用完，需要管理员补充额度");
@@ -214,6 +235,15 @@ export class Rations {
     const quote = this.quote;
     if (!policy || !chest || this.pending || !quote) return;
     signal.throwIfAborted();
+    const observedAt = this.state.balance?.observedAt,
+      now = Date.now();
+    if (
+      observedAt === undefined ||
+      now < observedAt ||
+      now - observedAt >= 5000 ||
+      beijingDay(now) !== quote.day
+    )
+      return this.defer("领粮观测已过期，重新核实", 1000);
     const w = live();
     if (
       edibleCount(w, "bread") !== quote.bread ||
@@ -222,8 +252,7 @@ export class Rations {
       return this.defer("途中背包已变化，重新核实", 1000);
     const claim = { id: randomUUID(), chest, policy, quote };
     this.space = undefined;
-    this.state.pending = claim;
-    this.store.set(this.key, this.state);
+    this.save({ ...this.state, pending: claim });
     this.defer(review, 2000);
     const result = await bridge(
       this.cfg,
@@ -233,7 +262,7 @@ export class Rations {
         policy,
         quote,
         id: claim.id,
-        issuedAt: Date.now(),
+        issuedAt: observedAt,
       },
       signal,
     );
@@ -243,8 +272,8 @@ export class Rations {
       .safeParse(result);
     if (state.success) {
       // Fabric returns these only before preparing the transfer.
-      delete this.state.pending;
-      this.store.set(this.key, this.state);
+      if (this.state.pending?.id !== claim.id) return;
+      this.save({ ...this.state, pending: undefined });
       return this.defer("领取条件已变化，稍后再核实", 5000);
     }
     const r = this.finish(claim, result, false);
@@ -269,12 +298,13 @@ export class Rations {
     this.finish(claim, raw, true);
   }
   private finish(claim: Claim, reply: unknown, recovered: boolean) {
+    if (this.state.pending?.id !== claim.id) return;
     const r = matchesReceipt(claim, reply);
     if (!r) {
       this.defer(review);
       return;
     }
-    this.state = {
+    const next = {
       last: {
         id: r.id,
         count: r.count,
@@ -292,9 +322,10 @@ export class Rations {
       },
     };
     this.store.ledger.atomic(() => {
-      this.store.set(this.key, this.state);
-      this.store.log("survival.claim", this.state.last);
+      this.store.set(this.key, next);
+      this.store.log("survival.claim", next.last);
     });
+    this.state = next;
     this.defer("", 1000);
     return r;
   }

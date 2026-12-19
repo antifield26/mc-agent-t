@@ -1013,3 +1013,42 @@ test.each(["received", "uncertain", "refused", "replaced"])(
     }
   },
 );
+
+test("expanded site reviews keep both the waiting period and the previous job counters", async () => {
+  const f = fixture(),
+    j = f.j,
+    caps = { daily: 6, total: 36 };
+  try {
+    const now = Date.parse("2026-12-14T12:00:00+08:00");
+    const at = now - 3 * 3600000;
+    j.waitingSince = at;
+    j.review = {
+      at,
+      day: beijingDay(at),
+      today: 3,
+      total: 9,
+      automatic: true,
+      version: "camp",
+    };
+    expect(reviewWindow(j, now, caps)).toMatchObject({
+      reason: undefined,
+      daily: 6,
+      limit: 36,
+      today: 3,
+      total: 9,
+    });
+    expect(reviewWindow(j, at + 1, caps).reason).toMatch(/等待/);
+    j.review.today = 6;
+    expect(reviewWindow(j, now, caps).reason).toMatch(/等待/);
+    expect(reviewWindow(j, now + 86400000, caps)).toMatchObject({
+      today: 0,
+      total: 9,
+      reason: undefined,
+    });
+    j.review.total = 36;
+    expect(reviewWindow(j, now + 86400000, caps).reason).toMatch(/已用完/);
+    expect(reviewWindow(j, now).reason).toMatch(/已用完/);
+  } finally {
+    await f.close();
+  }
+});

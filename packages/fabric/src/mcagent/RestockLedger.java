@@ -18,6 +18,13 @@ import static mcagent.OrdersMod.status;
 
 /** All operations run on the Minecraft server thread. */
 final class RestockLedger {
+    record Increase(String rule, int base, int total) {
+        Increase {
+            if (!UUID.fromString(rule).toString().equals(rule) || base < 1 || total <= base)
+                throw new IllegalArgumentException("Invalid restock increase");
+        }
+    }
+
     private static final String BOX = "mc_agent_restock_box";
     private final MinecraftServer server;
     private final OrdersMod.Settings config;
@@ -37,11 +44,24 @@ final class RestockLedger {
         JsonObject latest = read(current);
         boolean isCurrent = latest != null && latest.get("id").getAsString().equals(id);
         Path archive = directory.resolve(id + ".json");
-        if (operation.equals("authorize")) return authorize(request, id, latest, isCurrent, archive);
+        if (operation.equals("authorize")) {
+            if (latest != null && !consistent(latest, uuid(latest, "id"))) return status("review");
+            return authorize(request, id, latest, isCurrent, archive);
+        }
         JsonObject state = isCurrent ? latest : read(archive);
+        if (state != null && !consistent(state, id)) return status("review");
         return switch (operation) {
             case "revoke" -> revoke(id, state, isCurrent ? current : archive);
-            case "observe" -> state == null ? status("missing") : information(state, true);
+            case "observe" -> {
+                if (state == null) yield status("missing");
+                if (revoked(state)) yield information(state, false);
+                if (!isCurrent || !paired(request, state)) {
+                    JsonObject result = status("review");
+                    result.addProperty("limit", limit(state));
+                    yield result;
+                }
+                yield information(state, true);
+            }
             case "receipt", "deliver" -> transfer(operation.equals("deliver"), request, state, isCurrent);
             default -> throw new IllegalArgumentException("Unknown restock operation");
         };
@@ -108,6 +128,7 @@ final class RestockLedger {
         result.addProperty("used", state.get("used").getAsInt());
         result.addProperty("pending", state.has("pending"));
         if (revoked(state)) return result;
+        result.addProperty("limit", limit(state));
         JsonObject rule = state.getAsJsonObject("rule");
         if (!destinationMatches(rule)) return withStatus(result, "review");
         DeliveryLedger.Destination target = deliveries.destination(load);
@@ -139,7 +160,8 @@ final class RestockLedger {
                 prior : status("review");
         }
         if (revoked(state)) return status("revoked");
-        if (!write || !isCurrent || state.has("pending") || !destinationMatches(state.getAsJsonObject("rule")))
+        if (!write || !isCurrent || state.has("pending") || !paired(request, state) ||
+            !destinationMatches(state.getAsJsonObject("rule")))
             return status("review");
         DeliveryLedger.Destination target = deliveries.destination(false);
         if (target == null) return status("unavailable");
@@ -148,7 +170,7 @@ final class RestockLedger {
         ItemStack sample = new ItemStack(Items.OAK_LOG);
         int stock = DeliveryLedger.count(chest, chest.getContainerSize(), sample);
         int gap = state.getAsJsonObject("rule").get("target").getAsInt() - stock;
-        if (gap <= 0 || left(state) == 0) {
+        if (gap <= 0 || left(state) <= 0) {
             JsonObject result = status(gap <= 0 ? "satisfied" : "exhausted");
             result.addProperty("stock", stock);
             return result;
@@ -194,13 +216,90 @@ final class RestockLedger {
     }
 
     private static JsonObject read(Path file) throws IOException {
-        return Files.exists(file) ? JSON.fromJson(Files.readString(file), JsonObject.class) : null;
+        if (Files.notExists(file)) return null;
+        JsonObject state = JSON.fromJson(Files.readString(file), JsonObject.class);
+        if (state == null) throw new IOException("Empty restock ledger");
+        return state;
     }
 
     private static boolean revoked(JsonObject state) { return state.get("revoked").getAsBoolean(); }
 
-    private static int left(JsonObject state) {
-        return state.getAsJsonObject("rule").get("limit").getAsInt() - state.get("used").getAsInt();
+    private Increase increase(JsonObject state) {
+        Increase value = config.restockLimit();
+        return value != null && value.rule().equals(uuid(state, "id")) ? value : null;
+    }
+
+    private int limit(JsonObject state) {
+        int base = number(state.getAsJsonObject("rule"), "limit", 1, Integer.MAX_VALUE);
+        Increase value = increase(state);
+        if (value == null) return base;
+        if (base != value.base()) throw new IllegalArgumentException("Restock limit changed");
+        return value.total();
+    }
+
+    private boolean paired(JsonObject request, JsonObject state) {
+        Increase value = increase(state);
+        return value == null ? !request.has("increase") :
+            JSON.toJsonTree(value).equals(request.get("increase")) && limit(state) == value.total();
+    }
+
+    private int left(JsonObject state) {
+        return Math.max(0, limit(state) - number(state, "used", 0, Integer.MAX_VALUE));
+    }
+
+    // Check the complete receipt chain independently of JSON member order and
+    // of today's cap. Lowering a cap must not erase a previous delivery.
+    private static boolean consistent(JsonObject state, String id) {
+        try {
+            if (!id.equals(uuid(state, "id")) || !state.getAsJsonPrimitive("revoked").isBoolean()) return false;
+            int used = number(state, "used", 0, Integer.MAX_VALUE);
+            var receipts = state.getAsJsonObject("receipts");
+            if (!state.has("rule"))
+                return revoked(state) && used == 0 && receipts.isEmpty() && !state.has("pending") && !state.has("last");
+            var rule = state.getAsJsonObject("rule");
+            if (!id.equals(uuid(rule, "id"))) return false;
+            int target = number(rule, "target", number(rule, "threshold", 1, 1727) + 1, 1728);
+            number(rule, "limit", 1, Integer.MAX_VALUE);
+            uuid(state, "box");
+            var chain = new java.util.TreeMap<Integer, Integer>();
+            String last = null, pending = null;
+            for (var entry : receipts.entrySet()) {
+                var record = entry.getValue().getAsJsonObject();
+                String batch = uuid(record, "batch");
+                if (!entry.getKey().equals(batch) || !uuid(record, "rule").equals(id) ||
+                    !"oak_log".equals(record.get("item").getAsString())) return false;
+                for (String field : new String[]{"at", "world", "dimension"})
+                    if (!rule.get(field).equals(record.get(field))) return false;
+                uuid(record, "proof");
+                int count = number(record, "count", 1, number(record, "maximum", 1, 64));
+                switch (record.get("status").getAsString()) {
+                    case "prepared" -> {
+                        if (pending != null) return false;
+                        pending = batch;
+                    }
+                    case "delivered" -> {
+                        number(record, "debited", count, count);
+                        number(record, "deposited", count, count);
+                        number(record, "stockAfter", count, target);
+                        if (record.get("time").getAsBigDecimal().longValueExact() <= 0) return false;
+                        int after = number(record, "used", count, used);
+                        if (chain.put(after, count) != null) return false;
+                        if (after == used) last = batch;
+                    }
+                    default -> { return false; }
+                }
+            }
+            int previous = 0;
+            for (var step : chain.entrySet()) {
+                if (step.getKey() - step.getValue() != previous) return false;
+                previous = step.getKey();
+            }
+            return used == previous &&
+                (last == null ? !state.has("last") : last.equals(uuid(state, "last"))) &&
+                (pending == null ? !state.has("pending") : pending.equals(uuid(state, "pending")));
+        } catch (RuntimeException malformed) {
+            return false;
+        }
     }
 
     private static String uuid(JsonObject object, String field) {

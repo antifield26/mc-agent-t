@@ -24,7 +24,7 @@ final class GardenLedger {
     record Stock(int seeds, int wear, int carrots, int food, int room) {}
     record Terms(UUID id, UUID plot, Point at, Point workerAt, UUID workerSession,
                  String world, String version, String action, Stock before,
-                 String day, int today, int used, long issuedAt) {}
+                 String day, int today, int used, long issuedAt, GardenBudget.Policy limits) {}
     record Proof(Terms terms, String status, UUID proof, String agent, int gross, Stock after,
                  int age, long time) {}
     private record Book(UUID marker, String world, String agent, String version, Point center,
@@ -83,6 +83,7 @@ final class GardenLedger {
             (book != null && ((!book.plots().isEmpty() && !book.center().equals(point(spawn.get()))) ||
                 !Files.isRegularFile(file) || !Files.isRegularFile(head)));
     }
+    GardenBudget.Policy limits() { return GardenBudget.effective(config.gardenLimits()); }
     boolean enabled() { return config.campGarden() && book != null && !blocked(); }
     // Recheck durable evidence at the bridge and before an exchange, without
     // hashing on every game tick. A mismatch requires review and a reload.
@@ -112,7 +113,7 @@ final class GardenLedger {
     private void validate(Book b) {
         require(b.marker() != null && config.world().equals(b.world()) && config.agent().equals(b.agent()) &&
             b.version() != null && b.version().equals(config.pilotVersion()) && (b.plots().isEmpty() || point(spawn.get()).equals(b.center())) &&
-            b.plots().size() <= 2 && b.receipts().size() <= GardenBudget.TOTAL + 2);
+            b.plots().size() <= 2 && b.receipts().size() <= 4096 + 2);
         var ids = new HashSet<UUID>();
         var cells = new HashSet<Point>();
         int n = 0;
@@ -150,7 +151,7 @@ final class GardenLedger {
         var limit = new GardenBudget(now);
         for (Proof r : b.receipts()) {
             Terms t = r.terms();
-            limit.account(t.issuedAt(), t.day(), t.today(), t.used(), t.action().equals("harvest"));
+            limit.account(t.issuedAt(), t.day(), t.today(), t.used(), t.action().equals("harvest"), t.limits());
         }
         return limit;
     }

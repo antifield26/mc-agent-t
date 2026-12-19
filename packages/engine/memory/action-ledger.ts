@@ -2,20 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import type { Action } from "../contracts.ts";
 
-export const limits = {
-  logs: [24, 48],
-  stone: [32, 96],
-  coal: [8, 16],
-  iron: [4, 8],
-  berries: [4, 8],
-  clearing: [4, 12],
-  placement: [64, 128],
-  torches: [4, 12],
-  road: [4, 12],
-  deposits: [8, 24],
-  gifts: [2, 6],
-} as const;
-export type Resource = keyof typeof limits;
+import { limits, type Budget, type Resource } from "../limits.ts";
+export { limits, type Resource };
 export type Charges = Partial<Record<Resource, number>>;
 export const beijingDay = (now: number) =>
   new Date(now + 8 * 3600000).toISOString().slice(0, 10);
@@ -73,10 +61,15 @@ export function migrateActions(db: DatabaseSync) {
 export class ActionLedger {
   db: DatabaseSync;
   scope = "";
+  private budgets: Partial<Record<Resource, Budget>> = {};
   constructor(db: DatabaseSync) {
     this.db = db;
   }
-  activate(scope: string, authority: unknown) {
+  activate(
+    scope: string,
+    authority: unknown,
+    budgets: Partial<Record<Resource, Budget>> = {},
+  ) {
     this.db
       .prepare("INSERT OR IGNORE INTO pilot_versions VALUES(?,?,?)")
       .run(scope, JSON.stringify(authority), Date.now());
@@ -87,16 +80,21 @@ export class ActionLedger {
     )
       throw Error("试点授权版本已绑定不同地块");
     this.scope = scope;
+    this.budgets = budgets;
   }
   atomic<T>(fn: () => T): T {
-    if (this.db.isTransaction) return fn();
-    this.db.exec("BEGIN IMMEDIATE");
+    // A caller may catch a nested failure and commit its own transaction.
+    // Roll back just this operation, including any earlier sub-charges.
+    const nested = this.db.isTransaction;
+    this.db.exec(nested ? "SAVEPOINT ledger_op" : "BEGIN IMMEDIATE");
     try {
       const v = fn();
-      this.db.exec("COMMIT");
+      this.db.exec(nested ? "RELEASE ledger_op" : "COMMIT");
       return v;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      this.db.exec(
+        nested ? "ROLLBACK TO ledger_op; RELEASE ledger_op" : "ROLLBACK",
+      );
       throw e;
     }
   }
@@ -104,7 +102,7 @@ export class ActionLedger {
     const row = this.db
       .prepare(
         `SELECT COALESCE(sum(amount),0) total,
-      COALESCE(sum(CASE WHEN day=? OR state='held' THEN amount ELSE 0 END),0) daily,
+      COALESCE(sum(CASE WHEN day>=? OR state='held' THEN amount ELSE 0 END),0) daily,
       COALESCE(sum(CASE WHEN state='held' THEN amount ELSE 0 END),0) held
       FROM charges WHERE scope=? AND resource=? AND state IN ('held','spent')`,
       )
@@ -112,13 +110,32 @@ export class ActionLedger {
     const extra = this.db
       .prepare("SELECT extra FROM allowances WHERE scope=? AND resource=?")
       .get(this.scope, resource);
+    const allowance = this.budgets[resource],
+      dailyLimit = allowance?.daily ?? limits[resource][0],
+      baseLimit = allowance?.total ?? limits[resource][1],
+      added = Number(extra?.extra ?? 0);
+    const totalLimit = baseLimit + added;
+    if (
+      !Number.isSafeInteger(totalLimit) ||
+      !Number.isSafeInteger(added) ||
+      added < 0
+    )
+      throw Error("试点额度记录无效");
     return {
       daily: Number(row.daily),
       total: Number(row.total),
       held: Number(row.held),
-      dailyLimit: limits[resource][0],
-      totalLimit: limits[resource][1] + Number(extra?.extra ?? 0),
+      dailyLimit,
+      totalLimit,
     };
+  }
+  remaining(resource: Resource) {
+    if (!this.scope) return Infinity;
+    const u = this.usage(resource);
+    return Math.max(
+      0,
+      Math.min(u.dailyLimit - u.daily, u.totalLimit - u.total),
+    );
   }
   topUp(resource: Resource, amount: number, requestId: string = randomUUID()) {
     if (
@@ -129,16 +146,26 @@ export class ActionLedger {
       amount > 10000
     )
       throw Error("无效的试点额度补充");
-    this.atomic(() => {
+    return this.atomic(() => {
       const prior = this.db
-        .prepare("SELECT scope,evidence FROM actions WHERE id=?")
+        .prepare(
+          "SELECT scope,evidence,kind,state,goal FROM actions WHERE id=?",
+        )
         .get(requestId);
       const evidence = JSON.stringify({ resource, amount });
       if (prior) {
-        if (prior.scope !== this.scope || prior.evidence !== evidence)
+        if (
+          prior.scope !== this.scope ||
+          prior.kind !== "allowance" ||
+          prior.state !== "verified" ||
+          prior.goal !== "operator" ||
+          prior.evidence !== evidence
+        )
           throw Error("请求编号已用于不同的额度补充");
-        return;
+        return false;
       }
+      if (!Number.isSafeInteger(this.usage(resource).totalLimit + amount))
+        throw Error("补充后超出额度计数范围");
       this.db
         .prepare("INSERT INTO actions VALUES(?,?,?,?,?,?,?,?)")
         .run(
@@ -156,6 +183,7 @@ export class ActionLedger {
           "INSERT INTO allowances VALUES(?,?,?) ON CONFLICT(scope,resource) DO UPDATE SET extra=extra+excluded.extra",
         )
         .run(this.scope, resource, amount);
+      return true;
     });
   }
   begin(
@@ -183,6 +211,7 @@ export class ActionLedger {
         );
       if (this.scope)
         for (const [key, n] of Object.entries(requested)) {
+          if (!Object.hasOwn(limits, key)) throw Error("未知的试点资源");
           const resource = key as Resource,
             u = this.usage(resource, day);
           if (
@@ -202,9 +231,26 @@ export class ActionLedger {
   }
   finish(id: string, actual?: number) {
     this.atomic(() => {
+      const action = this.db
+        .prepare("SELECT kind,state FROM actions WHERE id=?")
+        .get(id);
+      if (
+        !action ||
+        action.kind === "allowance" ||
+        (action.state !== "pending" &&
+          action.state !== (actual === 0 ? "no_effect" : "verified"))
+      )
+        throw Error("动作编号或结算状态不符");
       const rows = this.db
         .prepare("SELECT amount,state FROM charges WHERE action=?")
         .all(id);
+      if (
+        rows.some(
+          (row) =>
+            row.state !== (action.state === "pending" ? "held" : "spent"),
+        )
+      )
+        throw Error("动作与额度结算状态不符");
       if (
         actual !== undefined &&
         (!Number.isSafeInteger(actual) ||
@@ -257,13 +303,26 @@ export class ActionLedger {
       evidence: JSON.parse(String(r.evidence)) as unknown,
     }));
   }
-  view() {
+  pendingCount() {
+    return Number(
+      this.db
+        .prepare("SELECT count(*) AS n FROM actions WHERE state='pending'")
+        .get()!.n,
+    );
+  }
+  balances() {
+    const day = beijingDay(Date.now());
     return {
       scope: this.scope,
-      day: beijingDay(Date.now()),
+      day,
       resources: Object.fromEntries(
-        (Object.keys(limits) as Resource[]).map((r) => [r, this.usage(r)]),
+        (Object.keys(limits) as Resource[]).map((r) => [r, this.usage(r, day)]),
       ),
+    };
+  }
+  view() {
+    return {
+      ...this.balances(),
       pending: this.pending().map((r) => ({
         ...r,
         holds: this.db

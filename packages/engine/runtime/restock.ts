@@ -47,6 +47,7 @@ const overview = z.object({
     "busy",
   ]),
   used: z.int().nonnegative().optional(),
+  limit: z.int().positive().optional(),
   pending: z.boolean().optional(),
   stock: z.int().nonnegative().optional(),
   space: z.int().nonnegative().optional(),
@@ -102,6 +103,8 @@ const waiting = {
   review: "待核对 · 箱体、授权或入箱凭证需要检查",
   unavailable: "等待 Fabric 交付服务或交付箱所在区块",
   budget: "待核对 · 本批执行预算用尽",
+  deposits: "等待试点入箱额度",
+  logs: "等待试点采木额度",
   tool: "等待启用采集或移动技能",
 };
 type Engine = Pick<
@@ -138,6 +141,29 @@ export class Restocking {
     this.transition = transition;
     this.halt = halt;
     this.rule = engine.store.get<Rule | undefined>(key, undefined);
+    if (this.rule) {
+      restockSettings.parse({
+        threshold: this.rule.threshold,
+        target: this.rule.target,
+        limit: this.rule.limit,
+      });
+      z.int().nonnegative().max(2147483647).parse(this.rule.used);
+      this.increase(this.rule);
+    }
+  }
+
+  // An increase is bound to one registration. Never persist it in the rule
+  // sent to authorize or allow a successor to inherit the previous ceiling.
+  private increase(rule: Rule) {
+    const value = this.engine.cfg.limits.restock;
+    if (value?.rule !== rule.id) return;
+    if (value.base !== rule.limit)
+      throw Error("GAME_LIMITS does not match the original restock limit");
+    return value;
+  }
+
+  private limit(rule: Rule) {
+    return this.increase(rule)?.total ?? rule.limit;
   }
 
   private configured() {
@@ -172,7 +198,8 @@ export class Restocking {
         !!rule &&
         this.bound(rule) &&
         rule.phase === "active" &&
-        rule.used < rule.limit,
+        rule.used < this.limit(rule) &&
+        this.engine.store.ledger.remaining("deposits") > 0,
       item: "oak_log",
       target: rule?.target,
       threshold: rule?.threshold,
@@ -214,12 +241,15 @@ export class Restocking {
       !rule ||
       !this.bound(rule) ||
       rule.phase !== "active" ||
-      rule.used >= rule.limit ||
+      rule.used >= this.limit(rule) ||
+      this.engine.store.ledger.remaining("deposits") === 0 ||
       this.engine.stopped
     )
       return "现行职责没有可用的橡木补货授权。";
     if (!Number.isSafeInteger(count) || count < 1 || count > 1728)
       return "请说明你打算放多少根橡木原木。";
+    if (this.open(rule)?.restock.attempt !== undefined)
+      return "正在核实原批次的入箱回执，请等本次入箱结清后再约分工。";
     const observed = await this.observe(rule, this.requests.signal);
     if (!observed) return "还不能核实共用箱的实数和授权，暂时无法约定分工。";
     const players = await this.participants(this.requests.signal);
@@ -252,6 +282,7 @@ export class Restocking {
       return `刚核实共用箱有 ${observed.stock} 根橡木，现行职责无需启动补货。`;
     const share = Math.min(
       this.remaining(rule, observed),
+      this.engine.store.ledger.remaining("deposits"),
       Math.max(0, rule.target - observed.stock - count),
     );
     this.engine.store.ledger.atomic(() => {
@@ -314,9 +345,12 @@ export class Restocking {
       rule: rule
         ? {
             ...rule,
-            remaining: rule.limit - rule.used,
+            baseLimit: rule.limit,
+            limit: this.limit(rule),
+            serverLimit: this.observed?.limit ?? null,
+            remaining: Math.max(0, this.limit(rule) - rule.used),
             status:
-              rule.phase === "active" && rule.used >= rule.limit
+              rule.phase === "active" && rule.used >= this.limit(rule)
                 ? ("exhausted" as const)
                 : rule.phase,
           }
@@ -347,7 +381,7 @@ export class Restocking {
       prior &&
       (this.open(prior) ||
         ["authorizing", "revoking"].includes(prior.phase) ||
-        (prior.phase === "active" && prior.used < prior.limit))
+        (prior.phase === "active" && prior.used < this.limit(prior)))
     )
       throw Error("请先结清或撤回上一条补货规则");
     this.rule = {
@@ -601,6 +635,11 @@ export class Restocking {
       return;
     }
     if (!g && !rule.replenishing && observed.stock >= rule.threshold) return;
+    if (this.engine.store.ledger.remaining("deposits") === 0) {
+      if (g) this.state(g, "paused", waiting.deposits);
+      this.update(observed, waiting.deposits);
+      return;
+    }
     if (
       !g &&
       [...this.engine.goals.values()].filter((goal) => !terminal(goal.state))
@@ -628,7 +667,7 @@ export class Restocking {
   }
 
   private remaining(rule: Rule, v: Ready) {
-    return Math.max(0, rule.limit - v.used);
+    return Math.max(0, this.limit(rule) - v.used);
   }
 
   private finishRound(
@@ -659,7 +698,7 @@ export class Restocking {
       intent: {
         kind: "obtain",
         item: "oak_log",
-        count: Math.min(64, rule.target - stock, rule.limit - rule.used),
+        count: Math.min(64, rule.target - stock, this.limit(rule) - rule.used),
       },
       priority: 25,
       confirmed: true,
@@ -680,7 +719,11 @@ export class Restocking {
 
   private async observe(rule: Rule, signal?: AbortSignal) {
     const observed = overview.parse(
-      await this.call("observe", { rule: rule.id }, signal),
+      await this.call(
+        "observe",
+        { rule: rule.id, increase: this.increase(rule) },
+        signal,
+      ),
     );
     if (
       this.rule !== rule ||
@@ -697,12 +740,17 @@ export class Restocking {
       this.update(observed, "授权已撤回");
       return;
     }
-    const active = ready.safeParse(observed);
     if (
-      !active.success ||
-      active.data.used > rule.limit ||
-      active.data.used < rule.used
+      (observed.limit !== undefined && observed.limit !== this.limit(rule)) ||
+      (this.increase(rule) &&
+        observed.status === "active" &&
+        observed.limit === undefined)
     ) {
+      this.update(observed, "待核对 · 补货额度与 Fabric 不一致");
+      return;
+    }
+    const active = ready.safeParse(observed);
+    if (!active.success || active.data.used !== rule.used) {
       this.update(
         observed,
         observed.status === "unavailable"
@@ -710,10 +758,6 @@ export class Restocking {
           : waiting.review,
       );
       return;
-    }
-    if (rule.used !== active.data.used) {
-      rule.used = active.data.used;
-      this.save();
     }
     const round = this.cooperation.active(rule.id);
     if (round) {
@@ -735,6 +779,7 @@ export class Restocking {
         64,
         rule.target - observed.stock,
         this.remaining(rule, observed),
+        this.engine.store.ledger.remaining("deposits"),
         observed.space,
       ),
     );
@@ -786,7 +831,13 @@ export class Restocking {
     if (v.space === 0) return { wait: waiting.full };
     if (!v.accessible) return { wait: waiting.position };
     const quantity = this.quantity(rule, v);
-    if (quantity <= 0) return { wait: waitingForPartner };
+    if (quantity <= 0)
+      return {
+        wait:
+          this.engine.store.ledger.remaining("deposits") === 0
+            ? waiting.deposits
+            : waitingForPartner,
+      };
     if (!Number.isFinite(held)) return { wait: waiting.reserved };
     const available = Math.max(0, v.carried - held);
     if (available >= quantity && v.reachable) return { quantity };
@@ -809,6 +860,8 @@ export class Restocking {
       }
       return { action: { id: "moveTo", args: { at: rule.chest.at } } };
     }
+    if (this.engine.store.ledger.remaining("logs") === 0)
+      return { wait: waiting.logs };
     if (disabled.includes("collectBlock")) return { wait: waiting.tool };
     const obstacles = (g.restock.obstacles ?? []).filter(
       (x) => x.observation === this.surroundings(x.at, w),
@@ -928,21 +981,35 @@ export class Restocking {
             )
               continue;
           }
-          this.engine.store.ledger.begin(
+          const prepared = {
+            ...g.restock,
+            attempt: next.quantity,
+            attemptLimit: this.limit(rule),
+          };
+          const ticket = this.engine.store.ledger.begin(
             g.id,
             "restock.deposit",
             { rule: rule.id, batch: g.id, maximum: next.quantity },
             { deposits: next.quantity },
             (id) => {
               this.cooperation.reserveBatch(rule.id, g.id);
-              g.receiptAction = id;
-              g.restock.attempt = next.quantity;
-              this.engine.store.save(g);
+              this.engine.store.save({
+                ...g,
+                receiptAction: id,
+                restock: prepared,
+              });
             },
           );
+          g.receiptAction = ticket;
+          g.restock = prepared;
           const raw = await this.call(
             "deliver",
-            { rule: rule.id, batch: g.id, maximum: next.quantity },
+            {
+              rule: rule.id,
+              batch: g.id,
+              maximum: next.quantity,
+              increase: this.increase(rule),
+            },
             signal,
           );
           signal.throwIfAborted();
@@ -1035,7 +1102,7 @@ export class Restocking {
           g.restock.attempt === undefined ? message(error) : waiting.review,
         );
     } finally {
-      g.elapsed += Date.now() - start;
+      g.elapsed += Math.max(0, Date.now() - start);
       this.engine.store.save(g);
     }
   }
@@ -1075,9 +1142,9 @@ export class Restocking {
         v.count > v.maximum ||
         v.count !== v.debited ||
         v.count !== v.deposited ||
-        v.used > rule.limit ||
-        v.used < rule.used ||
-        v.used < v.count ||
+        v.used > (g.restock.attemptLimit ?? rule.limit) ||
+        v.used !== rule.used + v.count ||
+        v.stockAfter < v.count ||
         v.stockAfter > rule.target ||
         v.world !== rule.chest.world ||
         v.dimension !== rule.chest.dimension ||
@@ -1091,7 +1158,7 @@ export class Restocking {
       this.engine.skills.exploration?.settleDelivery(g.id, rule.chest);
       this.cooperation.receipt(g.id, v.deposited, v.time);
       rule.used = v.used;
-      if (rule.used >= rule.limit || v.stockAfter >= rule.target)
+      if (rule.used >= this.limit(rule) || v.stockAfter >= rule.target)
         this.finishRound(
           rule,
           v.stockAfter >= rule.target ? "已达标" : "额度用尽",
@@ -1117,6 +1184,7 @@ export class Restocking {
       if (g.receiptAction) this.engine.store.ledger.finish(g.receiptAction, 0);
       this.cooperation.noEffect(g.id);
       delete g.restock.attempt;
+      delete g.restock.attemptLimit;
       if (status === "full") this.state(g, "paused", waiting.full);
       else if (status === "short" || status === "unavailable")
         this.state(

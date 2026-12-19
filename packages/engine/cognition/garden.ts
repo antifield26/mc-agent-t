@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { defaultGarden, gardenBudget } from "../limits.ts";
 import {
   distance,
   edibleCount,
@@ -49,8 +50,9 @@ export const gardenRequest = z.strictObject({
 export type GardenRequest = z.infer<typeof gardenRequest>;
 const quota = {
   day,
-  today: z.int().min(0).max(4),
-  used: z.int().min(0).max(16),
+  today: z.int().min(0).max(64),
+  used: z.int().min(0).max(4096),
+  limits: gardenBudget.optional(),
 };
 const plot = z.strictObject({
   slot: z.int().min(1).max(2),
@@ -85,6 +87,8 @@ export const gardenSnapshot = z
     (s) =>
       s.blocked ||
       (s.today <= s.used &&
+        (s.limits !== undefined ||
+          (s.today <= defaultGarden.daily && s.used <= defaultGarden.total)) &&
         s.plots.every(
           (p, i) =>
             p.slot === i + 1 &&
@@ -131,6 +135,7 @@ export function gardenProof(
   if (!parsed.success) return;
   const r = parsed.data,
     t = r.terms,
+    cap = t.limits ?? defaultGarden,
     b = t.before,
     a = r.after;
   if (
@@ -140,6 +145,8 @@ export function gardenProof(
     r.time > now + 1000 ||
     t.day !== beijingDay(t.issuedAt) ||
     t.today > t.used ||
+    t.used >= cap.total ||
+    (!t.limits && t.today > defaultGarden.daily) ||
     t.at.y !== t.workerAt.y ||
     guideCost(t.at, t.workerAt) !== 1
   )
@@ -147,7 +154,6 @@ export function gardenProof(
   if (t.action === "plant") {
     if (
       r.gross !== 0 ||
-      t.used >= 16 ||
       b.wear < 0 ||
       a.room !== b.room + (b.seeds === 1 ? 64 : 0) ||
       a.wear !== b.wear + 1 ||
@@ -159,8 +165,7 @@ export function gardenProof(
   } else {
     const net = r.gross - 1;
     if (
-      t.today >= 4 ||
-      t.used >= 16 ||
+      t.today >= cap.daily ||
       b.food >= 4 ||
       b.room < 4 ||
       net < 1 ||

@@ -87,6 +87,7 @@ function setup(patrol = false) {
     now: start,
     stock: 0,
     used: 0,
+    limit: undefined as number | undefined,
     online: [asPlayer(participant), asPlayer(visitor)],
     dropReply: false,
     receipts: true,
@@ -118,6 +119,7 @@ function setup(patrol = false) {
         case "/restock/observe":
           return Response.json({
             status: "active",
+            limit: world.limit,
             used: world.used,
             pending: false,
             stock: world.stock,
@@ -127,6 +129,12 @@ function setup(patrol = false) {
             reachable: world.reachable,
           });
         case "/restock/deliver": {
+          if (world.limit && world.limit > 20)
+            expect(request.increase).toEqual({
+              rule,
+              base: 20,
+              total: world.limit,
+            });
           world.stock += world.depositBeforeTransfer;
           world.depositBeforeTransfer = 0;
           const n = Math.max(0, Math.min(request.maximum, 3 - world.stock));
@@ -725,4 +733,134 @@ test("a failed local settlement keeps the original attempt and only attributes i
   expect(
     f.service.cooperationContext(participant.owner).ownRound?.agentDeposited,
   ).toBe(1);
+});
+
+test("only the existing rule, base and server ceiling can spend the increase", async () => {
+  const f = setup();
+  f.scheduler.cfg.limits.restock = { rule: f.rule, base: 20, total: 80 };
+  const saved = f.db.get<Record<string, unknown>>("restock.rule", {});
+  f.db.set("restock.rule", { ...saved, used: 20 });
+  f.world.used = 20;
+  await f.restore();
+  for (const [idx, limit] of [undefined, 20, 79].entries()) {
+    f.world.limit = limit;
+    await f.dispatch(idx * 4000);
+    expect(f.service.view().note).toMatch(/额度与 Fabric 不一致/);
+    expect(f.service.view().batch).toBeNull();
+  }
+  f.world.limit = 80;
+  f.world.dropReply = true;
+  await f.dispatch(12000);
+  expect(f.world.used).toBe(23);
+  expect(f.service.view().batch?.checking).toBe(true);
+  expect(await f.service.claim(participant, 1)).toMatch(/入箱回执/);
+  // A cap reduction while the process is down cannot undo the physical deposit.
+  f.scheduler.cfg.limits.restock = undefined;
+  f.world.limit = 20;
+  await f.restore();
+  await f.dispatch(16000);
+  expect(f.service.view().rule).toMatchObject({
+    id: f.rule,
+    limit: 20,
+    baseLimit: 20,
+    used: 23,
+    remaining: 0,
+    status: "exhausted",
+  });
+  expect(f.db.get("restock.rule", {})).toMatchObject({ limit: 20, used: 23 });
+  f.world.stock = 0;
+  f.scheduler.cfg.limits.restock = { rule: randomUUID(), base: 20, total: 80 };
+  await f.dispatch(20000);
+  expect(f.receipts.size).toBe(1);
+  expect(f.service.view().rule?.limit).toBe(20);
+  f.scheduler.cfg.limits.restock = { rule: f.rule, base: 21, total: 80 };
+  await expect(f.restore()).rejects.toThrow(/original restock limit/);
+});
+
+test("a counter jump or impossible stock is never substituted for a receipt", async () => {
+  const f = setup();
+  f.world.used = 5;
+  await f.dispatch(0);
+  expect(f.service.view().rule?.used).toBe(0);
+  expect(f.service.view().batch).toBeNull();
+  f.world.used = 0;
+  f.world.dropReply = true;
+  await f.dispatch(5000);
+  const id = f.service.view().batch!.id;
+  const good = f.receipts.get(id)!;
+  for (const [i, change] of [
+    { used: 5 },
+    { stockAfter: 2 },
+    { debited: 2 },
+  ].entries()) {
+    f.receipts.set(id, { ...good, ...change });
+    await f.dispatch(10000 + i * 5000);
+    expect(f.service.view().batch?.checking).toBe(true);
+    expect(f.service.view().rule?.used).toBe(0);
+  }
+  f.receipts.set(id, good);
+  await f.restore();
+  await f.dispatch(30000);
+  expect(f.service.view().rule?.used).toBe(3);
+  expect(f.receipts.size).toBe(1);
+  expect(f.service.view().batch).toBeNull();
+});
+
+test("pilot deposits and logging bound automatic restock before gathering or moving", async () => {
+  const f = setup(),
+    ledger = f.db.ledger;
+  ledger.activate(
+    "example",
+    {},
+    { deposits: { daily: 2, total: 6 }, logs: { daily: 1, total: 2 } },
+  );
+  f.adapter.world.inventory.oak_log = 0;
+  const id = ledger.begin("other", "skill", {}, { logs: 1 });
+  const find = vi.spyOn(f.adapter, "find");
+  await f.dispatch(0);
+  expect(f.service.view().batch?.reason).toContain("采木额度");
+  expect(find).not.toHaveBeenCalled();
+  ledger.finish(id);
+  f.adapter.world.inventory.oak_log = 3;
+  await f.dispatch(4000);
+  expect(f.world.used).toBe(2);
+  expect(ledger.usage("deposits")).toMatchObject({
+    daily: 2,
+    held: 0,
+    total: 2,
+  });
+  await f.dispatch(8000);
+  expect(f.service.view().batch).toBeNull();
+  expect(f.service.view().note).toContain("入箱额度");
+  expect(f.receipts.size).toBe(1);
+  await f.dispatch(86400000);
+  expect(f.world.used).toBe(3);
+  expect(ledger.usage("deposits")).toMatchObject({
+    daily: 1,
+    held: 0,
+    total: 3,
+  });
+});
+
+test("failed local batch checkpoint rolls back both the attempt and the held quota", async () => {
+  const f = setup();
+  f.db.ledger.activate("example", {});
+  const save = f.db.save.bind(f.db);
+  const write = vi.spyOn(f.db, "save").mockImplementation((g) => {
+    if (g.restock?.attempt) throw Error("storage unavailable");
+    save(g);
+  });
+  await f.dispatch(0);
+  expect(f.world.used).toBe(0);
+  expect(f.service.view().batch).toMatchObject({
+    checking: false,
+    reason: "storage unavailable",
+  });
+  expect(f.db.ledger.pendingCount()).toBe(0);
+  expect(f.db.ledger.usage("deposits").held).toBe(0);
+  write.mockRestore();
+  await f.dispatch(5000);
+  expect(f.world.used).toBe(3);
+  expect(f.receipts.size).toBe(1);
+  expect(f.db.ledger.usage("deposits").total).toBe(3);
 });

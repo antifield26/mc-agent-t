@@ -1,3 +1,4 @@
+import { beijingDay } from "../../packages/engine/memory/action-ledger.ts";
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { EventEmitter } from "node:events";
@@ -699,7 +700,7 @@ function quote() {
     count: 3,
     today: 0,
     used: 2,
-    day: "2026-12-01",
+    day: beijingDay(Date.now()),
   };
   const claim = { id: randomUUID(), quote: q, policy, chest };
   const receipt = {
@@ -727,7 +728,7 @@ test("a receipt binds both sides of the transfer, quote, identity, day and caps"
     { status: "prepared" },
     { stockAfter: 8 },
     { breadAfter: 4 },
-    { day: "2026-12-02" },
+    { day: beijingDay(Date.now() + 86400000) },
     { today: 4 },
     { used: 3 },
     { carried: 2 },
@@ -1263,5 +1264,121 @@ test("an old threat keeps work waiting after the local cooldown; the actual targ
     expect(s.survival.wait(goal, a.snapshot())).toBeUndefined();
   } finally {
     await f.close();
+  }
+});
+
+test.each([5000, -1])(
+  "a %i ms change to the clock invalidates a live bread quote before writing",
+  async (offset) => {
+    const db = new Store(":memory:"),
+      r = new Rations(config(env), db),
+      signal = new AbortController().signal;
+    const w = { ...new MockAdapter().snapshot(), inventory: { apple: 1 } };
+    const now = Date.now(),
+      time = vi.spyOn(Date, "now").mockReturnValue(now);
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(quote().q));
+    try {
+      await r.check(w, signal);
+      expect(r.ready).toBe(true);
+      time.mockReturnValue(now + offset);
+      await r.take(() => w, signal);
+      expect(r.pending).toBe(false);
+      expect(r.view().reason).toMatch(/过期/);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      time.mockRestore();
+      fetch.mockRestore();
+      db.close();
+    }
+  },
+);
+
+test("a local log failure after a physical withdrawal leaves the same pending id in RAM and SQLite", async () => {
+  const db = new Store(":memory:"),
+    cfg = config(env),
+    r = new Rations(cfg, db),
+    signal = new AbortController().signal;
+  const w = { ...new MockAdapter().snapshot(), inventory: { apple: 1 } };
+  const { q, receipt } = quote(),
+    ops: string[] = [];
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url, init) => {
+      const op = new URL(String(url)).pathname;
+      ops.push(op);
+      if (op === "/rations/status") return Response.json(q);
+      if (op === "/rations/claim")
+        receipt.id = JSON.parse(String(init?.body)).id;
+      return Response.json(receipt);
+    });
+  const log = vi.spyOn(db, "log").mockImplementationOnce(() => {
+    throw Error("disk full");
+  });
+  try {
+    await r.check(w, signal);
+    await expect(r.take(() => w, signal)).rejects.toThrow(/disk full/);
+    expect(r.view().pending).toBe(receipt.id);
+    expect(new Rations(cfg, db).view().pending).toBe(receipt.id);
+    r.reset();
+    await r.take(() => w, signal);
+    await r.check(w, signal);
+    expect(ops).toEqual([
+      "/rations/status",
+      "/rations/claim",
+      "/rations/receipt",
+    ]);
+    expect(r.pending).toBe(false);
+    expect(r.view().last).toMatchObject({
+      id: receipt.id,
+      count: 3,
+      recovered: true,
+    });
+    expect(
+      db.history().filter((e) => e.kind === "survival.claim"),
+    ).toHaveLength(1);
+  } finally {
+    log.mockRestore();
+    fetch.mockRestore();
+    db.close();
+  }
+});
+
+test("a higher bread allowance still requires chronological and physically possible counters", async () => {
+  const db = new Store(":memory:"),
+    cfg = config({
+      ...env,
+      RATION_POLICY: JSON.stringify({ ...policy, daily: 8, total: 48 }),
+    });
+  const w = { ...new MockAdapter().snapshot(), inventory: { apple: 1 } },
+    signal = new AbortController().signal;
+  const r = new Rations(cfg, db),
+    { q } = quote(),
+    first = { ...q, today: 4, used: 12 };
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json(first));
+  try {
+    await r.check(w, signal);
+    expect(r.ready).toBe(true);
+    for (const invalid of [
+      { day: beijingDay(Date.now() - 86400000) },
+      { today: 5, used: 3 },
+      { stock: 1729 },
+      { used: 11 },
+      { today: 3 },
+      { today: 6 },
+      { used: 46 },
+    ]) {
+      r.reset();
+      fetch.mockResolvedValueOnce(Response.json({ ...first, ...invalid }));
+      await r.check(w, signal);
+      expect(r.ready).toBe(false);
+      expect(r.view().balance).toMatchObject({ used: 12, today: 4 });
+    }
+  } finally {
+    fetch.mockRestore();
+    db.close();
   }
 });

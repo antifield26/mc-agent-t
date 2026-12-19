@@ -3,7 +3,7 @@ import { tokenFile } from "../server/auth.ts";
 const [cmd = "help", ...args] = process.argv.slice(2);
 if (cmd === "help") {
   console.log(`mc-agent · CLI
-  pilot | pilot-add <resource> <amount>\n  health | model-check | status | tasks | memory [query] | task <id>
+  limits | pilot | pilot-add <resource> <amount> [request-id]\n  health | model-check | status | tasks | memory [query] | task <id>
   goal <text>
   pause|resume|cancel <id>
   restock | restock-create <threshold> <target> <limit>
@@ -24,6 +24,9 @@ if (cmd === "help") {
   let body: unknown;
   const id = () => encodeURIComponent(args[0] ?? "");
   switch (cmd) {
+    case "limits":
+      url = "/limits";
+      break;
     case "pilot":
       url = "/pilot";
       break;

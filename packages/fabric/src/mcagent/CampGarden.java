@@ -163,7 +163,8 @@ final class CampGarden {
         Point at = plot.at();
         tell(p, "将把第 " + plot.slot() + " 格固定在作物位置 " + at.x()+","+at.y()+","+at.z() +
             (bare ? "，用另交的木锄和种用胡萝卜开垦一次" : "，托管已有胡萝卜") +
-            "。缺粮收熟留一复种，共享每日 4 株、累计 16 株。保持瞄准，30 秒内用 /lofii 确认菜地 " +
+            "。缺粮收熟留一复种，共享每日 " + ledger.limits().daily() + " 株、累计 " +
+            ledger.limits().total() + " 株。保持瞄准，30 秒内用 /lofii 确认菜地 " +
             offer.code() + "，放弃请用 /lofii 取消菜地。");
         return true;
     }
@@ -239,6 +240,7 @@ final class CampGarden {
             result.addProperty("day", limit.day.toString());
             result.addProperty("today", limit.today());
             result.addProperty("used", limit.used());
+            result.add("limits", JSON.toJsonTree(ledger.limits()));
             var plots = new JsonArray();
             for (var plot : ledger.plots()) {
                 var entry = new JsonObject();
@@ -273,7 +275,7 @@ final class CampGarden {
     UUID material(ServerPlayer donor, String item) {
         var w = worker();
         if (!ledger.enabled() || !admin.test(donor) || !near(donor, w) || !ledger.intact() ||
-            ledger.budget(System.currentTimeMillis()).used() >= GardenBudget.TOTAL) return null;
+            ledger.budget(System.currentTimeMillis()).used() >= ledger.limits().total()) return null;
         var stock = field.stock(w.getInventory());
         if (stock == null || item.equals("wooden_hoe") && stock.wear() >= 0) return null;
         var needed = ledger.plots().stream().filter(p -> p.stage().equals("bare")).toList();
@@ -305,6 +307,7 @@ final class CampGarden {
             var w = worker();
             if (plot == null || !plot.at().equals(t.at()) || now < t.issuedAt() || now-t.issuedAt() > 5000 ||
                 !BreadBudget.date(t.issuedAt()).equals(limit.day) || !limit.day.toString().equals(t.day()) ||
+                !ledger.limits().equals(GardenBudget.effective(t.limits())) ||
                 limit.used() != t.used() || limit.today() != t.today() ||
                 !field.ready(w, plot) || !point(w.blockPosition()).equals(t.workerAt()) ||
                 !session.apply(w).equals(t.workerSession()) ||

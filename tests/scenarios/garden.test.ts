@@ -704,3 +704,45 @@ test("a visit is still possible after a cancelled trip expires", async () => {
     await f.close();
   }
 });
+
+test("garden limits must agree before work and the original receipt policy survives a later reduction", async () => {
+  const f = fixture();
+  try {
+    const limits = { daily: 8, total: 64 };
+    f.s.cfg.limits.garden = limits;
+    expect(f.plan()).toBeUndefined();
+    expect(f.s.garden.view()).toMatchObject({ mismatch: true, blocked: true });
+    Object.assign(f.g, { limits: { ...limits }, used: 16, today: 4 });
+    expect(f.plan()).toMatchObject({ action: "harvest" });
+    expect(f.s.garden.view()).toMatchObject({
+      mismatch: false,
+      limits,
+      used: 16,
+      today: 4,
+    });
+    const verify = (t: GardenTerms) =>
+      gardenProof(t, f.receipt(t), f.s.cfg.MC_USERNAME);
+    const t = { ...f.t, used: 16, today: 4, limits };
+    expect(verify({ ...f.t, used: 16, today: 4 })).toBeUndefined();
+    expect(verify(t)).toBeTruthy();
+    expect(
+      gardenProof(
+        t,
+        f.receipt({ ...t, limits: { daily: 8, total: 65 } }),
+        f.s.cfg.MC_USERNAME,
+      ),
+    ).toBeUndefined();
+    f.g.today = 8;
+    expect(f.plan()).toBeUndefined();
+    expect(verify({ ...t, today: 8 })).toBeUndefined();
+    Object.assign(f.g, { used: 64, today: 0 });
+    expect(f.plan()).toBeUndefined();
+    expect(verify({ ...t, used: 64 })).toBeUndefined();
+    f.s.cfg.limits.garden = { daily: 4, total: 16 };
+    f.g.limits = f.s.cfg.limits.garden;
+    expect(f.plan()).toBeUndefined();
+    expect(verify(t)).toBeTruthy();
+  } finally {
+    await f.close();
+  }
+});

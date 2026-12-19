@@ -63,6 +63,7 @@ export class Assistance {
       this.host.patrol.mode() === "active" &&
       policyVersion(p) === o.policy &&
       p.assistance?.[o.kind] &&
+      (o.kind !== "gift" || this.host.store.ledger.remaining("gifts") > 0) &&
       !!this.live(o) &&
       deadline >= Date.now()
     );
@@ -153,6 +154,7 @@ export class Assistance {
       if (
         p.assistance.gift &&
         player.hungry &&
+        this.host.store.ledger.remaining("gifts") > 0 &&
         stock.total >
           Math.max(p.assistance.reserve, cfg.SELF_CARE ? p.foodReserve : 0) &&
         distance(w.at, at) <= 4
@@ -398,7 +400,7 @@ export class Assistance {
           if (permit.status !== "accepted" || !this.enabled(o))
             throw Error("随行邀请已失效");
         }
-        store.ledger.begin(
+        g.receiptAction = store.ledger.begin(
           g.id,
           "aid.follow",
           {
@@ -408,10 +410,7 @@ export class Assistance {
             expires: o.expires,
           },
           {},
-          (id) => {
-            g.receiptAction = id;
-            store.save(g);
-          },
+          (id) => store.save({ ...g, receiptAction: id }),
         );
         await skills.run(
           {
@@ -446,18 +445,16 @@ export class Assistance {
             distance(adapter.snapshot().at, this.live(o)!.at) > 4
           )
             throw Error("缺少富余口粮或玩家已走远");
-          o.item = stock.item;
-          store.ledger.begin(
+          const prepared = { ...o, item: stock.item, attempted: true };
+          g.receiptAction = store.ledger.begin(
             g.id,
             "aid.gift",
-            { owner: o.owner, session: o.session, item: o.item },
+            { owner: o.owner, session: o.session, item: prepared.item },
             { gifts: 1 },
-            (id) => {
-              g.receiptAction = id;
-              o.attempted = true;
-              store.save(g);
-            },
+            (id) =>
+              store.save({ ...g, receiptAction: id, assistance: prepared }),
           );
+          Object.assign(o, prepared);
           path = "aid/give";
         }
         const request = {
@@ -478,7 +475,14 @@ export class Assistance {
           return call("aid/receipt");
         });
         if (path === "aid/give" && receipt.status === "unavailable") {
-          if (g.receiptAction) store.ledger.finish(g.receiptAction, 0);
+          store.ledger.atomic(() => {
+            if (g.receiptAction) store.ledger.finish(g.receiptAction, 0);
+            store.save({
+              ...g,
+              receiptAction: undefined,
+              assistance: { ...o, attempted: false },
+            });
+          });
           o.attempted = false;
           delete g.receiptAction;
           throw Error("双方位置、余粮或接收空间已变化");
@@ -492,7 +496,10 @@ export class Assistance {
           )
         )
           throw Error("待核对 · 赠粮凭证");
-        if (g.receiptAction) store.ledger.finish(g.receiptAction, 1);
+        store.ledger.atomic(() => {
+          if (g.receiptAction) store.ledger.finish(g.receiptAction, 1);
+          store.save({ ...g, assistance: { ...o, received: 1 } });
+        });
         o.received = 1;
       }
       signal.throwIfAborted();

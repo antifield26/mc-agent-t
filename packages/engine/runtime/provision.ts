@@ -53,7 +53,8 @@ export function sceneFor(host: ProvisionHost, g: Goal): PlanningScene {
       block = k === "coal" ? "coal_ore" : k;
     remaining[k] = Math.max(
       0,
-      policy.harvest[k] - harvestUsed(host.goals.values(), p.world, p.id, step),
+      (host.cfg.limits.patrol?.harvest?.[k] ?? policy.harvest[k]) -
+        harvestUsed(host.goals.values(), p.world, p.id, step),
     );
     if (
       remaining[k] &&

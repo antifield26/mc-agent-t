@@ -17,7 +17,7 @@ import { RoadChanged } from "./spatial.ts";
 
 type Host = Pick<
   Scheduler,
-  "adapter" | "session" | "skills" | "stopped" | "goals" | "store"
+  "adapter" | "session" | "skills" | "stopped" | "goals" | "store" | "cfg"
 >;
 export class RouteInspection {
   private host: Host;
@@ -151,7 +151,10 @@ export class RouteInspection {
     try {
       while (memory.issues.includes(issue)) {
         signal.throwIfAborted();
-        if (trip.walked >= 24 || trip.elapsed + Date.now() - start >= 20000) {
+        if (
+          trip.walked >= 24 ||
+          trip.elapsed + Math.max(0, Date.now() - start) >= 20000
+        ) {
           memory.defer(issue, "本趟复查额度已用尽");
           break;
         }
@@ -186,6 +189,8 @@ export class RouteInspection {
           adapter.snapshot(),
           [...this.host.goals.values()],
           lights,
+          undefined,
+          this.host.cfg.limits.patrol?.limits,
         );
         if (
           candidates.some(
@@ -279,7 +284,10 @@ export class RouteInspection {
     } finally {
       adapter.events.off("walked", walked);
       if (issue.trip) {
-        trip.elapsed = Math.min(20000, trip.elapsed + Date.now() - start);
+        trip.elapsed = Math.min(
+          20000,
+          trip.elapsed + Math.max(0, Date.now() - start),
+        );
         delete trip.activeAt;
         delete trip.pendingStep;
         memory.save();

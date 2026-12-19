@@ -376,3 +376,75 @@ test("upgrade releases a proven disabled-skill rejection and retains an uncertai
     await close();
   }
 });
+
+test.each([
+  { day: "2999-12-31", calls: 2, tokens: 5 },
+  { day: "2020-01-01", calls: -1, tokens: 2 },
+  { day: "invalid", calls: 0, tokens: 0 },
+  { day: "2020-01-01", calls: 2, tokens: 0.1 },
+])(
+  "invalid or future model budgets retain their evidence and block requests: %j",
+  async (stored) => {
+    const { s, db, adapter, close } = setup(policy, {
+      API_KEY: "fixture",
+      MODEL: "fixture",
+    });
+    try {
+      db.set("patrol.modelBudget", stored);
+      adapter.world.inventory.torch = 1;
+      const model = vi
+        .spyOn(s.llm, "chooseDuty")
+        .mockRejectedValue(Error("unexpected request"));
+      expect(s.patrol.view().budget.blocked).toBeTruthy();
+      s.patrol.tick();
+      await vi.waitFor(() =>
+        expect(s.patrol.view().observations.length).toBeGreaterThan(0),
+      );
+      expect(model).not.toHaveBeenCalled();
+      expect(db.get("patrol.modelBudget", {})).toEqual(stored);
+    } finally {
+      await close();
+    }
+  },
+);
+test.each([83, -10])(
+  "expanded UTC limits retain prior spend and settle %i reported tokens conservatively",
+  async (tokens) => {
+    const { s, db, adapter, close } = setup(policy, {
+      API_KEY: "fixture",
+      MODEL: "fixture",
+      PATROL_MODEL_CALLS: "96",
+      PATROL_MODEL_TOKENS: "200000",
+    });
+    try {
+      const day = new Date(Date.now()).toISOString().slice(0, 10);
+      db.set("patrol.modelBudget", { day, calls: 48, tokens: 100000 });
+      adapter.world.inventory.torch = 1;
+      const model = vi.spyOn(s.llm, "chooseDuty").mockResolvedValue({
+        value: { key: "wait", reason: "等待" },
+        model: "fixture",
+        tokens,
+      });
+      s.patrol.tick();
+      await vi.waitFor(() => expect(model).toHaveBeenCalledOnce());
+      await vi.waitFor(() =>
+        expect(
+          db
+            .history()
+            .some(
+              (e) =>
+                e.kind ===
+                (tokens < 0 ? "patrol.modelUnavailable" : "patrol.decision"),
+            ),
+        ).toBe(true),
+      );
+      const view = s.patrol.view();
+      expect(view.modelLimits).toEqual({ calls: 96, tokens: 200000 });
+      expect(view.budget.calls).toBe(49);
+      if (tokens < 0) expect(view.budget.tokens).toBeGreaterThan(101500);
+      else expect(view.budget.tokens).toBe(100083);
+    } finally {
+      await close();
+    }
+  },
+);

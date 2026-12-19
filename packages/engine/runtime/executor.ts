@@ -35,7 +35,7 @@ export async function executeGoal(
   let tick = Date.now();
   const charge = () => {
     const now = Date.now();
-    g.elapsed += now - tick;
+    g.elapsed += Math.max(0, now - tick);
     tick = now;
   };
   const signal = AbortSignal.any([

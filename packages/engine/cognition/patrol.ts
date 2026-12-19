@@ -87,6 +87,7 @@ export function dutyBudget(
   policy: PatrolPolicy,
   kind: Candidate["kind"],
   goals: readonly Goal[],
+  limits = policy.limits,
 ) {
   const prior = goals.filter(
     (g) =>
@@ -95,7 +96,7 @@ export function dutyBudget(
       g.maintenance.kind === kind,
   );
   const cap =
-    policy.limits[
+    limits[
       kind === "food"
         ? "berryBushes"
         : kind === "road"
@@ -117,6 +118,7 @@ export function survey(
   goals: readonly Goal[],
   lights: ReadonlyMap<string, number>,
   berries?: readonly Pos[],
+  limits = policy.limits,
 ) {
   const options: Candidate[] = [];
   const budgets = new Map<Candidate["kind"], ReturnType<typeof dutyBudget>>();
@@ -151,7 +153,7 @@ export function survey(
           : "torch";
     const key = kind + "/" + [at.x, at.y, at.z].join(",");
     if (seen.has(key)) return;
-    const budget = budgets.get(kind) ?? dutyBudget(policy, kind, goals);
+    const budget = budgets.get(kind) ?? dutyBudget(policy, kind, goals, limits);
     budgets.set(kind, budget);
     if (budget.remaining <= 0) return;
     const { prior } = budget;
@@ -189,7 +191,7 @@ export function survey(
   if (
     policy.supplyZone &&
     foodStock(w) < policy.foodReserve &&
-    policy.limits.berryBushes > 0
+    limits.berryBushes > 0
   ) {
     const ready = (p: Pos) => !occupied(p) && adapter.ripeBerry?.(p) === true;
     const found = berries ?? [

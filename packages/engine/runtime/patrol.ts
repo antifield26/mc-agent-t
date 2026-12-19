@@ -52,7 +52,12 @@ type Host = ProvisionHost &
   >;
 type Transition = (goal: Goal, state: Status, reason: string) => void;
 type Observation = LightReading;
-type Review = { day: string; calls: number; tokens: number };
+const usage = z.strictObject({
+  day: z.iso.date(),
+  calls: z.int().nonnegative(),
+  tokens: z.int().nonnegative(),
+});
+type Review = z.infer<typeof usage> & { blocked?: string };
 const lightReply = z.object({
   status: z.literal("observed"),
   light: z.int().min(0).max(15),
@@ -262,13 +267,15 @@ export class Patrol {
     await this.pending;
   }
   private budget(): Review {
-    const day = new Date().toISOString().slice(0, 10);
-    const stored = this.host.store.get<Review>("patrol.modelBudget", {
-      day,
-      calls: 0,
-      tokens: 0,
-    });
-    return stored.day === day ? stored : { day, calls: 0, tokens: 0 };
+    const day = new Date(Date.now()).toISOString().slice(0, 10);
+    const empty = { day, calls: 0, tokens: 0 };
+    const stored = usage.safeParse(
+      this.host.store.get<unknown>("patrol.modelBudget", empty),
+    );
+    if (!stored.success) return { ...empty, blocked: "模型用量记录待核对" };
+    if (stored.data.day > day)
+      return { ...stored.data, blocked: "模型用量日期晚于当前时间" };
+    return stored.data.day === day ? stored.data : empty;
   }
   private controlKey() {
     const p = this.host.cfg.patrol;
@@ -315,6 +322,11 @@ export class Patrol {
       mode: this.mode(),
       note: this.note,
       budget: this.budget(),
+      limits: this.host.cfg.limits.patrol,
+      modelLimits: {
+        calls: this.host.cfg.PATROL_MODEL_CALLS,
+        tokens: this.host.cfg.PATROL_MODEL_TOKENS,
+      },
       nextReview: this.nextReview,
       used: Object.fromEntries(
         ["road", "light", "food"].map((kind) => [
@@ -439,6 +451,7 @@ export class Patrol {
       [...goals.values()].filter((g) => g !== except),
       lights,
       cfg.SELF_CARE ? [] : undefined,
+      cfg.limits.patrol?.limits,
     ).filter((c) => {
       if (c.trigger !== "review") return true;
       const route = p.routes.find((r) =>
@@ -553,6 +566,7 @@ export class Patrol {
     const callLimit = cfg.PATROL_MODEL_CALLS - (trigger === "review" ? 1 : 0);
     if (
       !llm.status().configured ||
+      budget.blocked ||
       budget.calls >= callLimit ||
       budget.tokens + allowance > cfg.PATROL_MODEL_TOKENS
     )
@@ -564,8 +578,22 @@ export class Patrol {
       const answer = await call();
       signal.throwIfAborted();
       const current = this.budget();
-      if (current.day === budget.day && answer.tokens !== undefined) {
-        current.tokens += answer.tokens - allowance;
+      if (
+        current.blocked ||
+        current.day !== budget.day ||
+        current.calls < budget.calls ||
+        current.tokens < allowance
+      )
+        return;
+      if (answer.tokens !== undefined) {
+        const total = current.tokens - allowance + answer.tokens;
+        if (
+          !Number.isSafeInteger(answer.tokens) ||
+          answer.tokens < 0 ||
+          !Number.isSafeInteger(total)
+        )
+          throw Error("模型用量无效，保留预占");
+        current.tokens = total;
         store.set("patrol.modelBudget", current);
       }
       store.log("patrol.decision", {
@@ -930,6 +958,7 @@ export class Patrol {
         others,
         lights,
         job.kind === "food" ? [job.at] : [],
+        cfg.limits.patrol?.limits,
       ).some(
         (c) =>
           c.key === job.key &&
@@ -1024,6 +1053,17 @@ export class Patrol {
       if (initial.danger) throw Error("等待危险解除");
       if (job.stage === "planned") {
         checkBudget();
+        const resource =
+          job.kind === "food"
+            ? "berries"
+            : job.kind === "road"
+              ? "road"
+              : "torches";
+        if (
+          store.ledger.remaining(resource) === 0 ||
+          (job.kind !== "food" && store.ledger.remaining("placement") === 0)
+        )
+          throw Error("试点额度不足，暂停备料和作业");
         if (
           job.kind === "light" &&
           (p.provision ||

@@ -5,10 +5,7 @@ import serveStatic from "@fastify/static";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
-import {
-  limits,
-  type Resource,
-} from "../../packages/engine/memory/action-ledger.ts";
+import { limits, resources } from "../../packages/engine/limits.ts";
 import { authorized } from "./auth.ts";
 import {
   name,
@@ -107,6 +104,82 @@ export function overview(s: Scheduler) {
     patrol: s.patrol.view(),
   };
 }
+// Expose counters without leaking chest coordinates, action evidence or sessions.
+// This view is observational and must never wake the worker to obtain stock.
+export function limitView(s: Scheduler) {
+  const pilot = s.store.ledger.balances(),
+    patrol = s.patrol.view(),
+    camp = campView(s),
+    garden = s.garden.view(),
+    { rule, note, batch } = s.restock.view(),
+    rations = s.survival.view().rations,
+    policy = s.cfg.limits;
+  return {
+    day: pilot.day,
+    pilot: {
+      enabled: !!pilot.scope,
+      version: pilot.scope || null,
+      resources: pilot.scope
+        ? Object.fromEntries(
+            resources.options.map((name) => {
+              const row = pilot.resources[name],
+                configured = policy.resources[name]?.total ?? limits[name][1];
+              return [
+                name,
+                { ...row, configured, extra: row.totalLimit - configured },
+              ];
+            }),
+          )
+        : {},
+      pending: s.store.ledger.pendingCount(),
+    },
+    review: {
+      enabled: camp.enabled,
+      limits: policy.review,
+      job: camp.review ?? null,
+    },
+    garden: {
+      enabled: garden.enabled,
+      limits: garden.limits,
+      connected: garden.connected,
+      mismatch: garden.mismatch,
+      blocked: garden.blocked,
+      pending: !!garden.pending,
+      day: garden.day ?? null,
+      today: garden.today ?? null,
+      used: garden.used ?? null,
+    },
+    rations: {
+      enabled: rations.enabled,
+      policy: rations.policy ?? null,
+      pending: !!rations.pending,
+      lastObserved: rations.balance ?? null,
+    },
+    restock: rule
+      ? {
+          id: rule.id,
+          status: rule.status,
+          baseLimit: rule.baseLimit,
+          limit: rule.limit,
+          serverLimit: rule.serverLimit,
+          used: rule.used,
+          remaining: rule.remaining,
+          pending: !!batch?.checking,
+          note,
+        }
+      : null,
+    patrol: {
+      id: patrol.policy?.id ?? null,
+      mode: patrol.mode,
+      limits: patrol.limits ?? null,
+      used: patrol.used,
+      harvest: patrol.harvest,
+    },
+    model: { utc: true, limits: patrol.modelLimits, usage: patrol.budget },
+    task: { maxSteps: s.cfg.MAX_STEPS, timeoutMs: s.cfg.GOAL_TIMEOUT_MS },
+  };
+}
+
 export async function createApi(s: Scheduler, token: string) {
   if (s.cfg.ORDER_BRIDGE_TOKEN === token)
     throw Error("Admin and Fabric bridge tokens must be different");
@@ -186,17 +259,20 @@ export async function createApi(s: Scheduler, token: string) {
       submitting.delete(key);
     }
   }
+  api.get("/api/limits", () => limitView(s));
   api.get("/api/pilot", async () => s.store.ledger.view());
   api.post("/api/pilot/allowance", async (req) => {
     const { resource, amount, requestId } = z
       .strictObject({
-        resource: z.enum(Object.keys(limits) as [Resource, ...Resource[]]),
+        resource: resources,
         amount: z.int().positive().max(10000),
         requestId: z.uuid(),
       })
       .parse(req.body);
-    s.store.ledger.topUp(resource, amount, requestId);
-    s.store.log("pilot.allowance", { resource, amount });
+    s.store.ledger.atomic(() => {
+      if (s.store.ledger.topUp(resource, amount, requestId))
+        s.store.log("pilot.allowance", { resource, amount, requestId });
+    });
     return s.store.ledger.view();
   });
   api.post("/bridge/garden", async (req) =>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveLimits } from "./limits.ts";
 import {
   clearingBlock,
   inside,
@@ -92,6 +93,7 @@ export function config(env: NodeJS.ProcessEnv) {
         .optional(),
       MC_PLAYERS: z.string().default(""),
       MC_PLAYER_UUIDS: z.string().default(""),
+      GAME_LIMITS: z.string().optional(),
       SPAWN_PILOT: z.string().optional(),
       PILOT_SITE_REVIEW: flag,
       WORK_ZONE: z.string().optional(),
@@ -345,6 +347,13 @@ export function config(env: NodeJS.ProcessEnv) {
     );
   return {
     ...parsed,
+    limits: resolveLimits(parsed.GAME_LIMITS, {
+      pilot,
+      patrol,
+      chest: !!chest,
+      garden: parsed.CAMP_GARDEN,
+      review: parsed.PILOT_SITE_REVIEW,
+    }),
     sessionMode,
     rations,
     chest,

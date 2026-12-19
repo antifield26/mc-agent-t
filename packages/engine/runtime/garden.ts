@@ -23,6 +23,7 @@ import {
   type Pos,
   type World,
 } from "../contracts.ts";
+import { defaultGarden } from "../limits.ts";
 import { beijingDay } from "../memory/action-ledger.ts";
 import { bridge } from "./orders.ts";
 import type { Scheduler } from "./scheduler.ts";
@@ -71,8 +72,17 @@ export class Garden {
   get pending() {
     return !!this.state.pending;
   }
+  private mismatch(g: Presence["garden"]) {
+    return !!(
+      this.h.cfg.CAMP_GARDEN &&
+      g &&
+      !g.blocked &&
+      !isDeepStrictEqual(g.limits ?? defaultGarden, this.h.cfg.limits.garden)
+    );
+  }
   get held() {
-    return this.pending || !!this.h.session.gardenSample()?.garden?.blocked;
+    const g = this.h.session.gardenSample()?.garden;
+    return this.pending || !!g?.blocked || this.mismatch(g);
   }
   private permit(sample: Presence | undefined, w: World) {
     const { cfg, store, skills, session, patrol, handoffs } = this.h;
@@ -83,6 +93,7 @@ export class Garden {
       sample.handoffBlocked ||
       !g ||
       g.blocked ||
+      this.mismatch(g) ||
       !sample.worker ||
       !sample.workerSession ||
       !sample.workerAt ||
@@ -213,7 +224,7 @@ export class Garden {
         elapsed <= 4000 &&
         distance(owner.at, w.at) <= 4 &&
         distance(owner.at, input.at) <= 5 &&
-        g.used < 16 &&
+        g.used < this.h.cfg.limits.garden.total &&
         this.suitable(input.at, input.stage, sample, g) &&
         map &&
         supply &&
@@ -235,7 +246,7 @@ export class Garden {
   ) {
     const g = this.permit(sample, w),
       s = g?.stock;
-    if (!g || !s || g.used >= 16) return false;
+    if (!g || !s || g.used >= this.h.cfg.limits.garden.total) return false;
     const needed = g.plots.filter((b) => b.stage === "bare");
     const p = needed.find(
       (b) => b.condition === "clear" && distance(w.at, b.at) <= 4,
@@ -352,7 +363,11 @@ export class Garden {
           };
       }
     }
-    if (disabled.includes("placeBlock") || g.used >= 16) return;
+    if (
+      disabled.includes("placeBlock") ||
+      g.used >= this.h.cfg.limits.garden.total
+    )
+      return;
     const mature: GardenPick[] = [],
       fresh: GardenPick[] = [];
     for (const p of g.plots) {
@@ -371,7 +386,7 @@ export class Garden {
           : p.age !== 7 ||
             !risk.short ||
             g.stock.room < 4 ||
-            g.today >= 4 ||
+            g.today >= this.h.cfg.limits.garden.daily ||
             disabled.includes("collectBlock")
       )
         continue;
@@ -449,6 +464,7 @@ export class Garden {
         day: g.day,
         today: g.today,
         used: g.used,
+        ...(g.limits ? { limits: g.limits } : {}),
         issuedAt: Date.now(),
       };
       this.save({ ...this.state, pending: t });
@@ -487,7 +503,10 @@ export class Garden {
       time: r.time,
       recovered,
     };
-    this.save({ history: [entry, ...this.state.history].slice(0, 18) }, entry);
+    this.save(
+      { history: [entry, ...this.state.history].slice(0, 8 * 64 + 2) },
+      entry,
+    );
     return true;
   }
   tick() {
@@ -517,10 +536,12 @@ export class Garden {
   }
 
   view() {
-    const enabled = this.h.cfg.CAMP_GARDEN;
+    const enabled = this.h.cfg.CAMP_GARDEN,
+      limits = this.h.cfg.limits.garden;
     const live = this.h.session.gardenSample(),
       sample = live?.garden;
-    const g = sample && !sample.blocked ? sample : undefined;
+    const mismatch = this.mismatch(sample);
+    const g = sample && !sample.blocked && !mismatch ? sample : undefined;
     const plots =
       g?.plots.map((p) => ({
         slot: p.slot,
@@ -541,13 +562,16 @@ export class Garden {
       })) ?? [];
     const stock = live?.worker ? g?.stock : undefined;
     const bare =
-      g?.used === 16 ? 0 : plots.filter((p) => p.stage === "bare").length;
+      g && g.used >= limits.total
+        ? 0
+        : plots.filter((p) => p.stage === "bare").length;
     const seeds = stock ? Math.max(0, bare - stock.seeds) : undefined;
     const hoe = !!(bare && stock && stock.wear < 0);
     const last = this.state.history[0],
       harvest = this.state.history.find((e) => e.action === "harvest");
     const parts: string[] = [];
-    if (this.held) parts.push("菜圃凭证待核，暂停作业和递交。");
+    if (mismatch) parts.push("菜圃两端额度不一致，暂停作业和递交。");
+    else if (this.held) parts.push("菜圃凭证待核，暂停作业和递交。");
     else if (!enabled) parts.push("这个营地没有启用菜圃。");
     else if (!g) parts.push("还没有核实游戏服的菜圃状态。");
     else {
@@ -567,7 +591,11 @@ export class Garden {
         );
       }
       if (bare && !stock) parts.push("等我上线核实木锄和种用胡萝卜。");
-      parts.push(`今天已收 ${g.today}/4 株，累计 ${g.used}/16 株。`);
+      parts.push(
+        `今天已收 ${g.today}/${limits.daily} 株，累计 ${g.used}/${limits.total} 株。`,
+      );
+      if (g.used >= limits.total) parts.push("菜圃累计收获额度已用完。");
+      else if (g.today >= limits.daily) parts.push("今日收获额度已用完。");
       if (g.visit) parts.push("正在等当面看地。");
     }
     if (harvest)
@@ -577,7 +605,9 @@ export class Garden {
     return {
       enabled,
       connected: !!sample,
-      blocked: !!sample?.blocked,
+      limits,
+      mismatch,
+      blocked: !!sample?.blocked || mismatch,
       pending: this.state.pending?.id,
       plots,
       day: g?.day,

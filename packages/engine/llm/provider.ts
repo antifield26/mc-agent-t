@@ -35,7 +35,11 @@ const response = z.object({
     )
     .min(1),
   usage: z
-    .object({ prompt_tokens: z.int(), completion_tokens: z.int() })
+    .object({
+      prompt_tokens: z.int().nonnegative(),
+      completion_tokens: z.int().nonnegative(),
+    })
+    .refine((v) => Number.isSafeInteger(v.prompt_tokens + v.completion_tokens))
     .optional(),
 });
 const goalReply = z

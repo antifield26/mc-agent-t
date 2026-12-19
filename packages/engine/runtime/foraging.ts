@@ -134,6 +134,8 @@ export class Foraging {
       return decide("现场暂不适合采摘");
     const scope = forageScope(view, h.cfg.MC_USERNAME);
     const disabled = h.store.get<string[]>("disabled", []);
+    const available =
+      dutyBudget(p, "food", jobs, h.cfg.limits.patrol?.limits).remaining > 0;
     const allowed =
       !disabled.includes("collectBlock") &&
       (!h.adapter.berryRoom || h.adapter.berryRoom()) &&
@@ -145,6 +147,7 @@ export class Foraging {
       if (m.stage !== "planned") return decide("上次采摘仍需核实");
       if (g.state !== "queued" || g.emergencyHold) return decide("采摘已暂停");
       if (
+        available &&
         allowed &&
         m.policyVersion === policyVersion(p) &&
         (!m.forage || m.forage.scope === scope) &&
@@ -163,8 +166,7 @@ export class Foraging {
       else return decide("上次采摘仍需核实");
     }
     if (!allowed) return decide("采摘额度、技能或背包空间不足");
-    if (dutyBudget(p, "food", jobs).remaining <= 0)
-      return decide("这次值守的采摘次数已用完");
+    if (!available) return decide("这次值守的采摘次数已用完");
     if (result.distance === 0) return decide();
     const origin = JSON.stringify([
       scope,
@@ -187,7 +189,15 @@ export class Foraging {
     const bushes = visibleBerries(h.adapter, w.at, anchor, p.supplyZone);
     result.ripe = bushes.length;
     if (!bushes.length) return decide("附近没有看见已成熟的授权浆果");
-    const choices = survey(p, h.adapter, w, jobs, new Map(), bushes).filter(
+    const choices = survey(
+      p,
+      h.adapter,
+      w,
+      jobs,
+      new Map(),
+      bushes,
+      h.cfg.limits.patrol?.limits,
+    ).filter(
       (c) =>
         c.kind === "food" &&
         (!h.cfg.pilot || !h.adapter.siteConflict?.(c.at, c.at)),

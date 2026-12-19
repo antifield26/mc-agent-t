@@ -756,11 +756,13 @@ export class Survival {
         seen &&
         !seen.blocked &&
         (seen.visit ||
-          (seen.used < 16 &&
+          (seen.used < cfg.limits.garden.total &&
             seen.plots.some(
               (p) =>
                 p.condition === "clear" &&
-                ((p.stage === "growing" && p.age === 7 && seen.today < 4) ||
+                ((p.stage === "growing" &&
+                  p.age === 7 &&
+                  seen.today < cfg.limits.garden.daily) ||
                   (p.stage === "bare" &&
                     seen.stock &&
                     seen.stock.seeds > 0 &&

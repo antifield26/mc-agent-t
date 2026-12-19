@@ -37,6 +37,28 @@ public final class GardenBudgetTest {
         assert edge.today() == 1 && edge.used() == 2;
         reject(() -> edge.account(start, first, 0, 2, true));
         reject(() -> edge.account(start+1001, edge.day.toString(), 1, 2, true));
+        var expanded = new GardenBudget.Policy(8, 64);
+        var raised = new GardenBudget(now);
+        for (int dayIndex = 0; dayIndex < 8; ++dayIndex) {
+            long tick = now - (7 - dayIndex) * 86400000L;
+            String date = BreadBudget.date(tick).toString();
+            int total = dayIndex * 8;
+            for (int n = 0; n < 8; ++n) {
+                if (dayIndex == 0 && n < 4) raised.account(tick, date, n, n, true, null);
+                else raised.account(tick, date, n, total+n, true, expanded);
+            }
+            reject(() -> raised.account(tick, date, 8, total+8, true, expanded));
+            reject(() -> raised.account(tick, date, 8, total+8, true, null));
+        }
+        assert raised.used() == 64 && raised.today() == 8;
+        reject(() -> raised.account(now, raised.day.toString(), 8, 64, false, expanded));
+        for (int[] pair : new int[][]{{0, 64}, {2, 1}, {65, 65}, {1, 4097}}) {
+            try {
+                new GardenBudget.Policy(pair[0], pair[1]);
+                throw new AssertionError("Invalid garden limits accepted");
+            } catch (IllegalArgumentException expected) {}
+        }
+        System.out.println("Verified mixed legacy and expanded caps, 64 harvests and invalid policies");
         System.out.println("Garden budget verified across midnight, four days, 16 harvests and invalid quotes");
     }
 }

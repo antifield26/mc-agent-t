@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { defaultReview } from "../limits.ts";
 import { reserved } from "../cognition/patrol.ts";
 import { inside, type Goal, type World } from "../contracts.ts";
 import { beijingDay, type Resource } from "../memory/action-ledger.ts";
@@ -12,8 +13,7 @@ export const missingCoal = "授权范围内没有核实到可达的煤矿石";
 export const insufficientBudget = "原单剩余步数或试点额度不足，未开始施工";
 export const campOwner = "00000000-0000-4000-8000-000000000000";
 const intervals = [30_000, 300_000, 1_800_000];
-const daily = 3,
-  limit = 9;
+
 const cabinPlacements = 57;
 const needsLighting = "等背包有未预留的火把或煤";
 type Host = Pick<
@@ -89,7 +89,11 @@ export function waitingForReview(host: Host, g: Goal) {
 
 // A deadline only authorizes a fresh observation. It never grants any skill,
 // placement, inventory or server-side write permission.
-export function reviewWindow(job: ShelterJob, now: number) {
+export function reviewWindow(
+  job: ShelterJob,
+  now: number,
+  { daily, total: limit } = defaultReview,
+) {
   const last = job.review,
     day = beijingDay(now);
   const total = last?.total ?? 0,
@@ -110,7 +114,8 @@ export function reviewWindow(job: ShelterJob, now: number) {
         total < 1 ||
         !Number.isSafeInteger(last.today) ||
         last.today < 1 ||
-        last.today > daily ||
+        last.today > 64 ||
+        last.total > 4096 ||
         last.today > total))
   )
     return { ...counts, reason: "复勘记录或时间待核对" };
@@ -152,8 +157,7 @@ export function reviewAuthorized(host: Host, g: Goal) {
 }
 
 export function remaining(host: Pick<Host, "store">, name: Resource) {
-  const u = host.store.ledger.usage(name);
-  return Math.min(u.dailyLimit - u.daily, u.totalLimit - u.total);
+  return host.store.ledger.remaining(name);
 }
 
 function eligible(host: Host, g: CampGoal) {
@@ -253,7 +257,7 @@ export function torchOrder(host: Host, w: World) {
     !host.store.ledger.pending().length &&
     !w.danger &&
     !eligible(host, g) &&
-    "nextAt" in reviewWindow(g.shelter, Date.now()) &&
+    "nextAt" in reviewWindow(g.shelter, Date.now(), host.cfg.limits.review) &&
     remaining(host, "placement") >= cabinPlacements &&
     remaining(host, "torches") >= 1 &&
     !host.store
@@ -277,7 +281,7 @@ export function beginReview(host: Host, w: World, now = Date.now()) {
   if (!host.cfg.PILOT_SITE_REVIEW) return;
   const g = registered(host);
   if (!g || !waitingForReview(host, g)) return;
-  const time = reviewWindow(g.shelter, now);
+  const time = reviewWindow(g.shelter, now, host.cfg.limits.review);
   if (time.reason || eligible(host, g) || unavailable(host, g, w)) return;
   g.shelter.review = {
     version: host.cfg.pilot!.version,
@@ -338,7 +342,7 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
   const g = registered(host);
   if (!g) return { enabled, summary: "当前没有登记自主营地木屋。" };
   const j = g.shelter,
-    time = reviewWindow(j, Date.now());
+    time = reviewWindow(j, Date.now(), host.cfg.limits.review);
   const waiting = waitingForReview(host, g);
   const block = waiting ? eligible(host, g) : undefined;
   const nextAt =
@@ -396,8 +400,8 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
     review: {
       total: time.total,
       today: time.today,
-      limit,
-      daily,
+      limit: time.limit,
+      daily: time.daily,
       lastAt: j.review?.at,
       nextAt,
     },

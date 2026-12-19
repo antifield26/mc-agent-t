@@ -190,3 +190,27 @@ test.each(["expired", "reauthenticated", "withdrawn"] as const)(
     expect(f.calls).toEqual(["/aid/respond"]);
   },
 );
+
+test("an exhausted gift budget cannot be spent by accepting an earlier invitation", async () => {
+  const f = setup(),
+    ledger = f.s.store.ledger;
+  ledger.activate("example", {}, { gifts: { daily: 4, total: 24 } });
+  ledger.finish(ledger.begin("earlier", "aid.gift", {}, { gifts: 4 }));
+  await f.s.assistance.respond(f.input, "accept", "gift");
+  expect(f.s.goals.size).toBe(0);
+  expect(f.calls).not.toContain("/aid/give");
+  expect(f.a.world.inventory.bread).toBe(5);
+  expect(ledger.usage("gifts")).toMatchObject({ daily: 4, total: 4, held: 0 });
+});
+test("one confirmed gift can spend the third daily unit under an expanded policy, while preserving four portions", async () => {
+  const f = setup(),
+    ledger = f.s.store.ledger;
+  ledger.activate("example", {}, { gifts: { daily: 4, total: 24 } });
+  ledger.finish(ledger.begin("earlier", "aid.gift", {}, { gifts: 2 }));
+  await f.s.assistance.respond(f.input, "accept", "gift");
+  await vi.waitFor(() =>
+    expect(f.s.goals.get(f.offers[0].id)?.assistance?.received).toBe(1),
+  );
+  expect(f.a.world.inventory.bread).toBe(4);
+  expect(ledger.usage("gifts")).toMatchObject({ daily: 3, total: 3, held: 0 });
+});

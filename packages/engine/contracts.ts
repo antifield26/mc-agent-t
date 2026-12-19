@@ -349,6 +349,7 @@ export type Goal = {
     rule: string;
     allocated: number;
     attempt?: number;
+    attemptLimit?: number;
     receipt?: { deposited: number; time: number };
     obstacles?: { at: Pos; observation: string; route?: string }[];
     approach?: string;

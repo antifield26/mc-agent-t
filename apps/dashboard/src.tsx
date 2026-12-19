@@ -324,7 +324,7 @@ function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
           )}
           <Field
             title={"收获 · " + g.day + " 北京时间"}
-            value={`当日 ${g.today}/4 株 · 累计 ${g.used}/16 株`}
+            value={`当日 ${g.today}/${g.limits.daily} 株 · 累计 ${g.used}/${g.limits.total} 株`}
           />
           {g.stock && (
             <Field
@@ -352,7 +352,9 @@ function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
           <small>上次收获 · 北京时间 {inBeijing.format(harvest.time)}</small>
           <p>
             收 {harvest.gross} 根，留 1 根复种，净得 {harvest.net} 根
-            {harvest.recovered && <span className="receiptNote"> · 已核回执</span>}
+            {harvest.recovered && (
+              <span className="receiptNote"> · 已核回执</span>
+            )}
           </p>
         </div>
       )}
@@ -481,6 +483,10 @@ function RestockPanel({
             <Field
               title="已入箱 / 剩余额度"
               value={rule.used + " / " + rule.remaining}
+            />
+            <Field
+              title="累计上限 · 本地 / Fabric"
+              value={rule.limit + " / " + (rule.serverLimit ?? "待核实")}
             />
             {data.note && <p role="status">{data.note}</p>}
             {data.batch && (
@@ -910,11 +916,8 @@ function App() {
             <Field title="值守范围" value={data.patrol.policy.id} />
             {data.patrol.policy.provision && (
               <Field
-                title="采集已占额度（木 / 煤）"
-                value={[
-                  data.patrol.harvest.oak_log,
-                  data.patrol.harvest.coal,
-                ].join(" / ")}
+                title="采集已占 / 上限"
+                value={`木 ${data.patrol.harvest.oak_log}/${data.patrol.limits?.harvest?.oak_log} · 煤 ${data.patrol.harvest.coal}/${data.patrol.limits?.harvest?.coal}`}
               />
             )}
             <Field title="当前判断" value={data.patrol.note} />
@@ -932,19 +935,26 @@ function App() {
               />
             ))}
             <Field
-              title="已占用额度 · 补路 / 补光 / 采食"
-              value={[
-                data.patrol.used.road,
-                data.patrol.used.light,
-                data.patrol.used.food,
-              ].join(" / ")}
+              title="值守已占 / 上限"
+              value={`补路 ${data.patrol.used.road}/${data.patrol.limits?.limits.cobblestone} · 补光 ${data.patrol.used.light}/${data.patrol.limits?.limits.torch} · 采食 ${data.patrol.used.food}/${data.patrol.limits?.limits.berryBushes}`}
             />
             <Field
-              title="今日值守模型调用 / token 用量含预留"
+              title="今日模型调用（UTC）"
               value={
-                data.patrol.budget.calls + " / " + data.patrol.budget.tokens
+                data.patrol.budget.calls + " / " + data.patrol.modelLimits.calls
               }
             />
+            <Field
+              title="今日 token（含预留）"
+              value={
+                data.patrol.budget.tokens +
+                " / " +
+                data.patrol.modelLimits.tokens
+              }
+            />
+            {data.patrol.budget.blocked && (
+              <p role="status">{data.patrol.budget.blocked}</p>
+            )}
             {data.patrol.outstanding.map((g) => (
               <p key={g.id}>
                 {states[g.state]} · {g.reason}
@@ -1258,6 +1268,15 @@ function App() {
                   value={Number(data.model.usage?.output ?? 0)}
                 />
                 <Field title="游戏版本" value={data.settings.gameVersion} />
+                <Field
+                  title="单任务上限"
+                  value={
+                    data.settings.maxSteps +
+                    " 步 · " +
+                    data.settings.goalTimeout / 1000 +
+                    " 秒"
+                  }
+                />
               </div>
               <section>
                 <h2>连接与安全</h2>

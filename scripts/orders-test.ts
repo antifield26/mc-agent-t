@@ -73,6 +73,7 @@ const upgradeV7 = process.argv.includes("--upgrade-v070");
 const upgradeV8 = process.argv.includes("--upgrade-v080");
 const cooperativeUpgrade = (
   [
+    { version: "0.16.0", revision: 12 },
     { version: "0.15.0", revision: 12 },
     { version: "0.14.0", revision: 12 },
     { version: "0.13.0", revision: 12 },
@@ -701,7 +702,7 @@ fixtureTest: try {
   console.log("Isolated Fabric fixture", dir);
   await until(() => output.includes("Done ("), "Fabric startup", 150000);
   const a = await joinGame("TestOwner");
-  const b = await joinGame("TestOther");
+  let b = await joinGame("TestOther");
   const worker = await joinGame("lofii");
   a.bot.chat("/lofii");
   if (handoff) a.bot.chat("/lofii 递交 面包 1");
@@ -744,6 +745,7 @@ fixtureTest: try {
     await run({
       env: agentEnv,
       care: process.argv.includes("--garden-care"),
+      expanded: process.argv.includes("--limits"),
       restartGame: async () => {
         await stopFixture();
         output = "";
@@ -3123,6 +3125,118 @@ fixtureTest: try {
       assert.equal((await ledger()).revoked, true);
       console.log(
         "v0.3 M4: committed delivery reconciled once across restart and revocation",
+      );
+
+      await arrange(["give lofii oak_log 5"], "increase_original_rule");
+      const id = (await grant(1, 5, 1)).rule.id;
+      await wait(
+        (v) => v.rule.status === "exhausted" && v.rule.used === 1 && !v.batch,
+        "registered cap reached",
+      );
+      const before = await ledger();
+      assert.equal(before.id, id);
+      assert.equal(await countChest("oak_log"), 1);
+      await take(1);
+      const increase = { rule: id, base: 1, total: 4 };
+      const drained = once(child!, "exit");
+      child!.kill();
+      await drained;
+      agentEnv.GAME_LIMITS = JSON.stringify({ restock: increase });
+      await startAgent();
+      await wait(
+        (v) => v.rule.serverLimit === 1 && String(v.note).includes("额度"),
+        "unpaired rule",
+      );
+      assert.equal(await countChest("oak_log"), 0);
+      assert.deepEqual(await ledger(), before);
+      await stopFixture();
+      const file = join(dir, "config", "mc-agent-orders.json");
+      const config = JSON.parse(await readFile(file, "utf8"));
+      await writeFile(
+        file,
+        JSON.stringify({ ...config, restockLimit: increase }),
+      );
+      output = "";
+      server = startFabric(fixture);
+      end = once(server, "exit");
+      await until(
+        () => output.includes("Done ("),
+        "restart paired restock",
+        150000,
+      );
+      b = await joinGame("TestOther");
+      await authenticate(b);
+      await arrange(["tp TestOther 0.5 69 1.5"], "confirmed_box_owner");
+      const sample = { rule: id, batch: randomUUID(), maximum: 3 };
+      for (const wrong of [
+        undefined,
+        { ...increase, base: 2 },
+        { ...increase, total: 5 },
+      ])
+        assert.equal(
+          (
+            await sendDelivery("restock/deliver", {
+              ...sample,
+              increase: wrong,
+            })
+          ).status,
+          "review",
+        );
+      assert.deepEqual(await ledger(), before);
+      await startAgent();
+      await wait(
+        (v) => v.rule.used === 4 && v.rule.status === "exhausted" && !v.batch,
+        "paired increase retained prior spend",
+      );
+      const limits = (await admin("limits")).restock;
+      assert.equal(limits.id, id);
+      assert.equal(limits.baseLimit, 1);
+      assert.equal(limits.limit, 4);
+      assert.equal(limits.serverLimit, 4);
+      assert.equal(limits.remaining, 0);
+      const after = await ledger();
+      assert.deepEqual(
+        Object.values(after.receipts).map((r) => r.deposited),
+        [1, 3],
+      );
+      assert.deepEqual(
+        Object.values(after.receipts)[0],
+        Object.values(before.receipts)[0],
+      );
+      assert.equal(after.used, 4);
+      assert.equal(await countChest("oak_log"), 3);
+      await take(3);
+      await delay(2600);
+      assert.equal(await countChest("oak_log"), 0);
+      assert.deepEqual(await ledger(), after);
+      const ledgerPath = join(dir, "mc-agent-orders/restock/current.json");
+      const raw = await readFile(ledgerPath, "utf8");
+      try {
+        const altered = structuredClone(after);
+        Object.values(altered.receipts)[0].debited++;
+        await writeFile(ledgerPath, JSON.stringify(altered));
+        assert.equal(
+          (await sendDelivery("restock/observe", { rule: id, increase }))
+            .status,
+          "review",
+        );
+      } finally {
+        await writeFile(ledgerPath, raw);
+      }
+      assert.equal(
+        (await sendDelivery("restock/observe", { rule: id, increase })).status,
+        "active",
+      );
+      const successor = (await grant(1, 5, 1)).rule;
+      assert.notEqual(successor.id, id);
+      assert.equal(successor.limit, 1);
+      await wait(
+        (v) => v.rule.id === successor.id && v.rule.used === 1 && !v.batch,
+        "no inherited increase",
+      );
+      assert.equal(await countChest("oak_log"), 1);
+      console.log(
+        "v0.17 R1: original rule 1 + 3, mismatches and receipt drift blocked, successor limited to 1",
       );
     }
   }

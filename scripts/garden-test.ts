@@ -10,6 +10,7 @@ import type { Pos } from "../packages/engine/contracts.ts";
 type GardenFixture = SupplyFixture & {
   env: NodeJS.ProcessEnv;
   care: boolean;
+  expanded: boolean;
   restartGame: () => Promise<SupplyFixture["owner"]>;
   admin: (path: string) => Promise<unknown>;
 };
@@ -421,5 +422,85 @@ async function checkCare(f: GardenFixture, cell: Vec3) {
   console.log(
     "G9 daily limit and both restarts",
     JSON.stringify({ yieldList, used: 4, age: 7 }),
+  );
+  if (!f.expanded) return;
+
+  const limits = { daily: 8, total: 64 };
+  f.env.GAME_LIMITS = JSON.stringify({
+    pilot: { version: "garden-test", garden: limits },
+  });
+  await f.restart();
+  await wait(
+    (s) => s.supplies.garden.mismatch && s.supplies.garden.blocked,
+    "unpaired limits",
+  );
+  assert.equal(Number(player.bot.blockAt(cell)?.getProperties().age), 7);
+  const file = join(f.dir, "config", "mc-agent-orders.json");
+  const oldConfig = await readFile(file, "utf8");
+  await writeFile(
+    file,
+    JSON.stringify({ ...JSON.parse(oldConfig), gardenLimits: limits }),
+  );
+  player = await f.restartGame();
+  for (let n = 5; n <= 8; n++) {
+    if (n > 5) {
+      command("clear lofii minecraft:carrot");
+      stage(7);
+    }
+    const s = await wait(
+      (s) =>
+        s.supplies.garden.today === n &&
+        s.supplies.garden.plots[0]?.age === 0 &&
+        !!s.supplies.stock,
+      "expanded harvest " + n,
+    );
+    const r = s.supplies.garden.harvest!;
+    assert.equal(r.net, s.supplies.stock);
+    assert.equal(r.gross, r.net + 1);
+    yieldList.push(r.gross);
+  }
+  command("clear lofii minecraft:carrot");
+  stage(7);
+  await wait(
+    (s) => s.supplies.stock === 0 && s.supplies.garden.plots[0]?.age === 7,
+    "ninth harvest withheld",
+  );
+  await message("菜圃", /今天已收 8\/8 株，累计 8\/64 株/);
+  const book = JSON.parse(
+    await readFile(
+      join(f.dir, "mc-agent-orders", "garden", "ledger.json"),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(book.receipts.slice(0, 4), saved.receipts);
+  assert.equal(book.receipts.length, 8);
+  for (const r of book.receipts.slice(4))
+    assert.deepEqual(r.terms.limits, limits);
+  // Re-lower the cap and reload the world. Reading old receipts stays possible.
+  await writeFile(file, oldConfig);
+  delete f.env.GAME_LIMITS;
+  player = await f.restartGame();
+  const lower = await wait(
+    (s) =>
+      s.supplies.garden.today === 8 &&
+      s.supplies.garden.limits.daily === 4 &&
+      s.supplies.stock === 0,
+    "mixed receipts above reduced cap",
+  );
+  assert.equal(lower.supplies.garden.used, 8);
+  assert.equal(lower.supplies.garden.blocked, false);
+  assert.equal(Number(player.bot.blockAt(cell)?.getProperties().age), 7);
+  assert.deepEqual(
+    JSON.parse(
+      await readFile(
+        join(f.dir, "mc-agent-orders", "garden", "ledger.json"),
+        "utf8",
+      ),
+    ),
+    book,
+  );
+  console.log(
+    "G10 mismatch, 4 + 4 net harvests, ninth withheld and reduced cap",
+    JSON.stringify({ yieldList, used: 8, age: 7 }),
   );
 }

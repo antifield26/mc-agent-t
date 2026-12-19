@@ -141,12 +141,12 @@ final class GardenField {
         throw new IllegalStateException("Missing reserved item");
     }
     boolean eligible(Plot plot, Terms t, Stock stock) {
-        if (stock == null || !stock.equals(t.before()) || t.used() >= GardenBudget.TOTAL) return false;
+        if (stock == null || !stock.equals(t.before()) || t.used() >= ledger.limits().total()) return false;
         if (t.action().equals("plant")) return plot.stage().equals("bare") &&
             !ledger.opened(plot.at()) && stock.seeds() > 0 && stock.wear() >= 0 && stock.wear() < 2;
         return t.action().equals("harvest") && plot.stage().equals("growing") &&
             age(pos(plot.at())) == 7 && stock.food() < BreadBudget.TARGET && stock.room() >= 4 &&
-            t.today() < GardenBudget.DAILY && level.getGameRules().get(GameRules.BLOCK_DROPS);
+            t.today() < ledger.limits().daily() && level.getGameRules().get(GameRules.BLOCK_DROPS);
     }
 
     /** Call only after persisting the prepare record and checking room for the
