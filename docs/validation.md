@@ -8,7 +8,7 @@
 
 | 版本 | 隔离服与工程验收 | 生产切换 |
 | --- | --- | --- |
-| v0.17.0 | [额度管理与运行稳定性](releases/v0.17.0.md#验收结果) · [证据](releases/v0.17.0-evidence.json) | 待生产切换 |
+| v0.17.0 | [额度管理与运行稳定性](releases/v0.17.0.md#验收结果) · [证据](releases/v0.17.0-evidence.json) | [从 v0.16.0 升级，2026-12-19](releases/v0.17.0.md#生产切换) |
 | v0.16.0 | [营地菜圃与留种复种](releases/v0.16.0.md#验收结果) · [证据](releases/v0.16.0-evidence.json) | [从 v0.15.0 升级，2026-12-18](releases/v0.16.0.md#生产切换) |
 | v0.15.0 | [自主觅食与当面补给](releases/v0.15.0.md#验收结果) · [证据](releases/v0.15.0-evidence.json) | [从 v0.14.0 升级，2026-12-18](releases/v0.15.0.md#生产切换) |
 | v0.14.0 | [营地木屋、现场复勘和工程审计](releases/v0.14.0.md#验收结果) · [证据](releases/v0.14.0-evidence.json) | [从 v0.13.0 升级，2026-12-14](releases/v0.14.0.md#生产切换) |
