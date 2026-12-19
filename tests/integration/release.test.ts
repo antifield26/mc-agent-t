@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  unlinkSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -227,7 +228,7 @@ test("an offline player cannot approve a goal through a signed chat event", asyn
   }
 });
 
-// Two real archive attempts spawn Git, Node, tar and Python. Bound each
+// Real archive attempts spawn Git, Node, tar and Python. Bound each
 // subprocess as well as the test, including on slower Windows/ARM hosts.
 test("release sources and builder come from the archived commit", () => {
   const cwd = mkdtempSync(join(tmpdir(), "mc-release-test-"));
@@ -287,6 +288,7 @@ test("release sources and builder come from the archived commit", () => {
     );
     expect(manifest.commit).toBe(run("git", ["rev-parse", "HEAD"]).trim());
     run("git", ["tag", "v0.5.0"]);
+    run(process.execPath, [resolve("scripts/release.ts"), "v0.5.0"]);
     mkdirSync(join(cwd, "docs/releases"), { recursive: true });
     writeFileSync(
       join(cwd, "docs/releases/v0.5.0-evidence.json"),
@@ -319,8 +321,14 @@ test("release sources and builder come from the archived commit", () => {
     expect(verify).toThrow("platform differs");
     writeFileSync(manifestPath, JSON.stringify(manifest));
     const checksum = join(cwd, "artifacts/mc-agent-orders-0.5.0.jar.sha256");
+    unlinkSync(checksum);
+    expect(verify).toThrow("missing or non-regular");
     writeFileSync(checksum, "wrong");
     expect(verify).toThrow("checksum file differs");
+    expect(() =>
+      run(process.execPath, [resolve("scripts/release.ts"), "v0.5.0"]),
+    ).toThrow("Tagged release differs");
+    expect(readFileSync(checksum, "utf8")).toBe("wrong");
     expect(() =>
       run(process.execPath, [resolve("scripts/release.ts"), "HEAD"]),
     ).toThrow("Release version already tagged at");
@@ -332,4 +340,4 @@ test("release sources and builder come from the archived commit", () => {
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-}, 30000);
+}, 60000);

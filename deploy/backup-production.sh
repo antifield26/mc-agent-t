@@ -40,6 +40,81 @@ if (s["session"]["state"] != "empty" or s["session"]["count"] != 0
 '
 connections=$(ss -Htn state established '( sport = :25565 )')
 test -z "$connections"
+# Check the running server before interruption and repeat against the stopped
+# game's actual archive. A receipt can be outstanding on only one side.
+check_world() {
+  python3 -c '
+import hashlib, json, sys, tarfile
+from pathlib import Path, PurePosixPath
+jar = sys.argv[1] if len(sys.argv) > 1 else None
+required = {"world/level.dat", "mods/" + jar} if jar else set()
+garden = {}
+seen = set()
+found = False
+
+
+def check_record(path, raw):
+    if path == "garden/pending.json":
+        sys.exit("unsettled Fabric garden action")
+    if path == "handoffs/pending.json":
+        sys.exit("unsettled Fabric handoff")
+    data = json.loads(raw)
+    category = path.split("/")[0]
+    expected = {"receipts": "delivered", "gifts": "delivered", "handoffs": "received"}
+    if category in expected and data.get("status") != expected[category]:
+        sys.exit("unsettled Fabric " + category)
+    if category == "restock":
+        receipts = data["receipts"]
+        if "pending" in data or any(r.get("status") != "delivered" for r in receipts.values()):
+            sys.exit("unsettled Fabric restock")
+        used = 0
+        for r in sorted(receipts.values(), key=lambda r: r["used"]):
+            n = r["count"]
+            used += n
+            if not (0 < n <= r["maximum"] <= 64 and r["debited"] == r["deposited"] == n
+                    and r["used"] == used and r["rule"] == data["id"] and r["stockAfter"] >= n):
+                sys.exit("inconsistent Fabric restock receipt")
+        if data["used"] != used:
+            sys.exit("inconsistent Fabric restock usage")
+    if path == "rations.json" and any(r.get("status") != "claimed" for r in data["claims"].values()):
+        sys.exit("unsettled Fabric ration")
+    if path == "garden/ledger.json":
+        if any(r.get("status") != "verified" for r in data["receipts"]):
+            sys.exit("unsettled Fabric garden receipt")
+        garden["actual"] = hashlib.sha256(raw).hexdigest()
+    if path == "garden/head.json":
+        garden["expected"] = data["sha256"]
+
+
+with tarfile.open(fileobj=sys.stdin.buffer, mode="r|*") as game:
+    for m in game:
+        if not (m.isfile() or m.isdir()):
+            sys.exit("world archive contains a link or special file")
+        name = PurePosixPath(m.name)
+        if name.is_absolute() or ".." in name.parts or name in seen:
+            sys.exit("unsafe or duplicate game archive member")
+        seen.add(name)
+        if jar:
+            print(m.name + ("/" if m.isdir() else ""))
+        if m.name in required:
+            if not m.isfile() or m.size == 0:
+                sys.exit("missing game data: " + m.name)
+            if m.name == "mods/" + jar and game.extractfile(m).read() != Path(jar).read_bytes():
+                sys.exit("archive mod does not match the rollback pair")
+            required.remove(m.name)
+        if name.parts and name.parts[0] == "mc-agent-orders":
+            found = True
+            if m.isdir() and name.as_posix() == "mc-agent-orders/garden":
+                garden["exists"] = True
+            if m.isfile() and name.suffix == ".json":
+                check_record("/".join(name.parts[1:]), game.extractfile(m).read())
+if required or not found:
+    sys.exit("missing game data or Fabric journal")
+if garden and (not garden.get("actual") or garden["actual"] != garden.get("expected")):
+    sys.exit("Fabric garden ledger digest mismatch")
+' "$@"
+}
+sudo -n tar -cf - -C /srv/minecraft mc-agent-orders | check_world
 mkdir -p "$root/backups"
 backup=$(mktemp -d "$root/backups/pre-v$version-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
 restore_services() {
@@ -75,10 +150,17 @@ with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
         pending = db.execute("select id from actions where state='pending' limit 1").fetchone()
         if pending:
             sys.exit("unsettled production action: " + pending[0])
+    if db.execute("select 1 from sqlite_master where type='table' and name='charges'").fetchone():
+        if db.execute("select 1 from charges where state='held' limit 1").fetchone():
+            sys.exit("unsettled production allowance")
     for row, in db.execute("select json from goals"):
         g = json.loads(row)
         order = g.get("order") or {}
-        if (g["state"] == "running" or g.get("actionCheckpoint") or g.get("legacyReview") or (g.get("shelter") or {}).get("pending") or (g.get("maintenance") or {}).get("stage") == "attempted"
+        restock = g.get("restock") or {}
+        aid = g.get("assistance") or {}
+        if ((restock.get("attempt") is not None and not restock.get("receipt"))
+                or (aid.get("attempted") and not aid.get("received") and g["state"] not in ("succeeded", "cancelled", "archived"))
+                or g["state"] == "running" or g.get("actionCheckpoint") or g.get("legacyReview") or (g.get("shelter") or {}).get("pending") or (g.get("maintenance") or {}).get("stage") == "attempted"
                 or (order.get("attempted") and not order.get("receipt")
                     and g["state"] not in ("succeeded", "cancelled", "archived"))):
             sys.exit("unsettled production goal: " + g["id"])
@@ -103,9 +185,8 @@ sudo -n cat "/srv/minecraft/mods/$jar" > "$backup/$jar"
 printf '%s\n' "$old" > "$backup/release-path"
 sudo -n tar -czf - -C /srv/minecraft world config mods mc-agent-orders EasyAuth server.properties ops.json whitelist.json banned-ips.json banned-players.json usercache.json > "$backup/minecraft.tgz"
 cd "$backup"
-tar -tzf minecraft.tgz > minecraft.index
-grep -Fxq "world/level.dat" minecraft.index
-grep -Fxq "mods/$jar" minecraft.index
+tar -tzf minecraft.tgz > /dev/null
+check_world "$jar" < minecraft.tgz > minecraft.index
 python3 - "$backup/shared/data/agent.sqlite" "$manifest" "$previous" "$archive" "$jar" <<'PY'
 import hashlib, json, re, sqlite3, sys, tarfile
 from itertools import chain
@@ -117,21 +198,6 @@ shared = Path.cwd() / "shared"
 for path in chain((shared,), shared.rglob("*")):
     if path.is_symlink():
         sys.exit("shared backup contains an unverified symlink: " + str(path.relative_to(Path.cwd())))
-# A tar entry by name does not establish that it contains the actual data.
-with tarfile.open("minecraft.tgz", "r:gz") as game:
-    if "mc-agent-orders/garden/pending.json" in game.getnames():
-        sys.exit("unsettled Fabric garden action")
-    if "mc-agent-orders/handoffs/pending.json" in game.getnames():
-        sys.exit("unsettled Fabric handoff")
-    if any(not (m.isfile() or m.isdir()) for m in game):
-        sys.exit("world archive contains a link or special file")
-    for name in ("world/level.dat", "mods/" + jar):
-        m = game.getmember(name)
-        if not m.isfile() or m.size == 0:
-            sys.exit("missing game data: " + name)
-    with game.extractfile("mods/" + jar) as stream:
-        if hashlib.file_digest(stream, "sha256").digest() != hashlib.sha256(Path(jar).read_bytes()).digest():
-            sys.exit("archive mod does not match the rollback pair")
 with sqlite3.connect(Path(dbpath).as_uri() + "?mode=ro", uri=True) as db:
     if db.execute("pragma integrity_check").fetchall() != [("ok",)]:
         sys.exit("backup database damaged")

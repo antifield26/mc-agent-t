@@ -79,6 +79,19 @@ def add_entry(archive, name, data):
     archive.writestr(entry, data, compress_type=ZIP_DEFLATED)
 
 
+def install_mod(candidate, output):
+    checksum = output.with_name(output.name + ".sha256")
+    if output.is_symlink() or checksum.is_symlink():
+        raise ValueError("Expected regular Fabric output files")
+    if checksum.exists():
+        expected = (digest(candidate, "sha256") + "  " + output.name + "\n").encode("ascii")
+        if checksum.read_bytes() != expected or (output.exists() and output.read_bytes() != candidate.read_bytes()):
+            raise ValueError("Refusing to replace a checksummed mod. Build the new release with release:archive HEAD")
+        if output.exists():
+            return
+    candidate.replace(output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["build", "run", "prepare"])
@@ -109,10 +122,11 @@ def main():
                 for path in sorted(dest.rglob("*.class")):
                     add_entry(out, path.relative_to(dest).as_posix(), path.read_bytes())
                 manifest = json.loads((SOURCE / "fabric.mod.json").read_text("utf-8"))
-                manifest["version"] = VERSION
+                if manifest["version"] != VERSION:
+                    raise ValueError("Package and Fabric versions differ")
                 add_entry(out, "fabric.mod.json", json.dumps(manifest).encode("utf-8"))
                 add_entry(out, "META-INF/LICENSE", (ROOT / "LICENSE").read_bytes())
-            candidate.replace(MOD)
+            install_mod(candidate, MOD)
         print(MOD)
     else:
         directory = args.dir.resolve()

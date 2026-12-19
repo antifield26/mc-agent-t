@@ -68,6 +68,13 @@ class BackupGuards(unittest.TestCase):
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
                         '["survival.rations","fixture","worker"]', '{"pending":{"id":"claim"}}'))
+                if scenario == "orphan hold":
+                    db.execute("create table charges (state text)")
+                    db.execute("insert into charges values ('held')")
+                if scenario == "pending restock":
+                    db.execute("insert into goals values (?)", (json.dumps({
+                        "id": "batch", "state": "paused", "restock": {"attempt": 1},
+                    }),))
                 if scenario == "unconfirmed":
                     g = {"id": "older-order", "state": "paused", "order": {"attempted": True}}
                     db.execute("insert into goals values (?)", (json.dumps(g),))
@@ -77,6 +84,28 @@ class BackupGuards(unittest.TestCase):
                 journal = home / "minecraft/mc-agent-orders" / ("garden" if scenario == "fabric garden" else "handoffs")
                 journal.mkdir(parents=True)
                 (journal / "pending.json").write_text('{"status":"prepared"}')
+            journals = home / "minecraft/mc-agent-orders"
+            journals.mkdir(exist_ok=True)
+            if scenario == "fabric ration":
+                (journals / "rations.json").write_text('{"claims":{"id":{"status":"prepared"}}}')
+            if scenario in ("fabric restock", "fabric usage"):
+                (journals / "restock").mkdir()
+                state = {"id": "example", "used": 1, "receipts": {}}
+                if scenario == "fabric restock":
+                    state["pending"] = "unfinished"
+                (journals / "restock/current.json").write_text(json.dumps(state))
+            if scenario in ("fabric gifts", "fabric receipts"):
+                folder = journals / scenario.split()[1]
+                folder.mkdir()
+                (folder / "id.json").write_text('{"status":"prepared"}')
+            if scenario in ("fabric digest", "complete"):
+                (journals / "garden").mkdir()
+                payload = b'{"receipts":[]}'
+                checksum = hashlib.sha256(payload).hexdigest() if scenario == "complete" else "0" * 64
+                (journals / "garden/ledger.json").write_bytes(payload)
+                (journals / "garden/head.json").write_text(json.dumps({"sha256": checksum}))
+            if scenario == "late fabric":
+                (home / "late-fabric").touch()
             if scenario == "late login":
                 (home / "late-login").touch()
             commands = {
@@ -90,8 +119,13 @@ esac""",
 case "$*" in
   "-n find "*) echo mc-agent-orders-0.8.0.jar ;;
   "-n cat "*) cat "$HOME/minecraft/mods/mc-agent-orders-0.8.0.jar" ;;
-  "-n tar "*) cd "$HOME/minecraft" || exit 1
-    mkdir -p mc-agent-orders
+  "-n tar -cf "*) cd "$HOME/minecraft" || exit 1
+    tar -cf - mc-agent-orders ;;
+  "-n tar -czf "*) cd "$HOME/minecraft" || exit 1
+    if [ -e "$HOME/late-fabric" ]; then
+        mkdir -p mc-agent-orders/handoffs
+        echo "{}" > mc-agent-orders/handoffs/pending.json
+    fi
     tar -czf - world mods mc-agent-orders ;;
 esac""",
                 "node": """if [ "$1" = -p ]; then echo 0.8.0; else
@@ -108,8 +142,20 @@ fi""",
             result = subprocess.run(["bash", SCRIPT, "0.9.1"], env=env, capture_output=True,
                                     text=True, timeout=15)
             calls = (home / "calls").read_text()
+            preflight = scenario.startswith("fabric ")
+            if preflight:
+                self.assertNotIn("systemctl --user stop", calls)
+                self.assertNotIn("systemctl --user start", calls)
+                self.assertNotIn("execute unless entity @a run stop", calls)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Fabric", result.stderr)
+                self.assertIn({"digest": "digest mismatch", "usage": "usage",
+                               "handoff": "handoff", "garden": "garden action"}.get(
+                    scenario.split()[1], scenario.split()[1]), result.stderr)
+                return
             self.assertIn("systemctl --user stop mc-agent-t", calls)
-            self.assertEqual("execute unless entity @a run stop" in calls, scenario not in ("unconfirmed", "ration", "handoff", "garden"))
+            self.assertEqual("execute unless entity @a run stop" in calls, scenario not in (
+                "unconfirmed", "ration", "handoff", "garden", "orphan hold", "pending restock"))
             if scenario == "complete":
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("systemctl --user start mc-agent-t", calls)
@@ -124,12 +170,14 @@ fi""",
                 self.assertNotIn("tar -czf", calls)
             if scenario == "garden":
                 self.assertIn("unsettled garden action", result.stderr)
-            if scenario == "fabric garden":
-                self.assertIn("unsettled Fabric garden action", result.stderr)
             if scenario == "handoff":
                 self.assertIn("unsettled player handoff", result.stderr)
-            if scenario == "fabric handoff":
+            if scenario == "late fabric":
                 self.assertIn("unsettled Fabric handoff", result.stderr)
+            if scenario == "orphan hold":
+                self.assertIn("unsettled production allowance", result.stderr)
+            if scenario == "pending restock":
+                self.assertIn("unsettled production goal", result.stderr)
             if scenario == "ration":
                 self.assertIn("unsettled ration claim", result.stderr)
             if scenario == "unconfirmed":
@@ -163,6 +211,33 @@ fi""",
 
     def test_pending_handoff_on_game_server_without_agent_record(self):
         self.run_backup("fabric handoff")
+
+    def test_unsettled_fabric_ration(self):
+        self.run_backup("fabric ration")
+
+    def test_unsettled_fabric_delivery(self):
+        self.run_backup("fabric receipts")
+
+    def test_unsettled_fabric_gift(self):
+        self.run_backup("fabric gifts")
+
+    def test_unsettled_fabric_restock(self):
+        self.run_backup("fabric restock")
+
+    def test_fabric_restock_receipt_counter_drift(self):
+        self.run_backup("fabric usage")
+
+    def test_fabric_garden_digest_mismatch(self):
+        self.run_backup("fabric digest")
+
+    def test_orphan_allowance_without_action(self):
+        self.run_backup("orphan hold")
+
+    def test_unsettled_restock_batch(self):
+        self.run_backup("pending restock")
+
+    def test_pending_fabric_after_initial_check(self):
+        self.run_backup("late fabric")
 
     def test_complete_offline_snapshot(self):
         self.run_backup("complete")

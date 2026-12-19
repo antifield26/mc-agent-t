@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -106,6 +107,8 @@ try {
   try {
     // Rebuilding a candidate must never replace a previously tagged release pair.
     const tag = "v" + version;
+    const files = [file, file + ".sha256", mod, mod + ".sha256", release];
+    const publish = new Set(files);
     if (
       execFileSync("git", ["tag", "--list", tag], { encoding: "utf8" }).trim()
     ) {
@@ -116,9 +119,22 @@ try {
       ).trim();
       if (accepted !== commit)
         throw Error("Release version already tagged at " + accepted);
+      // Compare the whole set before replacing anything. For an already tagged
+      // version only missing files may be installed. Identical files stay put.
+      for (const entry of files) {
+        const path = join(out, entry),
+          stat = lstatSync(path, { throwIfNoEntry: false });
+        if (!stat) continue;
+        if (
+          !stat.isFile() ||
+          !readFileSync(path).equals(readFileSync(join(stage, entry)))
+        )
+          throw Error("Tagged release differs, refusing to overwrite " + entry);
+        publish.delete(entry);
+      }
     }
     // Readers verify both digests against the manifest published last.
-    for (const entry of [file, file + ".sha256", mod, mod + ".sha256", release])
+    for (const entry of publish)
       renameSync(join(stage, entry), join(out, entry));
   } finally {
     lease.close();
