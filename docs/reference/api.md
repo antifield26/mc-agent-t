@@ -9,6 +9,7 @@ Fastify 在同一监听地址提供 REST、WebSocket 和构建后的 Dashboard�
 | 营地菜圃 | GET /api/garden | 与状态页的 `supplies.garden` 一致。CLI 使用 `pnpm cli garden` |
 | 补给与交接 | GET /api/supplies | 当前缺口、可用来源、上次实收与递交状态。CLI 使用 `pnpm cli supplies` |
 | 营地木屋 | GET /api/camp | 当前登记的自主木屋，含上次勘察、原单复勘计数和下一次最早时间。CLI 使用 `pnpm cli camp` |
+| 分项额度 | GET /api/limits | 试点、值守、复勘、菜圃、领粮、补货、值守模型和目标预算。CLI 使用 `pnpm cli limits` |
 | 试点账本 | GET /api/pilot | 授权版本、北京时间账期、各资源每日与累计用量、原动作及待核预留 |
 | 补充试点总额 | POST /api/pilot/allowance | `resource`、正整数 `amount`、UUID `requestId`。重试复用同一编号 |
 | 探测模型 | POST /api/model/check | 强制只读工具调用，返回 model 与 verifiedAt（Unix 毫秒） |
@@ -32,6 +33,18 @@ Fastify 在同一监听地址提供 REST、WebSocket 和构建后的 Dashboard�
 `GET /events` 升级为 WebSocket。连接后五秒内用 `JSON.stringify(token)` 将令牌作为首帧发送。服务端返回带 kind 与 time 的通知，客户端按需重新读取状态。常见状态码有 400（参数）、401（认证）、409（状态冲突、当前配置或上游调用失败）。可根据返回的 error 和事件时间线定位失败原因。
 
 例如用 `pnpm cli goal "背包"` 提交只读任务，再用 `pnpm cli task <id>` 查看终态及技能结果。同一来源用相同请求标识和内容重发会得到原任务。复用标识但更改内容返回 409。管理接口的 `id` 是任务 UUID。
+
+## 分项额度
+
+`GET /api/limits` 只读本地账本和最近观测，使用管理令牌，不会启动玩家连接或发起模型调用。按[配置参考](configuration.md#分项额度)调整上限。
+
+- `day` 为北京日期。`pilot.resources` 按资源返回 `daily/dailyLimit`、`total/totalLimit`。用量中已含 `held`，累计上限等于配置值 `configured` 加人工补额 `extra`。未启用时资源表为空，`pilot.pending` 为全部未结动作数，详情按 `GET /api/pilot` 的前 200 项排查。
+- `review.job` 为空表示没有相应木屋原单。`garden.limits` 是本端配置，`connected`、`mismatch`、`blocked` 和 `pending` 用于判断能否工作。未确认的实时用量为 `null`。`rations.lastObserved` 是上次领粮观测，检查日期与 `observedAt` 后再使用。
+- `restock` 包含当前编号、`baseLimit`、生效的 `limit`、最近收到的 `serverLimit`、`used` 和 `remaining`。无规则时为空，尚未收到服务端上限时 `serverLimit` 为空。待核批次只查原回执。
+- `patrol.limits.limits` 为补路、补光和采食的累计上限，分别对应 `used.road/light/food`。`patrol.limits.harvest` 为分项备料上限，`patrol.harvest` 为原木和煤的已用量。管理端仍保留 `GET /api/patrol` 的原始 `policy`。
+- `model.usage` 含 UTC 日期、调用数和 token 用量，含预占，待核时附带 `blocked`。`model.limits` 仅指值守判断。`task.maxSteps` 和 `task.timeoutMs` 指单目标执行预算。
+
+`POST /api/pilot/allowance` 的数量范围为 1–10,000。相同授权、编号、资源和数量只能成功补入一次，不会重复记事件。编号已被其他动作占用或参数不同时拒绝请求。
 
 ## 游戏内委托
 
@@ -76,6 +89,7 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 | --- | --- |
 | `enabled`、`connected`、`blocked`、`pending` | Agent 开关、近期服务端应答、服务端待核、本地未结请求编号。连接正常仍需检查两端待核状态 |
 | `plots` | 最多两格的编号、阶段、年龄与当前条件。阶段为 `bare`、`growing`、`paused` 或 `revoked`，年龄 7 才算成熟，-1 表示未见作物 |
+| `limits`、`mismatch` | 当前上限及与服务端是否不一致。出现差异时暂停菜圃作业 |
 | `day`、`today`、`used` | 北京日期、当日及累计已收株数。缺少服务端观测时不推算余额 |
 | `stock`、`hoe`、`seeds` | 在线核实的库存、是否需要木锄与尚缺种用胡萝卜数。`stock.wear` 为专用木锄的已用耐久，-1 表示没有。`stock.seeds` 不计入口粮 |
 | `visiting`、`last`、`harvest`、`summary` | 看地邀请、最近确认的作业、最近实收和玩家可读摘要。收获保留毛数、净数与是否通过补查恢复 |

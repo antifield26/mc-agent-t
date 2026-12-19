@@ -2,11 +2,15 @@
 
 MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mineflayer controls the player. A server-side Fabric mod verifies identity, inventory transfers and other world observations. DeepSeek can interpret player requests and suggest plans. The local runtime checks permissions and budgets before acting.
 
-## Camp garden in v0.16.0
+## Allowances and recovery in v0.17.0
+
+Run `pnpm cli limits` to inspect effective caps, previous spending and pending reservations. The optional `GAME_LIMITS` object binds overrides to an existing pilot, duty or restock rule. Omitted limits keep their defaults. Pair garden, bread and restock changes with the corresponding Fabric settings. Verify the five release files and take an offline backup before switching. [Configuration](reference/configuration.md#分项额度) · [Release checklist](releases/v0.17.0.md)
+
+## Camp garden
 
 With an active spawn pilot, dynamic sessions, self-care, a patrol supply zone and handoffs, opt in with `CAMP_GARDEN=true` and `"campGarden": true` on Fabric. A logged-in administrator must point at each plot in person. Use `/lofii 来看菜地` to invite lofii over. Point at a carrot crop and use `/lofii 托管菜地`, or at bare grass or dirt near water and use `/lofii 开垦菜地`. Confirm the private proposal while still looking at the same block. For bare soil, hand over a new plain wooden hoe and a planting carrot with `/lofii 递交 木锄` and `/lofii 递交 种用胡萝卜`. Confirm each separately. A single hoe serves both plots. Each opening consumes one seed and one point of durability.
 
-When short of food, lofii can harvest mature carrots and replant one from the actual drops. Two fixed plots share a daily cap of four plants in Beijing time and a lifetime cap of sixteen. Use `/lofii 菜圃` or `pnpm cli garden` to check progress. An administrator can revoke plot 1 with `/lofii 撤销菜地 1`. Revocation preserves the field, donated items and previous usage. [Garden guide in Chinese](player-guide.md#营地菜圃)
+When short of food, lofii can harvest mature carrots and replant one from the actual drops. By default, the two fixed plots share a daily cap of four plants in Beijing time and a lifetime cap of sixteen. Use `/lofii 菜圃` or `pnpm cli garden` to check progress. An administrator can revoke plot 1 with `/lofii 撤销菜地 1`. Revocation preserves the field, donated items and previous usage. [Garden guide in Chinese](player-guide.md#营地菜圃)
 
 ## Food and supplies
 

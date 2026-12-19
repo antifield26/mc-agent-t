@@ -33,10 +33,13 @@ pnpm test:rations
 pnpm test:escape
 pnpm test:foraging
 pnpm test:garden
+pnpm test:limits
 pnpm build
 ```
 
 文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 的 `javac` 和 `java` 离线核对生产模组使用的口粮及菜圃额度算法。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
+
+`test:limits` 固定种子执行 6,000 次额度状态变更，逐项核对 11 类资源。覆盖分项调额、嵌套事务回滚、待核跨日、降额、重复结算和时钟倒退。
 
 `test:escape` 在固定种子的 6,000 组小型地形上，将短撤决策与独立的最短路搜索逐例比较。它在本地运行，覆盖台阶、未知格、多处威胁、着火起点和熟路偏好。`test:foraging` 另对照 3,000 组有多处候选、绕行和经验偏好的采摘路径。`test:garden` 用独立的逐边松弛算法对照 4,000 组看地及作业路线，包含占用、升降、补给区边界与不得踩踏的种植格。实际角色移动另由隔离服验证。
 
@@ -48,6 +51,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
+| 额度与恢复 | `pnpm e2e:limits` 在同一隔离菜圃验证 4 株停手、单端改额拒绝、配对调额至 8 株、原收据与降额重启。`pnpm e2e:restock` 核对真实入箱、回包丢失、同规则配对增额、历史收据不一致和后继规则。运行 `pnpm e2e:upgrade-v0160` 需要 v0.16.0 标签与配套 JAR。 |
 | 自主觅食 | `pnpm e2e:foraging` 核实近处受阻、掉落滚到灌木另一侧、重新成熟、重启记忆和次数用尽。`pnpm e2e:food-choice` 让口粮箱和多处浆果同时可用，检查先采后领和最终箱存。 |
 | 营地菜圃 | `pnpm e2e:garden` 复现当面看地、两格开垦、专用物资、实际掉落、复种、撤权与丢回包。`pnpm e2e:garden-care` 用真实模型核验托管问答，复测换登录、作物变化、缺水、占用、跨整服重启的日限。隔离服固定随机刻并设置作物年龄，收获采用游戏掉落表。用 `pnpm e2e:upgrade-v0150` 核对升级与回退，需保留 `artifacts/mc-agent-orders-0.15.0.jar`。 |
 | 当面递交 | `pnpm e2e:handoff` 核实认证、逐次确认、拒收、真实超时、重连、双方库存和回包丢失。`pnpm e2e:handoff-model` 增加两次真实模型问答。`pnpm e2e:camp-handoff` 在原单等候复勘时由玩家递交一支火把，重启核对预留和原时限，再实测完工。 |
@@ -68,7 +72,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 使用独立检出目录构建。打包前确认本地标签和发行件属于同一版本，勿覆盖已验收的制品。
 
-发布时先同步根版本、[模组版本](packages/fabric/fabric.mod.json)与 [CHANGELOG](CHANGELOG.md)，提交候选，并使用 `pnpm release:archive HEAD` 打包该提交。正式发布时为验收通过的同一提交创建 `v<版本>` 标签。随后 `pnpm release:archive` 可从该标签生成源码包、Fabric JAR、发布清单和 SHA-256。打包器在临时目录解开指定提交的归档，从其中的源码与构建脚本编译 Fabric JAR。构建完成后生成两份 SHA-256，最后发布清单。部署凭据、本地数据库和测试世界保存在运行环境。验收证据提交后，在有标签和发行件的工作区运行 `python scripts/verify-release.py <版本>`，示例见[生产手册](docs/deployment/production.md)。
+发布时先同步根版本、[模组版本](packages/fabric/fabric.mod.json)与 [CHANGELOG](CHANGELOG.md)，提交候选，并使用 `pnpm release:archive HEAD` 打包该提交。正式发布时为验收通过的同一提交创建 `v<版本>` 附注标签。用独立检出重建并比对五个附件，验收记录包括 `manifestSha256` 和平台信息。随后 `pnpm release:archive` 可从该标签生成源码包、Fabric JAR、发布清单和 SHA-256。打包器在临时目录解开指定提交的归档，从其中的源码与构建脚本编译 Fabric JAR。构建完成后生成两份 SHA-256，最后发布清单。已标记版本若存在内容不同的同名附件，打包器拒绝覆盖。日常模组构建也保留已有校验文件保护的 JAR。需要更新未标记候选时重新提交并运行 `pnpm release:archive HEAD`。部署凭据、本地数据库和测试世界保存在运行环境。验收证据提交后，在有标签和发行件的工作区运行 `python scripts/verify-release.py <版本>`，示例见[生产手册](docs/deployment/production.md)。
 
 ## 工作区与文档维护
 

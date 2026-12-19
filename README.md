@@ -26,13 +26,21 @@ MC-Agent-T 是一个用 TypeScript 和 Java 开发的 Minecraft Java Edition 生
 | 修改代码或复现隔离服验收 | [开发与发布约定](CONTRIBUTING.md) |
 | 了解长期开发目标和本版交付情况 | [项目愿景](PROJECT.md) · [版本与验收索引](docs/validation.md) |
 
-## v0.16.0 营地菜圃与留种复种
+## v0.17.0 额度管理与运行稳定性
+
+运营者可用 `pnpm cli limits` 核对当前上限、已用量和待核占用。通过 `GAME_LIMITS` 分项调整已有授权，保留原单、已支出额度和人工补额。部署示例把现有游戏日限调为两倍、累计限额调为四倍，值守模型和单任务预算调为两倍。未配置时沿用原值。
+
+补货按原规则的入箱回执逐笔核账，备料前先检查额度。菜圃和领粮会复核双端策略。停服备份在生产服务运行时和归档后各检查一次游戏账本。
+
+[配置与双端核对](docs/reference/configuration.md#分项额度) · [升级与回退](docs/deployment/production.md) · [本版计划与验收](docs/releases/v0.17.0.md)
+
+## 营地菜圃与留种复种
 
 在找不到野果、箱里又没余粮的营地，管理员可以请 lofii 照料最多两格胡萝卜。先在水边瞄准地块，输入 `/lofii 来看菜地`。见面后逐格确认托管现有作物，或指定空地，再分别交付普通木锄和种用胡萝卜。两端默认关闭，地块只能由游戏内管理员当面指定。
 
-有认证玩家在线、现场安全且口粮不足时，lofii 会比较成熟胡萝卜、浆果和共用箱的实际路程。每次只收一株，按游戏掉落实数留一根复种，剩余带回背包。每天最多收 4 株，累计 16 株。用 `/lofii 菜圃` 或管理页查看结果。
+有认证玩家在线、现场安全且口粮不足时，lofii 会比较成熟胡萝卜、浆果和共用箱的实际路程。每次只收一株，按游戏掉落实数留一根复种，剩余带回背包。两格默认每天最多收 4 株，累计 16 株。用 `/lofii 菜圃` 或管理页查看结果。
 
-[开始种菜](docs/player-guide.md#营地菜圃) · [启用与停用](docs/reference/configuration.md#营地菜圃) · [管理接口](docs/reference/api.md#营地菜圃) · [本版计划与验收](docs/releases/v0.16.0.md)
+[开始种菜](docs/player-guide.md#营地菜圃) · [启用与停用](docs/reference/configuration.md#营地菜圃) · [管理接口](docs/reference/api.md#营地菜圃)
 
 ## 自主觅食与当面补给
 
@@ -46,7 +54,7 @@ MC-Agent-T 是一个用 TypeScript 和 Java 开发的 Minecraft Java Edition 生
 
 如果营地木屋因为找不到场地而尚未动工，lofii 可以记住原单，等玩家在线、身体状况允许且手头空闲时再看一次。它会重新检查地面、入口、设施和通路，核算木材、照明和工位，再决定能否施工。复勘找到地块却无法取得煤时，未开工的原单会等背包有可用的火把或煤，再按原时限复查。重启保留次数，管理员可以随时暂停。
 
-在已授权的出生圈内单独开启 `PILOT_SITE_REVIEW=true`。默认关闭，每个北京时间自然日最多 3 次，原单累计 9 次。查看控制台「营地木屋」或运行 `pnpm cli camp`。[配置与停用](docs/reference/configuration.md#营地木屋复勘) · [生存与领粮](docs/reference/configuration.md#生存与领粮)
+在已授权的出生圈内单独开启 `PILOT_SITE_REVIEW=true`。默认关闭。启用后默认每个北京时间自然日最多 3 次，原单累计 9 次。查看控制台「营地木屋」或运行 `pnpm cli camp`。[配置与停用](docs/reference/configuration.md#营地木屋复勘) · [生存与领粮](docs/reference/configuration.md#生存与领粮)
 
 ## 在本机运行模拟世界
 

@@ -7,7 +7,7 @@
 | 运营者选择作业区、配置职责或对接管理接口 | [配置参考](reference/configuration.md) · [管理协议](reference/api.md) |
 | 值班人员部署、诊断、备份和回退 | [树莓派原生部署](deployment/production.md) · [Docker 与 Compose](deployment/docker.md) |
 | 维护者修改引擎、复现验收或整理工作区 | [架构](architecture/overview.md) · [开发与发布约定](../CONTRIBUTING.md) |
-| 查找已交付的能力、现场证据和生产版本 | [变更记录](../CHANGELOG.md) · [验收记录](validation.md) · [v0.16.0 营地菜圃与留种复种](releases/v0.16.0.md) |
+| 查找已交付的能力、现场证据和生产版本 | [变更记录](../CHANGELOG.md) · [验收记录](validation.md) · [v0.17.0 额度管理与运行稳定性](releases/v0.17.0.md) |
 | 了解长期设计目标 | [项目愿景](../PROJECT.md) |
 
 架构按运行路径阅读。从[对话、调度与执行](architecture/agent-loop.md)进入，按问题查阅[技能与学习](architecture/skills.md)、[记忆与恢复](architecture/memory.md)或[权限与急停](architecture/security.md)。关键取舍及其背景保存在三份决策记录中。[运行环境](adr/0001-runtime.md) · [动作验证](adr/0002-world-verification.md) · [生产进程与模型探测](adr/0003-production.md)
