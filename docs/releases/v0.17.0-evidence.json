@@ -1,0 +1,668 @@
+{
+  "version": "0.17.0",
+  "candidate": "c0b4d4f411b6fb6aaee318b809ee885e0a8890d8",
+  "date": "2026-12-19",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.17.0.tar.gz",
+      "sha256": "e32d2b4ae9209be19bfc9176ce110b7ae41794d678093be16db6194836272257"
+    },
+    {
+      "file": "mc-agent-orders-0.17.0.jar",
+      "sha256": "ea20b7c7e8188f9882d67574112c01c9b89e8a2bd8d737d5510d3bc947e1e975"
+    }
+  ],
+  "manifestSha256": "eda13b7e155d2c9318113967a4507698ed39ec652e9940480905441e88aa8ea3",
+  "platform": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25
+  },
+  "build": {
+    "pnpm": "10.34.9",
+    "checks": [
+      "frozen lockfile",
+      "lint",
+      "typecheck",
+      "build",
+      "docs",
+      "Vitest",
+      "Python operations",
+      "JAR budget tests"
+    ],
+    "windows": {
+      "node": "v26.13.1",
+      "python": "3.15.2",
+      "java": "25.0.4",
+      "tests": 624,
+      "testFiles": 29,
+      "operationsPassed": 5,
+      "operationsSkipped": 23,
+      "independentCheckouts": 2
+    },
+    "linuxArm64": {
+      "node": "v26.14.0",
+      "python": "3.13.5",
+      "java": "25.0.5.1",
+      "tests": 624,
+      "testFiles": 29,
+      "operationsPassed": 28,
+      "operationsSkipped": 0
+    },
+    "candidateMarkdown": {
+      "files": 42,
+      "localLinks": 340
+    },
+    "previousReleaseChecks": 14,
+    "sourceFiles": 234,
+    "sourceBytes": 2365283,
+    "jarEntries": 31,
+    "identicalReleaseFiles": 5,
+    "byteIdenticalWindowsAndArm64": {
+      "dist": 68,
+      "apps/dashboard/dist": 3
+    }
+  },
+  "isolatedTagTest": {
+    "oneByteChangeRefusedBeforeAnyWrite": true,
+    "installedMissingChecksumOnly": true,
+    "preservedExistingFilesAndTimestamps": true
+  },
+  "referenceChecks": {
+    "bothPlatforms": [
+      {
+        "seed": 130014,
+        "cases": 6000,
+        "fullyEscaped": 2344,
+        "partialOnly": 2752,
+        "noExit": 904,
+        "knownFirst": 2447,
+        "hotOrigin": 1096,
+        "secondThreat": 1988
+      },
+      {
+        "seed": 150014,
+        "samples": 3000,
+        "reachable": 2048,
+        "reused": 1068,
+        "detours": 697
+      },
+      {
+        "seed": 160017,
+        "samples": 4000,
+        "reachable": 689,
+        "visits": 301,
+        "detours": 420
+      },
+      {
+        "seed": 170019,
+        "resources": 11,
+        "transitions": 6000,
+        "denied": 1900,
+        "rolledBack": 257,
+        "settled": 1286,
+        "withPriorDayHolds": 927
+      }
+    ],
+    "extraWindowsQuotaRuns": {
+      "randomLimitRuns": 6,
+      "mixedDeploymentLimitRuns": 6,
+      "seeds": [
+        3727571728,
+        29498457,
+        632371364,
+        1241223153,
+        1856053824,
+        2476863377,
+        3103651812,
+        3736419129,
+        80198032,
+        724923113,
+        1375627076,
+        2032309921
+      ],
+      "transitions": 72000,
+      "denied": 22758,
+      "rolledBack": 3289,
+      "settled": 15388,
+      "withPriorDayHolds": 12153
+    }
+  },
+  "quotaCrashTests": {
+    "platforms": [
+      "Windows x64",
+      "Linux ARM64"
+    ],
+    "processExit": [
+      "before reserve commit",
+      "after reserve commit",
+      "before settlement commit",
+      "after settlement commit"
+    ],
+    "simultaneousResources": 11,
+    "databaseReopensPerPlatform": 5,
+    "preservedPendingAndCredit": true,
+    "replayedPartialSettlement": true,
+    "checkedPriorDayAndClockRollback": true
+  },
+  "readme": {
+    "mode": "mock",
+    "anonymousLimits": 401,
+    "model": {
+      "calls": 48,
+      "tokens": 100000
+    },
+    "taskBudget": {
+      "maxSteps": 400,
+      "timeoutMs": 900000
+    },
+    "version": "0.17.0",
+    "anonymousGarden": 401,
+    "defaultGarden": false,
+    "anonymousCamp": 401,
+    "anonymousSupplies": 401,
+    "defaultReview": false,
+    "defaultHandoff": false,
+    "task": "succeeded",
+    "logs": 8
+  },
+  "dashboard": {
+    "browser": "Edge 159.0.4402.55",
+    "widths": [
+      1366,
+      390,
+      320
+    ],
+    "views": [
+      "pilot",
+      "restock",
+      "garden mismatch"
+    ],
+    "clippedQuotaCells": 0,
+    "writeRequests": 0
+  },
+  "isolated": {
+    "windows": {
+      "passed": 57,
+      "cases": [
+        "limits",
+        "upgrade-v0160",
+        "garden",
+        "garden-care",
+        "upgrade-v0150",
+        "refill",
+        "camp-handoff",
+        "camp-occupied",
+        "camp-light",
+        "cooperation",
+        "survival",
+        "camp-supply",
+        "handoff-model",
+        "legacy",
+        "foraging",
+        "food-choice",
+        "handoff",
+        "camp-tool",
+        "upgrade-v0140",
+        "route-memory",
+        "camp-cursor",
+        "pilot",
+        "shelter-rollback",
+        "camp",
+        "upgrade-v0130",
+        "session",
+        "shelter",
+        "protected-survival",
+        "orders",
+        "restock",
+        "duty-model",
+        "spatial",
+        "spatial-steps",
+        "guide-terrain",
+        "duty-reconnect",
+        "dialogue",
+        "dialogue-recovery",
+        "guide",
+        "work-model",
+        "patrol",
+        "exploration",
+        "work-choice",
+        "duty",
+        "placement",
+        "upgrade-v0120",
+        "remainder",
+        "upgrade-v0111",
+        "upgrade-v0110",
+        "upgrade-v0101",
+        "upgrade-v091",
+        "upgrade-v080",
+        "upgrade-v070",
+        "upgrade-v060",
+        "upgrade-v050",
+        "upgrade-v040",
+        "upgrade-v030",
+        "upgrade"
+      ],
+      "retestedAfterFailure": [],
+      "withModelFlag": [
+        "garden-care",
+        "refill",
+        "camp-handoff",
+        "camp-occupied",
+        "camp-light",
+        "cooperation",
+        "survival",
+        "camp-supply",
+        "handoff-model",
+        "camp-tool",
+        "camp-cursor",
+        "pilot",
+        "camp",
+        "protected-survival",
+        "duty-model",
+        "spatial",
+        "spatial-steps",
+        "guide-terrain",
+        "dialogue",
+        "guide",
+        "work-model"
+      ],
+      "sqliteFiles": 91,
+      "schemaRevisions": {
+        "12": 69,
+        "2": 2,
+        "10": 2,
+        "11": 4,
+        "3": 2,
+        "4": 2,
+        "5": 2,
+        "6": 2,
+        "7": 2,
+        "8": 2,
+        "9": 2
+      },
+      "integrityAndForeignKeys": "ok",
+      "actionRowsAcrossCopies": {
+        "verified": 1303,
+        "no_effect": 6,
+        "interrupted": 1,
+        "pending": 3
+      },
+      "preexistingPendingActionCopies": {
+        "upgrade-v080": 3
+      },
+      "newUnresolved": 0
+    },
+    "linuxArm64": {
+      "passed": 7,
+      "cases": [
+        "restock",
+        "foraging",
+        "food-choice",
+        "handoff",
+        "garden",
+        "garden-care",
+        "limits"
+      ],
+      "loopbackOnly": true,
+      "sqliteFiles": 7,
+      "integrityAndForeignKeys": "ok",
+      "newUnresolved": 0
+    },
+    "pairedUpgradeOrHistoricalReopen": {
+      "0.16.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2,
+        "preservedGoals": 3,
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedOrderReferences": 1
+      },
+      "0.15.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.14.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.13.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.12.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.11.1": {
+        "schema": [
+          11,
+          12,
+          12,
+          11
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.11.0": {
+        "schema": [
+          11,
+          12,
+          12,
+          11
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.10.1": {
+        "schema": [
+          10,
+          12,
+          12,
+          10
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.9.1": {
+        "schema": [
+          9,
+          12,
+          12,
+          9
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.8.0": {
+        "verified": "upgrade and rollback"
+      },
+      "0.7.0": {
+        "verified": "upgrade and rollback"
+      },
+      "0.6.0": {
+        "verified": "upgrade and rollback"
+      },
+      "0.5.0": {
+        "verified": "upgrade and rollback"
+      },
+      "0.4.0": {
+        "verified": "reopened copied world and account"
+      },
+      "0.3.0": {
+        "verified": "reopened copied world and account"
+      },
+      "0.2.0": {
+        "verified": "reopened copied world and account"
+      }
+    },
+    "restockBothPlatforms": {
+      "ledgers": 8,
+      "matchedDeposits": 9,
+      "adjustedRule": [
+        1,
+        3
+      ],
+      "successorLimit": 1,
+      "successorUsed": 1,
+      "refusedMismatches": true,
+      "blockedReceiptDrift": true,
+      "pending": 0
+    },
+    "handoffBothPlatforms": {
+      "hand": [
+        6,
+        4,
+        3
+      ],
+      "servings": [
+        1,
+        3,
+        4
+      ],
+      "privateHistory": true,
+      "expiredRejected": true,
+      "reloginRejected": true,
+      "lostAcknowledgmentReadOnlyRecovery": true
+    },
+    "readBackFromLedgersAndWorld": {
+      "windows": {
+        "harvests": {
+          "gross": [
+            3,
+            3,
+            5,
+            4,
+            3,
+            4,
+            4,
+            3
+          ],
+          "net": [
+            2,
+            2,
+            4,
+            3,
+            2,
+            3,
+            3,
+            2
+          ],
+          "receipts": 8
+        },
+        "finalCropAges": [
+          7
+        ],
+        "gardenGifts": 3,
+        "gardenAges": [
+          7,
+          0
+        ],
+        "hoeWear": 2,
+        "defaultGardenHarvests": 4,
+        "foodChoice": {
+          "harvests": [
+            {
+              "distance": 3,
+              "picked": 3,
+              "reused": false
+            },
+            {
+              "distance": 3,
+              "picked": 3,
+              "reused": true
+            }
+          ],
+          "chestBefore": 8,
+          "chestAfter": 7,
+          "claimed": 1
+        }
+      },
+      "linuxArm64": {
+        "harvests": {
+          "gross": [
+            3,
+            3,
+            2,
+            5,
+            4,
+            3,
+            4,
+            4
+          ],
+          "net": [
+            2,
+            2,
+            1,
+            4,
+            3,
+            2,
+            3,
+            3
+          ],
+          "receipts": 8
+        },
+        "finalCropAges": [
+          7
+        ],
+        "gardenGifts": 3,
+        "gardenAges": [
+          7,
+          0
+        ],
+        "hoeWear": 2,
+        "defaultGardenHarvests": 4,
+        "foodChoice": {
+          "harvests": [
+            {
+              "distance": 3,
+              "picked": 2,
+              "reused": false
+            },
+            {
+              "distance": 3,
+              "picked": 1,
+              "reused": true
+            }
+          ],
+          "chestBefore": 8,
+          "chestAfter": 7,
+          "claimed": 1
+        }
+      }
+    },
+    "cabin": {
+      "allMaintainedOriginalOrder": true,
+      "allKeptReviewDeadline": true,
+      "allVerifiedMidnightLightAndDoor": true,
+      "placementsPerCase": 57,
+      "cases": {
+        "camp-handoff": {
+          "automaticReviews": 2,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        },
+        "camp-occupied": {
+          "automaticReviews": 2,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        },
+        "camp-light": {
+          "automaticReviews": 2,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        },
+        "camp-supply": {
+          "automaticReviews": 1,
+          "steps": 99,
+          "logs": 17,
+          "coal": 1
+        },
+        "camp-tool": {
+          "automaticReviews": 1,
+          "steps": 99,
+          "logs": 17,
+          "coal": 1
+        },
+        "camp-cursor": {
+          "automaticReviews": 1,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        },
+        "camp": {
+          "automaticReviews": 1,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        }
+      }
+    },
+    "rationsReplenishment": {
+      "stockBefore": [
+        5,
+        12
+      ],
+      "claimSizes": [
+        1,
+        3
+      ],
+      "stockAfter": [
+        4,
+        9
+      ],
+      "dayUsed": 4,
+      "remainingToday": 0
+    },
+    "privateDialogueDecisions": [
+      "create",
+      "revise",
+      "history",
+      "stock"
+    ]
+  },
+  "preflight": {
+    "previousRelease": "0.16.0",
+    "mockSchedulerStartsOnCopy": 2,
+    "unchangedLedgerTables": 16,
+    "integrity": "ok",
+    "schema": [
+      12,
+      12
+    ],
+    "configurationReversal": "byte-identical on synthetic pair",
+    "negativeConfigurationTests": 9,
+    "originalRestockRuleMatched": true,
+    "sourceFilesMatched": 234,
+    "snapshotSimulation": {
+      "shortOfFood": "wait",
+      "missingLight": "wait",
+      "backoffPreserved": true,
+      "dispatched": 0
+    }
+  }
+}

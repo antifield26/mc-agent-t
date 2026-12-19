@@ -8,7 +8,7 @@
 
 > 请从含有验收记录的主分支核验发布标签。将 Release 中的源码包、模组、各自的 `.sha256` 和 JSON 清单共五个附件下载到 `artifacts/`。GitHub 自动生成的源代码压缩包与发布清单中的归档格式不同。旧版安装需自行保留原版成套发行件和回退点。
 
-本手册以 v0.16.0 升级至 v0.17.0 为例。先在有正式标签和验收记录的工作区运行 `python scripts/verify-release.py 0.17.0`（Python 3.11+）。它将本地附注标签、已提交的验收记录、发行清单摘要、两份发行件及校验文件 逐一比对。把输出的两行以 UTF-8 无 BOM、LF 换行保存为 `accepted.sha256`，把 `git rev-parse 'v0.17.0^{commit}'` 的输出以相同格式保存为 `accepted.commit`。通过已核验指纹的 SSH，将两份校验文件、源码包、Fabric JAR、发行清单和配套的 `deploy/backup-production.sh` 送到目标账户的 `incoming/v0.17.0-<提交前七位>/`。以后的升级使用相应版本的标签和验收记录。升级使用主机已有的凭据。
+本手册以 v0.16.0 升级至 v0.17.0 为例。先在有正式标签和验收记录的工作区运行 `python scripts/verify-release.py 0.17.0`（Python 3.11+）。它将本地附注标签、已提交的验收记录、发行清单摘要、两份发行件及校验文件逐一比对。把输出的两行以 UTF-8 无 BOM、LF 换行保存为 `accepted.sha256`，把 `git rev-parse 'v0.17.0^{commit}'` 的输出以相同格式保存为 `accepted.commit`。通过已核验指纹的 SSH，将 `accepted.sha256`、`accepted.commit`、五个发行附件和配套的 `deploy/backup-production.sh` 送到目标账户的 `incoming/v0.17.0-<提交前七位>/`。以后的升级使用相应版本的标签和验收记录。升级使用主机已有的凭据。
 
 以下命令从树莓派的 incoming 版本目录运行。首次安装可先用 `npm install --prefix "$HOME/.local/share/mc-agent-t/tools" --no-save --ignore-scripts pnpm@10.34.9` 准备 pnpm。生产主机已缓存锁文件依赖时可离线构建；首次填充缓存时运行 `pnpm install --frozen-lockfile --prod=false`。
 
