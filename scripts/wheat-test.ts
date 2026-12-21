@@ -51,7 +51,9 @@ export async function runWheatTest(f: GardenFixture) {
           "setblock -12 69 -2 minecraft:oak_log",
           "setblock -12 70 -2 minecraft:oak_leaves[persistent=true]",
         ]
-      : []),
+      : // The closer western shore shares the only possible cabin footprint.
+        // The eastern water source must supply both plots despite the detour.
+        ["setblock -10 68 -6 minecraft:water"]),
     "tp TestOwner 4.5 69 -1.5",
     "tp TestOther 2.5 69 -3.5",
     "tp lofii 0.5 69 0.5",
@@ -106,23 +108,21 @@ export async function runWheatTest(f: GardenFixture) {
     },
   });
   env.CAMP_WHEAT = "true";
-  if (growth) {
-    env.PILOT_SITE_REVIEW = "true";
-    env.SHELTER_POLICY = JSON.stringify({
-      buildZone: {
-        dimension: "overworld",
-        min: { x: 9, y: 69, z: -18 },
-        max: { x: 13, y: 71, z: -14 },
-      },
-      supplyZone: {
-        dimension: "overworld",
-        min: { x: -20, y: 69, z: -12 },
-        max: { x: 3, y: 71, z: 0 },
-      },
-      clearingLimit: 0,
-      clearingBlocks: [],
-    });
-  }
+  env.PILOT_SITE_REVIEW = "true";
+  env.SHELTER_POLICY = JSON.stringify({
+    buildZone: {
+      dimension: "overworld",
+      min: growth ? { x: 9, y: 69, z: -18 } : { x: -15, y: 69, z: -8 },
+      max: growth ? { x: 13, y: 71, z: -14 } : { x: -11, y: 71, z: -4 },
+    },
+    supplyZone: {
+      dimension: "overworld",
+      min: { x: -20, y: 69, z: -12 },
+      max: { x: 3, y: 71, z: 0 },
+    },
+    clearingLimit: 0,
+    clearingBlocks: [],
+  });
   await f.start();
   let stamp = "";
   const planted = await wait(
@@ -245,6 +245,14 @@ export async function runWheatTest(f: GardenFixture) {
     7,
   );
   const final = await read();
+  assert.equal(final.plots.length, 2);
+  assert(final.plots.every((p) => p.at.x >= 10));
+  for (let x = -15; x <= -11; x++)
+    for (let z = -8; z <= -4; z++) {
+      assert.equal(owner.bot.blockAt(new Vec3(x, 68, z))?.name, "grass_block");
+      assert.equal(owner.bot.blockAt(new Vec3(x, 69, z))?.name, "air");
+    }
+  console.log("W5 both plots spared the nearer cabin pad across reconnect");
   assert.deepEqual(
     final.receipts.filter((r) => r.terms.action === "reap").length,
     3,

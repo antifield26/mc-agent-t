@@ -6,6 +6,7 @@ import {
 } from "../cognition/garden.ts";
 import { grainReady, type GrainAction } from "../cognition/grain.ts";
 import { guideCost, guideKey } from "../cognition/guide-path.ts";
+import { gardenCabinSpace, nearCabin } from "../cognition/shelter.ts";
 import { assess, careLimits } from "../cognition/survival.ts";
 import {
   inside,
@@ -283,6 +284,24 @@ export class WheatDuty {
     if (!desk) return wait("暂未确认到登记工作台的安全通路");
     const landing = desk.path.at(-1)!;
     this.scanning = false;
+    const order = store.get<string | undefined>(
+      "pilot.shelter/" + cfg.pilot!.version,
+      undefined,
+    );
+    const cabin = order ? this.host.goals.get(order) : undefined;
+    // Food can run before the very first cabin ticket is created. Once
+    // there is a plan, the normal garden guard already protects its site.
+    const keepSpace =
+      cfg.PILOT_SITE_REVIEW &&
+      (!order ||
+        (cabin?.actor === "autonomy" &&
+          !terminal(cabin.state) &&
+          cabin.shelter &&
+          !cabin.shelter.plan &&
+          !cabin.shelter.started))
+        ? cfg.shelter
+        : undefined;
+    let kept: Pos | undefined;
     const search = (kind: Source, from: Pos, budget: number, back: boolean) => {
       const seen = new Set<string>();
       let probes = 0;
@@ -290,6 +309,7 @@ export class WheatDuty {
         const key = guideKey(at);
         if (
           seen.has(key) ||
+          (kind === "sow" && kept && nearCabin(at, kept)) ||
           skipped(at) ||
           !inside(at, supply, w.dimension) ||
           guideCost(from, at) > budget + 1 ||
@@ -313,6 +333,10 @@ export class WheatDuty {
           (back && !route(table, path.path.at(-1), careLimits.supply))
         )
           return;
+        if (kind === "sow" && keepSpace && !kept) {
+          kept = gardenCabinSpace(adapter, w, keepSpace, at);
+          if (kept && nearCabin(at, kept)) return;
+        }
         this.hints[kind] = at;
         return { ...path, id: kind, at, action: kind, yield: 0 };
       };
@@ -334,7 +358,13 @@ export class WheatDuty {
         ? search("sow", w.at, room, true)
         : search("sow", landing, careLimits.supply, false);
     if (this.scanning) return wait("正在查看附近水源和材料");
-    if (!bed) return wait("暂未核实可安全耕种的水边空地", 10_000);
+    if (!bed)
+      return wait(
+        kept
+          ? "为木屋和入口留出空地，等待其他水边地块"
+          : "暂未核实可安全耕种的水边空地",
+        10_000,
+      );
     if (action === "sow") return choose(bed);
     if (action === "hoe")
       return choose({ ...desk, id: action, at: table, action, yield: 0 });

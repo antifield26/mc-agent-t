@@ -3,6 +3,7 @@ import { wheatAction } from "../cognition/grain.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { protectedSite } from "../cognition/assets.ts";
+import { nearCabin } from "../cognition/shelter.ts";
 import {
   gardenProof,
   gardenRoute,
@@ -191,15 +192,7 @@ export class Garden {
       return false;
     for (const job of goals.values()) {
       const a = job.shelter?.plan?.site?.anchor;
-      if (
-        a &&
-        !terminal(job.state) &&
-        at.x >= a.x - 5 &&
-        at.x <= a.x + 9 &&
-        at.z >= a.z - 5 &&
-        at.z <= a.z + 9
-      )
-        return false;
+      if (a && !terminal(job.state) && nearCabin(at, a)) return false;
     }
     const registered = [
       ...(stage === "growing" ? [{ at, crop: undefined }] : []),

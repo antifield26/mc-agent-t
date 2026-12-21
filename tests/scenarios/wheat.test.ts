@@ -11,6 +11,14 @@ import {
   type Grain,
   type GrainAction,
 } from "../../packages/engine/cognition/grain.ts";
+import {
+  nearCabin,
+  observeShelterSites,
+} from "../../packages/engine/cognition/shelter.ts";
+import {
+  campOwner,
+  siteUnavailable,
+} from "../../packages/engine/runtime/camp.ts";
 import { config } from "../../packages/engine/config.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import { beijingDay } from "../../packages/engine/memory/action-ledger.ts";
@@ -217,6 +225,165 @@ test("select a sequence from observations, without creating a plot before sowing
     expect(f.plan()).toMatchObject({ action: "bread", at: table });
     f.carry({ bread: 4 });
     expect(f.plan()).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+const singlePad = {
+  buildZone: { ...zone, min: p(7, -2), max: p(11, 2, 66) },
+  supplyZone: zone,
+  clearingLimit: 0,
+  clearingBlocks: [],
+};
+const otherShore = p(0, -17, 63);
+
+function sharedGround(alternate = false, register = true) {
+  const f = fixture();
+  const { s, a, db } = f;
+  s.cfg.PILOT_SITE_REVIEW = true;
+  s.cfg.shelter = config({
+    ...env,
+    SHELTER_POLICY: JSON.stringify(singlePad),
+  }).shelter;
+  const cabin = register
+    ? s.submitShelter("自主木屋", campOwner, "autonomy")
+    : undefined;
+  if (cabin) {
+    cabin.state = "paused";
+    cabin.reason = siteUnavailable;
+    cabin.shelter!.waiting = "site";
+    cabin.shelter!.waitingSince = Date.now() - 90_000;
+    db.set("pilot.shelter/" + pilot.version, cabin.id);
+    db.save(cabin);
+  }
+  if (alternate) {
+    a.set(otherShore, "water");
+    const scan = s.adapter.gardenSources!;
+    s.adapter.gardenSources = (name, area) =>
+      name === "water" ? [water, otherShore] : scan(name, area);
+  }
+  return { ...f, cabin };
+}
+
+test.each([false, true])(
+  "the only open cabin pad survives both sowings, registered order=%s",
+  async (register) => {
+    const f = sharedGround(true, register);
+    try {
+      const { s, a, g, cabin, db } = f;
+      const probe = vi.fn(() => "[]");
+      s.adapter.observedPath = probe;
+      const original = structuredClone(cabin);
+      for (let i = 0; i < 2; ++i) {
+        f.carry({ hoe: i, seeds: 1, slots: 32 });
+        const pick = f.plan();
+        expect(pick?.action).toBe("sow");
+        expect(pick!.at.z).toBeLessThan(-10);
+        expect(nearCabin(pick!.at, singlePad.buildZone.min)).toBe(false);
+        a.set(pick!.at, "wheat");
+        a.set({ ...pick!.at, y: 63 }, "farmland");
+        g.plots.push({
+          id: randomUUID(),
+          at: pick!.at,
+          age: 0,
+          crop: "wheat",
+          stage: "growing",
+          slot: i + 1,
+          condition: "clear",
+        });
+      }
+      expect(cabin).toEqual(original);
+      expect(probe).not.toHaveBeenCalled();
+      expect(db.ledger.pending()).toEqual([]);
+      expect(db.ledger.usage("clearing").total).toBe(0);
+      expect(
+        observeShelterSites(s.adapter, a.snapshot(), singlePad),
+      ).toHaveLength(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("one conflicting shore spends nothing on seed, timber or a survey", async () => {
+  const f = sharedGround();
+  try {
+    expect(f.plan()).toBeUndefined();
+    expect(f.s.garden.view().wheatReason).toContain("为木屋");
+    expect(f.cabin!.shelter!.review).toBeUndefined();
+    expect(f.g.plots).toHaveLength(0);
+    expect(f.db.ledger.usage("logs").total).toBe(0);
+    expect(f.db.ledger.usage("clearing").total).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each([
+  "cancelled",
+  "disabled",
+  "many pads",
+  "blocked floor",
+  "unavailable entrance",
+] as const)(
+  "provisional avoidance leaves the shore usable with %s",
+  async (change) => {
+    const f = sharedGround();
+    try {
+      if (change === "cancelled") f.cabin!.state = "cancelled";
+      if (change === "disabled") f.s.cfg.PILOT_SITE_REVIEW = false;
+      if (change === "many pads") {
+        f.s.cfg.shelter = config(env).shelter;
+        f.cabin!.shelter!.policy = f.s.cfg.shelter!;
+      }
+      if (change === "blocked floor") f.a.set(p(9, 0), "bedrock");
+      if (change === "unavailable entrance")
+        for (const at of [p(9, 3), p(9, -3), p(6), p(12)])
+          f.a.set(at, "bedrock");
+      f.carry({ hoe: 0, seeds: 1, slots: 34 });
+      expect(f.plan()?.action).toBe("sow");
+      expect(f.cabin!.shelter!.review).toBeUndefined();
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("newly freed ground invalidates a cached bed at the final authorization check", async () => {
+  const f = sharedGround();
+  try {
+    f.carry({ hoe: 0, seeds: 1, slots: 34 });
+    const obstruction = p(9);
+    f.a.set(obstruction, "bedrock");
+    const bed = f.plan()!;
+    expect(bed.action).toBe("sow");
+    const standing = bed.path.at(-1)!;
+    f.a.world.at = standing;
+    f.sample.workerAt = standing;
+    const ready = f.plan()!;
+    expect(ready.at).toEqual(bed.at);
+    expect(ready.cost).toEqual(0);
+    const send = vi.spyOn(globalThis, "fetch");
+    f.s.session.confirm = async () => {
+      f.a.set(obstruction, "air");
+      return f.sample;
+    };
+    const debit = vi.fn();
+    await expect(
+      f.s.garden.dispatch(
+        ready,
+        standing,
+        { since: Date.now(), spent: 0 },
+        new AbortController().signal,
+        debit,
+      ),
+    ).resolves.toBe(false);
+    expect(f.s.garden.view().wheatReason).toContain("为木屋");
+    expect(debit).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(f.db.ledger.pending()).toEqual([]);
+    expect(f.g.plots).toHaveLength(0);
   } finally {
     await f.close();
   }

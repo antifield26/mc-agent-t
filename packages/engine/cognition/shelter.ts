@@ -57,12 +57,8 @@ const offset = (p: Pos, x: number, y: number, z: number): Pos => ({
   y: p.y + y,
   z: p.z + z,
 });
-const point = (
-  site: Pick<ShelterSite, "anchor" | "facing">,
-  x: number,
-  y: number,
-  z: number,
-) => {
+type Orientation = Pick<ShelterSite, "anchor" | "facing">;
+const point = (site: Orientation, x: number, y: number, z: number) => {
   switch (site.facing) {
     case "north":
       return offset(site.anchor, x, y, z);
@@ -74,11 +70,12 @@ const point = (
       return offset(site.anchor, z, y, 4 - x);
   }
 };
-export const entrance = (site: ShelterSite) => point(site, 2, 0, -1);
+export const entrance = (site: Orientation) => point(site, 2, 0, -1);
 const lightSample = (site: ShelterSite) => point(site, 2, 0, 2);
-const supported = (adapter: MinecraftAdapter, feet: Pos) =>
+type Terrain = Pick<MinecraftAdapter, "blockAt">;
+const supported = (adapter: Terrain, feet: Pos) =>
   supports.has(adapter.blockAt(offset(feet, 0, -1, 0)) ?? "");
-const approachOpen = (adapter: MinecraftAdapter, site: ShelterSite) => {
+const approachOpen = (adapter: Terrain, site: Orientation) => {
   const at = entrance(site);
   return (
     supported(adapter, at) &&
@@ -126,7 +123,7 @@ export function shelterCells({ site, material }: ShelterPlan): Cell[] {
 }
 
 function inspectSite(
-  adapter: MinecraftAdapter,
+  adapter: Terrain,
   w: World,
   anchor: Pos,
   policy: ShelterPolicy,
@@ -308,7 +305,7 @@ export function observeShelterSites(
   }
 }
 
-export function siteConflict(adapter: MinecraftAdapter, site: ShelterSite) {
+export function siteConflict(adapter: MinecraftAdapter, site: Orientation) {
   if (!adapter.siteConflict) return;
   const door = entrance(site),
     a = site.anchor;
@@ -317,6 +314,59 @@ export function siteConflict(adapter: MinecraftAdapter, site: ShelterSite) {
     { x: Math.max(a.x + 4, door.x), y: a.y + 2, z: Math.max(a.z + 4, door.z) },
   );
 }
+// A 5 by 5 cabin, one cell for the entrance and the four-cell asset
+// buffer. Use the same horizontal margin for an actual or prospective pad.
+export const nearCabin = (at: Pos, anchor: Pos) =>
+  Math.abs(at.x - anchor.x - 2) <= 7 && Math.abs(at.z - anchor.z - 2) <= 7;
+
+// Tilling can destroy the only level patch even before an idle cabin has
+// chosen a site. Look for one clear pad on the proposed bed's level. Prefer
+// a disjoint pad on the next ring so a broad plain remains farmable. This is
+// only a reason to avoid a cell, never a plan, path proof or review ticket.
+export function gardenCabinSpace(
+  adapter: MinecraftAdapter,
+  w: World,
+  policy: ShelterPolicy,
+  bed: Pos,
+) {
+  const area = policy.buildZone;
+  if (!adapter.siteConflict || bed.y < area.min.y || bed.y + 2 > area.max.y)
+    return;
+  // A temporary visitor should not make a viable pad disposable.
+  const empty = { ...w, entities: [] };
+  const clear = { ...policy, clearingLimit: 0 };
+  // A block can belong to 25 overlapping footprints. Only reuse geometry
+  // during this synchronous check, including when confirming a delayed sow.
+  const cells = new Map<string, string | null>();
+  const ground = {
+    blockAt(p: Pos) {
+      const id = key(p);
+      const known = cells.get(id);
+      if (known !== undefined) return known;
+      const value = adapter.blockAt(p);
+      cells.set(id, value);
+      return value;
+    },
+  };
+  let guards = 0;
+  for (const r of [8, 0, 1, 2, 3, 4, 5, 6, 7]) {
+    for (let x = -r; x <= r; ++x)
+      for (let z = -r; z <= r; ++z) {
+        if (Math.max(Math.abs(x), Math.abs(z)) !== r) continue;
+        const anchor = offset(bed, x - 2, 0, z - 2);
+        if (!inspectSite(ground, empty, anchor, clear)) continue;
+        for (const facing of facings) {
+          const site = { anchor, facing };
+          if (!approachOpen(ground, site)) continue;
+          if (!siteConflict(adapter, site)) return anchor;
+          // Bound work near a protected facility. A rejected pad grants
+          // nothing and must never block a whole shoreline.
+          if (++guards >= 12) return;
+        }
+      }
+  }
+}
+
 const supplyBlocks = ["oak_log", "stone", "cobblestone", "coal_ore"] as const;
 function supply(
   adapter: MinecraftAdapter,

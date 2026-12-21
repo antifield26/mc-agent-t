@@ -4,7 +4,7 @@ MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mi
 
 ## Wheat self-supply and cabin recovery in v0.18.0
 
-After enabling the garden below, optionally set `CAMP_WHEAT=true` and point Fabric's `wheatTable` at an existing crafting table registered in the pilot supply zone. This separately authorizes choosing vacant waterside soil. The two fixed positions and harvest limits are shared with carrots. Short grass costs one clearing attempt even without a seed. One harvested oak log supplies the hoe recipe. The agent replants mature wheat and crafts a loaf from three units of its own grain. Only authenticated, occupied sessions permit work. See [configuration](reference/configuration.md#小麦自给).
+After enabling the garden below, optionally set `CAMP_WHEAT=true` and point Fabric's `wheatTable` at an existing crafting table registered in the pilot supply zone. This separately authorizes choosing vacant waterside soil. When automatic cabin reviews are enabled, site selection also tries to leave a clear patch and an entrance for the cabin. The two fixed positions and harvest limits are shared with carrots. Short grass costs one clearing attempt even without a seed. One harvested oak log supplies the hoe recipe. The agent replants mature wheat and crafts a loaf from three units of its own grain. Only authenticated, occupied sessions permit work. See [configuration](reference/configuration.md#小麦自给).
 
 ## Allowances and recovery
 
