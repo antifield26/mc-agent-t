@@ -324,6 +324,7 @@ async function choosePlan(
       throw new ShelterWait("verify", insufficientBudget);
     sites.splice(0, sites.length, ...affordable);
   }
+  if (job.review?.automatic) await yieldTurn(undefined, { signal });
   const { inventory, sources } = observeShelterMaterials(
     ctx.adapter,
     w,
@@ -337,6 +338,12 @@ async function choosePlan(
       : undefined,
     job.review?.surfaceCoal,
   );
+  if (job.review?.automatic) {
+    await yieldTurn(undefined, { signal });
+    signal.throwIfAborted();
+    if (!ctx.skills.mayDispatch())
+      throw new ShelterWait("verify", "等待重新核实认证会话");
+  }
   if (budget?.logs && !sources.oak_log)
     throw new ShelterWait("input", missingLogs);
   if (budget?.coal && !sources.coal_ore)

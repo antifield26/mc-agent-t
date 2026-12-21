@@ -35,8 +35,32 @@ export function trackCraftResult(bot: Client, item: string, atTable = false) {
   const recipe = recipes[item];
   if (bot.currentWindow || bag.selectedItem)
     throw Error("Inventory busy before crafting");
-  if (!recipe || atTable || recipe.table || !bot._syncWindow) return;
+  if (!recipe || !bot._syncWindow) return;
   const sync = bot._syncWindow.bind(bot);
+  if (atTable) {
+    // The workbench and the player's inventory are two separate windows.
+    // Late workbench packets can overwrite the predicted inventory after
+    // closing. Read the player window back before reporting the product.
+    // Never move a stack or retry a recipe in this branch.
+    return async (signal: AbortSignal, live: () => boolean) => {
+      const check = () => {
+        signal.throwIfAborted();
+        if (
+          !live() ||
+          bot.currentWindow ||
+          bot.inventory !== bag ||
+          bag.selectedItem
+        )
+          throw Error(
+            "Unable to confirm inventory after using the crafting table",
+          );
+      };
+      check();
+      await sync(bag);
+      check();
+    };
+  }
+  if (recipe.table) return;
   const expected = counts(bag);
   const allowed = new Map([[item, recipe.makes]]);
   for (const [input, needed] of Object.entries(recipe.needs)) {

@@ -31,6 +31,7 @@ import {
   placeBlock,
 } from "./block-actions.ts";
 import { recipes } from "../cognition/recipes.ts";
+import { nearbySupply } from "./nearby-supply.ts";
 import { GardenSurvey } from "./garden-survey.ts";
 import { trackCraftResult } from "./craft-result.ts";
 import { easyAuthLogin } from "./easyauth.ts";
@@ -64,6 +65,19 @@ function walkingRules(bot: mineflayer.Bot, careful = false, zone?: Zone) {
   moves.scafoldingBlocks = [];
   moves.allowParkour = false;
   if (careful) moves.allowSprinting = false;
+  // With digging disabled, safeOrBreak rejects a descent through any
+  // non-passable floor. Check that first, before the pathfinder scans for
+  // a landing all the way through a cave (or the void) below the floor.
+  const drop = moves.getMoveDropDown.bind(moves);
+  moves.getMoveDropDown = (node, dir, neighbors) => {
+    if (moves.canDig || moves.getBlock(vec(node), dir.x, -1, dir.z).safe)
+      drop(node, dir, neighbors);
+  };
+  const down = moves.getMoveDown.bind(moves);
+  moves.getMoveDown = (node, neighbors) => {
+    if (moves.canDig || moves.getBlock(vec(node), 0, -1, 0).safe)
+      down(node, neighbors);
+  };
   // Cardinal paths avoid clipping a workstation or chest corner on the return trip.
   if (cardinalOnly(careful, zone)) moves.getMoveDiagonal = () => {};
   if (zone?.circle) {
@@ -431,6 +445,15 @@ export class MineflayerAdapter implements MinecraftAdapter {
     if (!this.live || !b) return;
     const t = b.registry.blocksByName[block];
     if (!t) return;
+    if (
+      this.cfg.pilot &&
+      zone &&
+      accept &&
+      (block === "oak_log" ||
+        block === "coal_ore" ||
+        block === "crafting_table")
+    )
+      return nearbySupply(b, t.id, zone, skip, accept);
     const found = b.findBlock({
       matching: t.id,
       maxDistance: 32,
@@ -797,13 +820,16 @@ export class MineflayerAdapter implements MinecraftAdapter {
           const expected = recipes[a.args.item];
           // Mineflayer chooses ingredients by item ID. Never let an ordinary
           // recipe consume a marked log, even when spare plain logs exist.
-          if (
-            expected.needs.oak_log &&
-            b.inventory
-              .items()
-              .some((i) => i.name === "oak_log" && !plainStack(i))
-          )
-            throw Error("背包有专用或改名原木，暂不合成木板");
+          const checkInputs = () => {
+            if (
+              expected.needs.oak_log &&
+              b.inventory
+                .items()
+                .some((i) => i.name === "oak_log" && !plainStack(i))
+            )
+              throw Error("背包有专用或改名原木，暂不合成木板");
+          };
+          checkInputs();
           const r = b.recipesFor(id, null, 1, table).find((recipe) => {
             if (recipe.requiresTable && !table) return false;
             if (!beforeWrite) return true;
@@ -821,17 +847,24 @@ export class MineflayerAdapter implements MinecraftAdapter {
           if (!r) throw Error("Recipe unavailable");
           const dispatch = await beforeWrite?.(signal);
           signal.throwIfAborted();
+          // Presence and permit checks can span inventory or session updates.
+          if (!this.live || this.bot !== b)
+            throw Error("Crafting session changed");
+          checkInputs();
           const prior = count(a.args.item);
-          const finish = trackCraftResult(b, a.args.item, !!a.args.table);
+          const needsTable = r.requiresTable || !!a.args.table;
+          const workbench =
+            needsTable &&
+            table &&
+            distance(table.position, b.entity.position) <= 4.5
+              ? b.blockAt(table.position)
+              : null;
+          if (needsTable && workbench?.name !== "crafting_table")
+            throw Error("Crafting table changed");
+          const finish = trackCraftResult(b, a.args.item, !!workbench);
           dispatch?.();
           try {
-            await b.craft(
-              r,
-              1,
-              r.requiresTable || a.args.table
-                ? (table ?? undefined)
-                : undefined,
-            );
+            await b.craft(r, 1, workbench ?? undefined);
             await b.waitForTicks(5);
             signal.throwIfAborted();
             const complete = () =>

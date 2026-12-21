@@ -108,7 +108,7 @@ export type ShelterJob = {
   recheckTool?: string;
   // A single torch committed for this cabin stays reserved through its next survey.
   torchHandoff?: string;
-  waiting?: "input" | "model" | "verify" | "site" | "lighting";
+  waiting?: "input" | "model" | "verify" | "site" | "lighting" | "review";
   waitingSince?: number;
   survey?: SurveyCounts & { at: number };
   review?: {

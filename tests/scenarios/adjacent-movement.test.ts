@@ -201,6 +201,7 @@ test.each(["pushed", "falling", "cancelled", "dimension", "GoalChanged"])(
 function fieldProbe(
   wall: "open" | "detour" | "closed" = "open",
   visible = true,
+  floor: "solid" | "bridge" | "step" = "solid",
 ) {
   const { bot, entity } = crossing();
   const target = new Vec3(21, 64, -22);
@@ -217,12 +218,17 @@ function fieldProbe(
     zone,
   });
   const raycast = vi.fn(() => (visible ? { position: target } : null));
+  let below = 0;
+  if (floor === "step") target.y--;
   const probe = Object.assign(new EventEmitter(), bot, {
     entities: {},
+    game: { ...bot.game, minY: -64 },
     world: { raycast },
     blockAt(p: Vec3) {
+      if (p.y < 63) below++;
+      const ground = floor === "step" && p.x > 0 ? 62 : 63;
       const solid =
-        p.y < 64 ||
+        (floor === "bridge" ? p.y === ground : p.y <= ground) ||
         (p.x === 1 &&
           p.y < 68 &&
           ((wall === "closed" && Math.abs(p.z) < 32) ||
@@ -260,8 +266,22 @@ function fieldProbe(
       timer.mockRestore();
     }
   }
-  return { target, path, raycast };
+  return { target, path, raycast, below: () => below };
 }
+
+test("a no-dig route over a solid bridge never scans the void below", () => {
+  const { target, path, below } = fieldProbe("open", true, "bridge");
+  expect(path()?.at(-1)).toEqual(target);
+  expect(below()).toBe(0);
+});
+
+test("a real open step down still uses the pathfinder's landing checks", () => {
+  const { target, path, below } = fieldProbe("open", true, "step");
+  const route = path();
+  expect(route?.at(-1)).toEqual(target);
+  expect(route?.some((p) => p.x === 1 && p.y === 63)).toBe(true);
+  expect(below()).toBeGreaterThan(0);
+});
 
 test("a distant open entrance fits a short cardinal search even across slices", () => {
   const { target, path } = fieldProbe();

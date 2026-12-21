@@ -3269,7 +3269,23 @@ fixtureTest: try {
         (v) => v.rule.used === 4 && v.rule.status === "exhausted" && !v.batch,
         "paired increase retained prior spend",
       );
-      const limits = (await admin("limits")).restock;
+      // Settlement can precede the next Fabric observation. Require the
+      // original rule and refreshed stock as well as the local receipt.
+      const confirmed = await wait(
+        (v) =>
+          v.rule.id === id &&
+          v.rule.used === 4 &&
+          v.rule.serverLimit !== null &&
+          v.stock === 3 &&
+          !v.batch,
+        "same rule and stock after the second delivery",
+      );
+      assert.equal(confirmed.rule.serverLimit, 4);
+      const limits = await verify(
+        async () => (await admin("limits")).restock,
+        (v) => v.serverLimit !== null,
+        "observed server limit",
+      );
       assert.equal(limits.id, id);
       assert.equal(limits.baseLimit, 1);
       assert.equal(limits.limit, 4);

@@ -4,8 +4,9 @@ import {
   campOwner,
   reviewAuthorized,
   waitingForReview,
-  siteUnavailable,
+  reviewInterrupted,
 } from "./camp.ts";
+import { setImmediate as yieldTurn } from "node:timers/promises";
 import {
   blocksIdleWork,
   deferFoodTopUp,
@@ -287,8 +288,8 @@ export class Scheduler {
       ) {
         // The ticket already reached disk. A crash before the observation
         // finishes must not bypass its backoff, even after repeated starts.
-        g.shelter!.waiting = "site";
-        this.state(g, "paused", siteUnavailable);
+        g.shelter!.waiting = "review";
+        this.state(g, "paused", reviewInterrupted);
       } else if (!this.stopped && g.state === "running")
         this.state(
           g,
@@ -957,8 +958,8 @@ export class Scheduler {
       if (state === "queued" && j && interruptedReview(a.goal)) {
         // An interrupted scan still counts. A reconnect must not spin up
         // the same broad search over and over under one review ticket.
-        j.waiting = "site";
-        this.state(a.goal, "paused", siteUnavailable);
+        j.waiting = "review";
+        this.state(a.goal, "paused", reviewInterrupted);
       } else this.state(a.goal, state, msg);
       a.controller.abort();
       this.adapter.stop();
@@ -1219,6 +1220,9 @@ export class Scheduler {
             if (review) {
               this.state(review, "queued", "原单限次复勘");
               this.store.log("camp.review", review.shelter.review, review.id);
+              // Let presence checks and player input run between the wake-up
+              // probe and the next dispatch. The queue is rebuilt on return.
+              await yieldTurn();
               continue;
             }
           }

@@ -1142,3 +1142,92 @@ test.each([
     await f.close();
   }
 });
+
+test("a disconnect after an accepted survey reports an interruption without retrying the ticket", async () => {
+  const f = fixture(),
+    { s, adapter, db, g, j } = f;
+  const act = vi.spyOn(adapter, "act");
+  vi.spyOn(s.llm, "chooseShelter").mockImplementationOnce(async () => {
+    adapter.events.emit("disconnect", "interrupted");
+    throw Error("connection interrupted");
+  });
+  try {
+    adapter.events.emit("ready");
+    await vi.waitFor(() => expect(g.reason).toContain("复勘中断"));
+    expect(g.state).toBe("paused");
+    expect(j.survey?.accepted).toBeGreaterThan(0);
+    expect(j.waiting).toBe("review");
+    const v = campView(s);
+    expect(v.observation).toContain("复勘中断");
+    expect(v.summary).not.toContain("没找到");
+    expect(v.review).toMatchObject({
+      total: 1,
+      nextAt: j.waitingSince! + 300_000,
+    });
+    expect(beginReview(s, adapter.snapshot())).toBeUndefined();
+    expect(act).not.toHaveBeenCalled();
+    expect(db.ledger.pending()).toEqual([]);
+    expect(db.goals()).toHaveLength(1);
+    expect(s.control(g.id, "pause")).toBeTruthy();
+    expect(
+      beginReview(s, adapter.snapshot(), v.review!.nextAt! + 1),
+    ).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(["queued", "running"] as const)(
+  "a %s review interrupted by restart retains its count and backoff",
+  async (state) => {
+    const { s, g, adapter, cfg, db, attach } = fixture();
+    let next: Scheduler | undefined;
+    try {
+      expect(beginReview(s, adapter.snapshot())).toBe(g);
+      await s.close();
+      g.state = state;
+      db.save(g);
+      const second = new MockAdapter();
+      second.start();
+      next = new Scheduler(cfg, second, db);
+      attach(next);
+      const v = campView(next);
+      expect(v.state).toBe("paused");
+      expect(v.summary).toContain("复勘中断");
+      expect(v.summary).not.toContain("没找到");
+      expect(v.review?.total).toBe(1);
+      expect(
+        beginReview(next, second.snapshot(), v.review!.nextAt! - 1),
+      ).toBeUndefined();
+      expect(beginReview(next, second.snapshot(), v.review!.nextAt!)?.id).toBe(
+        g.id,
+      );
+      expect(next.goals.get(g.id)?.shelter?.review?.total).toBe(2);
+      expect(db.ledger.pending()).toEqual([]);
+    } finally {
+      await (next ?? s).close();
+      db.close();
+    }
+  },
+);
+
+test("a lighting probe cannot charge a new review after its presence sample expires", async () => {
+  const f = await lightingWait(),
+    { s, j, adapter, db } = f;
+  try {
+    adapter.set(p(-8, -7), "coal_ore");
+    const when = campView(s).review!.nextAt!;
+    let available = true;
+    s.session.allowed = () => available;
+    s.adapter.observedPath = () => {
+      available = false;
+      return "[]";
+    };
+    expect(beginReview(s, adapter.snapshot(), when)).toBeUndefined();
+    expect(available).toBe(false);
+    expect(j.review?.total).toBe(1);
+    expect(db.ledger.pending()).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});

@@ -12,6 +12,7 @@ import { blocksIdleWork } from "./work-selection.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { ShelterJob } from "./shelter-job.ts";
 
+export const reviewInterrupted = "上次复勘中断，还未完成场地和材料核对";
 export const siteUnavailable = "授权施工区内暂时找不到可用场地";
 export const missingLogs = "授权范围内没有核实到可达的橡木原木";
 export const missingCoal = "授权范围内没有核实到可达的煤矿石";
@@ -79,6 +80,8 @@ export function waitingForReview(host: Host, g: Goal) {
   if (g.state !== "paused" || registered(host) !== g) return false;
   const j = g.shelter!;
   if (j.waiting === "site") return g.reason === siteUnavailable;
+  if (j.waiting === "review")
+    return g.reason === reviewInterrupted && interruptedReview(g);
   // A lighting wait is only created by a previous automatic site review.
   // Never interpret a model reply or a manual pause as a retry condition.
   return (
@@ -321,6 +324,9 @@ export function beginReview(host: Host, w: World, now = Date.now()) {
   const reason = unavailable(host, g, w);
   if (reason && (reason !== needsLighting || !lightingReady(host, g, w, now)))
     return;
+  // A slow read-only probe can outlive the last authenticated sample.
+  // Don't consume a review on a stale session.
+  if (!host.session.allowed()) return;
   g.shelter.review = {
     version: host.cfg.pilot!.version,
     at: now,
@@ -410,8 +416,9 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
           .replace("T", " ") +
         "（北京时间），还要等玩家在线且现场安全。"
       : "";
+  const incomplete = waiting && j.waiting === "review";
   const seen =
-    observation(j) +
+    (incomplete ? reviewInterrupted + "。" : observation(j)) +
     (nextAt && j.waiting === "lighting" && reason !== needsLighting
       ? "空闲时会复查可达的露天煤，背包有可用的火把或煤也能继续。"
       : "");
@@ -421,7 +428,7 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
     "。" +
     (g.state === "succeeded"
       ? ""
-      : waiting && !j.survey
+      : waiting && !incomplete && !j.survey
         ? "上次没找到可用场地。"
         : seen) +
     (when || reason + "。");
@@ -434,7 +441,9 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
     placements: cabinPlacements,
     survey: j.survey,
     observation:
-      waiting && !j.survey ? "上次没找到可用场地，旧单未记录明细。" : seen,
+      waiting && !incomplete && !j.survey
+        ? "上次没找到可用场地，旧单未记录明细。"
+        : seen,
     reason,
     summary,
     canPause: waiting && !!nextAt,

@@ -34,10 +34,11 @@ function fixture(full = false) {
     clickWindow: click,
     _syncWindow: reply,
   };
-  const start = (item = "oak_planks") =>
+  const start = (item = "oak_planks", atTable = false) =>
     trackCraftResult(
       bot as unknown as Parameters<typeof trackCraftResult>[0],
       item,
+      atTable,
     );
   const controller = new AbortController();
   const finish = start()!;
@@ -290,4 +291,58 @@ test("a changed count after storing the ingredient fails confirmation", async ()
   });
   await expect(settle()).rejects.toThrow("did not confirm");
   expect(click).toHaveBeenCalledTimes(1);
+});
+
+test("a workbench read replaces stale torch counts without moving a stack", async () => {
+  const { start, reply, slots, stack, click, controller, alive } = fixture();
+  slots[12] = stack("torch", 4);
+  const finish = start("torch", true)!;
+  slots[12] = null;
+  reply.mockImplementation(async () => {
+    slots[12] = stack("torch", 8);
+  });
+  await finish(controller.signal, alive);
+  expect(reply).toHaveBeenCalledOnce();
+  expect(slots.at(12)?.count).toBe(8);
+  expect(click).not.toHaveBeenCalled();
+});
+
+test.each(["disconnect", "cursor", "window", "abort", "changed bag"] as const)(
+  "a table result cannot authorize a transfer after %s",
+  async (change) => {
+    const { bot, bag, reply, start, click, controller, alive, product } =
+      fixture();
+    const finish = start("oak_door", true)!;
+    reply.mockImplementation(async () => {
+      switch (change) {
+        case "disconnect":
+          alive.mockReturnValue(false);
+          break;
+        case "cursor":
+          bag.selectedItem = product;
+          break;
+        case "window":
+          bot.currentWindow = {};
+          break;
+        case "abort":
+          controller.abort();
+          break;
+        case "changed bag":
+          bot.inventory = { ...bag };
+          break;
+      }
+    });
+    await expect(finish(controller.signal, alive)).rejects.toThrow();
+    expect(reply).toHaveBeenCalledOnce();
+    expect(click).not.toHaveBeenCalled();
+  },
+);
+
+test("a session that ended before the table read cannot issue any inventory request", async () => {
+  const { reply, start, click, controller, alive } = fixture();
+  const finish = start("torch", true)!;
+  alive.mockReturnValue(false);
+  await expect(finish(controller.signal, alive)).rejects.toThrow();
+  expect(reply).not.toHaveBeenCalled();
+  expect(click).not.toHaveBeenCalled();
 });
