@@ -5,6 +5,7 @@ import type { Bot } from "mineflayer";
 import pf from "mineflayer-pathfinder";
 import mcData from "minecraft-data";
 import { Vec3 } from "vec3";
+import type { Pos } from "../../packages/engine/contracts.ts";
 import { config } from "../../packages/engine/config.ts";
 import { MineflayerAdapter } from "../../packages/engine/embodiment/mineflayer.ts";
 
@@ -196,3 +197,94 @@ test.each(["pushed", "falling", "cancelled", "dimension", "GoalChanged"])(
     await expect(pending).rejects.toThrow();
   },
 );
+
+function fieldProbe(
+  wall: "open" | "detour" | "closed" = "open",
+  visible = true,
+) {
+  const { bot, entity } = crossing();
+  const target = new Vec3(21, 64, -22);
+  entity.position = new Vec3(-2.5, 64, -2.5);
+  const zone = {
+    dimension: "overworld",
+    min: { x: -32, y: 62, z: -32 },
+    max: { x: 32, y: 70, z: 32 },
+    circle: { x: 0, z: 0, radius: 32 },
+  };
+  const adapter = new MineflayerAdapter({
+    ...config({}),
+    sessionMode: "dynamic",
+    zone,
+  });
+  const raycast = vi.fn(() => (visible ? { position: target } : null));
+  const probe = Object.assign(new EventEmitter(), bot, {
+    entities: {},
+    world: { raycast },
+    blockAt(p: Vec3) {
+      const solid =
+        p.y < 64 ||
+        (p.x === 1 &&
+          p.y < 68 &&
+          ((wall === "closed" && Math.abs(p.z) < 32) ||
+            (wall === "detour" && p.z < 2)));
+      return {
+        position: p.floored(),
+        shapes: solid ? [[0, 0, 0, 1, 1, 1]] : [],
+        boundingBox: solid ? "block" : "empty",
+        type: bot.registry.blocksByName[solid ? "stone" : "air"].id,
+      };
+    },
+  }) as unknown as Bot;
+  pf.pathfinder(probe);
+  Object.assign(adapter, { bot: probe, live: true });
+  const find = probe.pathfinder.getPathFromTo;
+  let expanded = 0;
+  probe.pathfinder.getPathFromTo = function* (moves, ...args) {
+    const neighbors = moves.getNeighbors.bind(moves);
+    moves.getNeighbors = (node) => {
+      ++expanded;
+      return neighbors(node);
+    };
+    yield* find(moves, ...args);
+  };
+  function path(collect = false, ms = 55) {
+    // One millisecond per expansion. Exercise partial slices and the real
+    // search budget without depending on processor speed or test load.
+    const timer = vi
+      .spyOn(performance, "now")
+      .mockImplementation(() => expanded);
+    try {
+      const result = adapter.observedPath(target, collect, !collect, ms);
+      return result ? (JSON.parse(result) as Pos[]) : undefined;
+    } finally {
+      timer.mockRestore();
+    }
+  }
+  return { target, path, raycast };
+}
+
+test("a distant open entrance fits a short cardinal search even across slices", () => {
+  const { target, path } = fieldProbe();
+  const route = path();
+  expect(route).toHaveLength(43);
+  expect(route?.at(-1)).toEqual(target);
+  expect(fieldProbe().path(false, 30)).toBeUndefined();
+});
+
+test("a cardinal proof can detour but never accepts a wall or leaves the pilot circle", () => {
+  expect(
+    fieldProbe("detour")
+      .path(false, 450)
+      ?.some((p) => p.x === 1 && p.z >= 2),
+  ).toBe(true);
+  expect(fieldProbe("closed").path(false, 5000)).toBeUndefined();
+});
+
+test("quick material probes still require a reachable visible face", () => {
+  const { path, raycast } = fieldProbe();
+  expect(path(true)?.length).toBeLessThan(43);
+  expect(raycast).toHaveBeenCalled();
+  const obscured = fieldProbe("open", false);
+  expect(obscured.path(true)).toBeUndefined();
+  expect(obscured.raycast).toHaveBeenCalled();
+});

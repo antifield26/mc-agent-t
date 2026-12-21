@@ -53,6 +53,9 @@ class AdjacentGoal extends pf.goals.GoalBlock {
     );
   }
 }
+function cardinalOnly(careful: boolean, zone?: Zone) {
+  return careful || !!zone?.circle;
+}
 function walkingRules(bot: mineflayer.Bot, careful = false, zone?: Zone) {
   const moves = new pf.Movements(bot);
   moves.canDig = false;
@@ -60,14 +63,11 @@ function walkingRules(bot: mineflayer.Bot, careful = false, zone?: Zone) {
   moves.canOpenDoors = false;
   moves.scafoldingBlocks = [];
   moves.allowParkour = false;
-  if (careful) {
-    moves.allowSprinting = false;
-    // Cardinal paths avoid clipping a workstation or chest corner on the return trip.
-    moves.getMoveDiagonal = () => {};
-  }
+  if (careful) moves.allowSprinting = false;
+  // Cardinal paths avoid clipping a workstation or chest corner on the return trip.
+  if (cardinalOnly(careful, zone)) moves.getMoveDiagonal = () => {};
   if (zone?.circle) {
     const neighbours = moves.getNeighbors.bind(moves);
-    moves.getMoveDiagonal = () => {};
     moves.getNeighbors = (node) =>
       neighbours(node).filter((n) =>
         inside(n, zone, String(bot.game.dimension)),
@@ -391,9 +391,23 @@ export class MineflayerAdapter implements MinecraftAdapter {
       : exact
         ? new pf.goals.GoalBlock(at.x, at.y, at.z)
         : new pf.goals.GoalNear(at.x, at.y, at.z, 1);
+    const careful = this.cfg.sessionMode === "dynamic";
+    if (cardinalOnly(careful, this.cfg.zone)) {
+      // Diagonal distance makes A* expand most of a rectangle on an open
+      // field. We need a witness, not a shortest path. Prefer nearer nodes
+      // on ties, without overriding isEnd (including reach and raycast).
+      goal.heuristic = (node) => {
+        const dy = node.y - target.y;
+        const d =
+          Math.abs(node.x - target.x) +
+          Math.abs(node.z - target.z) +
+          Math.abs(collect && dy < 0 ? dy + 1 : dy);
+        return d + d / (4 * (1 + d));
+      };
+    }
     // A separate movement instance keeps this probe from changing the live path.
     const search = bot.pathfinder.getPathFromTo(
-      walkingRules(bot, this.cfg.sessionMode === "dynamic", this.cfg.zone),
+      walkingRules(bot, careful, this.cfg.zone),
       bot.entity.position,
       goal,
       {
