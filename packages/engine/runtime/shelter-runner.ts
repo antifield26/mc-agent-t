@@ -17,6 +17,7 @@ import { ProtectedSiteError } from "../cognition/assets.ts";
 import { recipes } from "../cognition/recipes.ts";
 import {
   checkShelterSite,
+  exposedCoal,
   nextShelterAction,
   observeShelterMaterials,
   cabinNeeds,
@@ -57,6 +58,7 @@ const progress = (job: ShelterJob) => ({
   built: job.built,
   cleared: job.clearedCells,
   skippedSupply: job.skippedSupply,
+  surfaceCoal: job.review?.surfaceCoal,
 });
 
 function journal(
@@ -333,6 +335,7 @@ async function choosePlan(
           ...(budget.coal ? ["coal_ore"] : []),
         ]
       : undefined,
+    job.review?.surfaceCoal,
   );
   if (budget?.logs && !sources.oak_log)
     throw new ShelterWait("input", missingLogs);
@@ -632,6 +635,13 @@ export async function executeShelter(
           async () => () => {
             const live = ctx.adapter.snapshot();
             assertWorld(ctx, g, live);
+            if (
+              job.review?.surfaceCoal &&
+              action.id === "collectBlock" &&
+              action.args.block === "coal_ore" &&
+              !exposedCoal(ctx.adapter, action.args.at)
+            )
+              throw new ProtectedSiteError("露天煤现场已变化");
             const conflict = checkShelterSite(
               plan,
               ctx.adapter,

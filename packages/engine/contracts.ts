@@ -220,6 +220,10 @@ export interface MinecraftAdapter {
   blockAt(at: Pos): string | null;
   siteConflict?(min: Pos, max: Pos): string | undefined;
   approvedTable?(at: Pos): boolean;
+  gardenSources?(
+    block: "short_grass" | "oak_log" | "water",
+    zone: Zone,
+  ): Pos[] | undefined;
   ripeBerry?(at: Pos): boolean;
   berryRoom?(): boolean;
   lightAt(at: Pos): number | null;

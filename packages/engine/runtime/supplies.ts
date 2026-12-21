@@ -130,6 +130,13 @@ export function supplyView(
       at: crop.time,
       text: `从菜圃收了 ${crop.gross} 根胡萝卜，复种后净得 ${crop.net} 根`,
     });
+  if (garden.bread && garden.bread.time <= now)
+    sources.push({
+      source: "garden",
+      count: 1,
+      at: garden.bread.time,
+      text: "用三份自种小麦做了一个普通面包",
+    });
   const given = handoff.last;
   if (given && given.at <= now)
     sources.push({
@@ -159,6 +166,8 @@ export function supplyView(
     else {
       if (short) {
         if (decision) parts.push(decision.reason + "。");
+        if (garden.wheatReason && decision?.source === "wait")
+          parts.push(garden.wheatReason + "。");
         if (need && decision?.source === "wait")
           parts.push(
             "共用箱需要补充普通面包，按刚才的箱存和额度还差 " + need + " 个。",
@@ -188,7 +197,7 @@ export function supplyView(
   if (
     garden.enabled &&
     !h.garden.held &&
-    (garden.hoe || garden.seeds || garden.plots.length)
+    (garden.wheatEnabled || garden.hoe || garden.seeds || garden.plots.length)
   )
     parts.push("用 /lofii 菜圃 查看作物和种用物资。");
   if (last && care.enabled) parts.push("最近一次补给，我" + last.text + "。");

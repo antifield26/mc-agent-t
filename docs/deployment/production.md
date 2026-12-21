@@ -8,7 +8,7 @@
 
 > 请从含有验收记录的主分支核验发布标签。将 Release 中的源码包、模组、各自的 `.sha256` 和 JSON 清单共五个附件下载到 `artifacts/`。GitHub 自动生成的源代码压缩包与发布清单中的归档格式不同。旧版安装需自行保留原版成套发行件和回退点。
 
-本手册以 v0.16.0 升级至 v0.17.0 为例。先在有正式标签和验收记录的工作区运行 `python scripts/verify-release.py 0.17.0`（Python 3.11+）。它将本地附注标签、已提交的验收记录、发行清单摘要、两份发行件及校验文件逐一比对。把输出的两行以 UTF-8 无 BOM、LF 换行保存为 `accepted.sha256`，把 `git rev-parse 'v0.17.0^{commit}'` 的输出以相同格式保存为 `accepted.commit`。通过已核验指纹的 SSH，将 `accepted.sha256`、`accepted.commit`、五个发行附件和配套的 `deploy/backup-production.sh` 送到目标账户的 `incoming/v0.17.0-<提交前七位>/`。以后的升级使用相应版本的标签和验收记录。升级使用主机已有的凭据。
+本手册以 v0.17.0 升级至 v0.18.0 为例。先在有正式标签和验收记录的工作区运行 `python scripts/verify-release.py 0.18.0`（Python 3.11+）。它将本地附注标签、已提交的验收记录、发行清单摘要、两份发行件及校验文件逐一比对。把输出的两行以 UTF-8 无 BOM、LF 换行保存为 `accepted.sha256`，把 `git rev-parse 'v0.18.0^{commit}'` 的输出以相同格式保存为 `accepted.commit`。通过已核验指纹的 SSH，将 `accepted.sha256`、`accepted.commit`、五个发行附件和配套的 `deploy/backup-production.sh` 送到目标账户的 `incoming/v0.18.0-<提交前七位>/`。以后的升级使用相应版本的标签和验收记录。升级使用主机已有的凭据。
 
 以下命令从树莓派的 incoming 版本目录运行。首次安装可先用 `npm install --prefix "$HOME/.local/share/mc-agent-t/tools" --no-save --ignore-scripts pnpm@10.34.9` 准备 pnpm。生产主机已缓存锁文件依赖时可离线构建；首次填充缓存时运行 `pnpm install --frozen-lockfile --prod=false`。
 
@@ -16,7 +16,7 @@
 set -euo pipefail
 umask 077
 root="$HOME/.local/share/mc-agent-t"
-version=0.17.0
+version=0.18.0
 mkdir -p "$root"/{releases,shared/data,incoming,tools} "$HOME/.config/systemd/user"
 export PATH="/usr/local/bin:$root/tools/node_modules/.bin:$PATH"
 archive="mc-agent-t-$version.tar.gz"
@@ -95,7 +95,9 @@ journalctl --user -u mc-agent-t.service -n 40 --no-pager
 
 显式设置 `ADMIN_TOKEN` 时，CLI 必须使用与服务相同的配置。通过 `ssh -N -L 3180:127.0.0.1:3180 <运营账户>@<树莓派地址>` 转发端口后，在本机浏览器打开回环 3180，使用管理令牌登录。核对外网 Minecraft 状态、服务端玩家加入记录、Agent 版本和实际用户名，并在 EasyAuth 的认证超时窗口结束后复查。升级后核对同一批旧订单凭证及补货用量、余额和实际库存。用 `agentctl stop` 紧急停止任务，用 `systemctl --user stop mc-agent-t` 让 Bot 下线。
 
-从 v0.16.0 升至 v0.17.0 时，SQLite 保持修订 12。用 `agentctl limits` 逐项对照变更前后的日限、累计限额、人工补额、已用及待核占用。复核补货编号、原上限、触发线、目标、已用及新余额，按 Fabric 的原登记确认匹配。空服时尚无新观测的项目保留未知。用 `agentctl camp` 核实原单、状态和自动复勘开关。用 `agentctl supplies` 检查双端开关和待核记录。用 `agentctl garden` 检查双端菜圃开关和账本，首次启用应为零格零用量。空服不应提供实时口粮数或可递交承诺。空服期间原单的勘察次数、动作和用量应保持不变。核对订单关联、待发私信、个人路线、公共路段、地标、补货余额及 Fabric 原箱回执。空服时预期为 `dynamic / empty` 且 lofii 离线。确认管理端 `survival.enabled` 和 `rations.policy` 与实际授权一致，此时体力和随身食物读数为空。首位玩家认证后再看实时状态，按领粮记录与箱存核对实际发生的领取。检查模型连通性和对外状态握手时无需让角色上线。
+小麦自给需要在停服窗口按[配置说明](../reference/configuration.md#小麦自给)单独开启，核对两端的工作台、有效范围与原有地块。不要改动原授权编号、额度、已有位置或用量。未启用时保留原菜圃行为。
+
+从 v0.17.0 升至 v0.18.0 时，SQLite 保持修订 12。用 `agentctl limits` 逐项对照变更前后的日限、累计限额、人工补额、已用及待核占用。复核补货编号、原上限、触发线、目标、已用及新余额，按 Fabric 的原登记确认匹配。空服时尚无新观测的项目保留未知。用 `agentctl camp` 核实原单、状态和自动复勘开关。用 `agentctl supplies` 检查双端开关和待核记录。用 `agentctl garden` 检查双端菜圃开关和账本，首次启用应为零格零用量。空服不应提供实时口粮数或可递交承诺。空服期间原单的勘察次数、动作和用量应保持不变。核对订单关联、待发私信、个人路线、公共路段、地标、补货余额及 Fabric 原箱回执。空服时预期为 `dynamic / empty` 且 lofii 离线。确认管理端 `survival.enabled` 和 `rations.policy` 与实际授权一致，此时体力和随身食物读数为空。首位玩家认证后再看实时状态，按领粮记录与箱存核对实际发生的领取。检查模型连通性和对外状态握手时无需让角色上线。
 
 | 症状 | 检查与处理 |
 | --- | --- |
@@ -125,6 +127,8 @@ backup=$(bash ./backup-production.sh "$version")
 
 停服检查未通过时，恢复旧 Agent 并等下一次维护窗口。备份完成后可按升级流程切换，或依次启动原 Minecraft 和原 Agent。
 
-从 v0.17.0 回退时，使用此次停服产生的 `pre-v0.17.0-*` 快照，恢复其中记录的 v0.16.0 Agent、Fabric 模组、修订号 12 的 SQLite 及其授权配置。即使修订号相同，世界、双方背包、菜圃账本、递交凭证、领粮与交付账本仍须成套恢复。先在空服窗口停稳两项服务，另存切换后的世界、账本及数据库，核对快照之后的玩家进度。校验上述两份摘要后，整体替换 `shared`、世界、模组、EasyAuth、配置和账本，防止升级后新增的数据库或收据混入旧快照。还原备份的 systemd 用户单元并执行 `daemon-reload`，将 `current` 原子指向 `release-path` 记录的旧目录。先启动 Minecraft，再启动 Agent。复查 `health`、`tasks`、`model-check`、旧凭证和共用箱实物。恢复旧世界会撤销快照后的游戏进度，如已有玩家活动，应先确定需保留的进度。
+旧版无法解释带小麦记录的新账本。不可将旧模组直接装入已有新记录的世界。
+
+从 v0.18.0 回退时，使用此次停服产生的 `pre-v0.18.0-*` 快照，恢复其中记录的 v0.17.0 Agent、Fabric 模组、修订号 12 的 SQLite 及其授权配置。即使修订号相同，世界、双方背包、菜圃账本、递交凭证、领粮与交付账本仍须成套恢复。先在空服窗口停稳两项服务，另存切换后的世界、账本及数据库，核对快照之后的玩家进度。校验上述两份摘要后，整体替换 `shared`、世界、模组、EasyAuth、配置和账本，防止升级后新增的数据库或收据混入旧快照。还原备份的 systemd 用户单元并执行 `daemon-reload`，将 `current` 原子指向 `release-path` 记录的旧目录。先启动 Minecraft，再启动 Agent。复查 `health`、`tasks`、`model-check`、旧凭证和共用箱实物。恢复旧世界会撤销快照后的游戏进度，如已有玩家活动，应先确定需保留的进度。
 
 切换记录应保存本次回退快照路径、世界归档摘要、目标提交和旧版本目录。历次回退点可从[版本与验收索引](../validation.md)进入对应生产切换记录查阅。清理历史备份前，先核对保留快照的归档摘要和数据库完整性，并确认其 `release-path` 对应的程序仍可用。

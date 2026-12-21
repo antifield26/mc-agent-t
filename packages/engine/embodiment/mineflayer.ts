@@ -27,9 +27,11 @@ import {
   clearShelterBlock,
   harvestBlock,
   plainFood,
+  plainStack,
   placeBlock,
 } from "./block-actions.ts";
 import { recipes } from "../cognition/recipes.ts";
+import { GardenSurvey } from "./garden-survey.ts";
 import { trackCraftResult } from "./craft-result.ts";
 import { easyAuthLogin } from "./easyauth.ts";
 import { burning, hostileMob, careLimits } from "../cognition/survival.ts";
@@ -98,6 +100,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
   mayReconnect?: () => boolean;
   private lastDanger = false;
   private lastInventoryReconnect = 0;
+  private readonly gardenSurvey = new GardenSurvey();
   reconcileInventory() {
     const b = this.bot;
     if (!b || !this.live || Date.now() - this.lastInventoryReconnect <= 60000)
@@ -297,6 +300,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
     this.live = false;
   }
   stop() {
+    this.gardenSurvey.clear();
     const b = this.bot;
     if (!b || !this.live) return;
     b.pathfinder.setGoal(null);
@@ -325,6 +329,11 @@ export class MineflayerAdapter implements MinecraftAdapter {
   }
   blockAt(at: Pos) {
     return this.live ? (this.bot?.blockAt(vec(at), false)?.name ?? null) : null;
+  }
+  gardenSources(block: "short_grass" | "oak_log" | "water", zone: Zone) {
+    return this.live && this.bot
+      ? this.gardenSurvey.read(this.bot, zone, block)
+      : [];
   }
   ripeBerry(at: Pos) {
     const block = this.live ? this.bot?.blockAt(vec(at), false) : null;
@@ -772,6 +781,15 @@ export class MineflayerAdapter implements MinecraftAdapter {
               ? b.blockAt(vec(at))
               : null;
           const expected = recipes[a.args.item];
+          // Mineflayer chooses ingredients by item ID. Never let an ordinary
+          // recipe consume a marked log, even when spare plain logs exist.
+          if (
+            expected.needs.oak_log &&
+            b.inventory
+              .items()
+              .some((i) => i.name === "oak_log" && !plainStack(i))
+          )
+            throw Error("背包有专用或改名原木，暂不合成木板");
           const r = b.recipesFor(id, null, 1, table).find((recipe) => {
             if (recipe.requiresTable && !table) return false;
             if (!beforeWrite) return true;

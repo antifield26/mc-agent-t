@@ -755,7 +755,10 @@ export class Survival {
         cfg.CAMP_GARDEN &&
         seen &&
         !seen.blocked &&
-        (seen.visit ||
+        ((cfg.CAMP_WHEAT &&
+          seen.stock?.grain &&
+          (!sample?.workerAt || !same(sample.workerAt, w.at))) ||
+          seen.visit ||
           (seen.used < cfg.limits.garden.total &&
             seen.plots.some(
               (p) =>
@@ -779,7 +782,13 @@ export class Survival {
         signal.aborted
       )
         return false;
-      const plot = garden.choose(current, b, sample);
+      const plot = garden.choose(
+        current,
+        b,
+        sample,
+        Date.now(),
+        distance === undefined,
+      );
       const risk = assess(current, this.target());
       if (risk.short && !(plot?.action === "visit" && !risk.hungry)) {
         if (

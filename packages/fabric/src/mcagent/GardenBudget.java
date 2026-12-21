@@ -29,10 +29,14 @@ final class GardenBudget {
     // Old receipts have no policy and were issued under the original 4/16 cap.
     // Replay each receipt under its own terms, including after a later reduction.
     void account(long time, String claimedDay, int priorToday, int priorTotal, boolean harvest, Policy issued) {
+        account(time, claimedDay, priorToday, priorTotal, harvest, issued, false);
+    }
+    // Already harvested grain may still be used after the last allowed reap.
+    void account(long time, String claimedDay, int priorToday, int priorTotal, boolean harvest, Policy issued, boolean bread) {
         Policy cap = effective(issued);
         if (time < last || time > now || !BreadBudget.date(time).toString().equals(claimedDay) ||
             priorTotal != used || priorToday != (date.equals(claimedDay) ? today : 0) ||
-            used >= cap.total() || (harvest && priorToday >= cap.daily()))
+            (!bread && used >= cap.total() || bread && harvest) || (harvest && priorToday >= cap.daily()))
             throw new IllegalStateException("Inconsistent garden history");
         date = claimedDay;
         last = time;

@@ -129,6 +129,7 @@ export function config(env: NodeJS.ProcessEnv) {
       SELF_CARE: flag,
       CAMP_HANDOFF: flag,
       CAMP_GARDEN: flag,
+      CAMP_WHEAT: flag,
       RATION_POLICY: z.string().optional(),
       EXPERIMENT_RESTOCK_LIGHT: flag,
       DB_PATH: z.string().default("data/agent.sqlite"),
@@ -318,6 +319,18 @@ export function config(env: NodeJS.ProcessEnv) {
   )
     throw Error(
       "CAMP_GARDEN requires CAMP_HANDOFF, SPAWN_PILOT and a patrol supply zone",
+    );
+  if (
+    parsed.CAMP_WHEAT &&
+    (!parsed.CAMP_GARDEN ||
+      !pilot?.workstations.some(
+        (s) =>
+          s.block === "crafting_table" &&
+          inside(s.at, patrol?.supplyZone, "overworld"),
+      ))
+  )
+    throw Error(
+      "CAMP_WHEAT requires CAMP_GARDEN and a registered crafting table in the supply zone",
     );
   const rations = parsed.RATION_POLICY
     ? z

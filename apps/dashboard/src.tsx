@@ -289,7 +289,9 @@ function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
               ? "等待核实"
               : g.visiting
                 ? "看地中"
-                : "胡萝卜"}
+                : g.wheatEnabled
+                  ? "小麦自给 · 两格共用"
+                  : "胡萝卜"}
         </small>
       </div>
       {held && (
@@ -300,16 +302,22 @@ function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
       )}
       {g.connected && !held ? (
         <>
+          {g.wheatEnabled && g.wheatReason && <p>{g.wheatReason}</p>}
           {g.plots.length === 0 ? (
             <p>
-              还没有登记菜地。管理员可在水边瞄准地块，用{" "}
-              <code>/lofii 来看菜地</code> 邀请我到场。
+              {g.wheatEnabled
+                ? "还没有固定地块，缺粮时可自选水边空地。"
+                : "还没有登记菜地。"}
+              管理员可在水边瞄准地块，用 <code>/lofii 来看菜地</code>{" "}
+              邀请我到场。
             </p>
           ) : (
             <div className="beds">
               {g.plots.map((p) => (
                 <div key={p.slot}>
-                  <small>第 {p.slot} 格</small>
+                  <small>
+                    第 {p.slot} 格 · {p.crop ? "小麦" : "胡萝卜"}
+                  </small>
                   <strong>{p.note}</strong>
                   {p.stage === "growing" && p.age >= 0 && (
                     <progress
@@ -326,12 +334,22 @@ function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
             title={"收获 · " + g.day + " 北京时间"}
             value={`当日 ${g.today}/${g.limits.daily} 株 · 累计 ${g.used}/${g.limits.total} 株`}
           />
-          {g.stock && (
+          {g.wheatEnabled && g.stock?.grain && (
             <Field
-              title="菜圃专用物资"
-              value={`种用胡萝卜 ${g.stock.seeds} 根 · ${g.stock.wear < 0 ? "无木锄" : "木锄已用 " + g.stock.wear + " 次"}`}
+              title="自种小麦"
+              value={`${g.stock.grain.wheat}/3 份 · 种子 ${g.stock.grain.seeds} 粒 · ${g.stock.grain.hoe >= 0 ? "木锄已用 " + g.stock.grain.hoe + " 次" : g.stock.grain.timber ? "已备橡木" : "待备木锄"}`}
             />
           )}
+          {g.stock &&
+            (!g.wheatEnabled ||
+              g.plots.some((p) => !p.crop) ||
+              g.stock.wear >= 0 ||
+              !!g.stock.seeds) && (
+              <Field
+                title="胡萝卜专用物资"
+                value={`种用胡萝卜 ${g.stock.seeds} 根 · ${g.stock.wear < 0 ? "无木锄" : "木锄已用 " + g.stock.wear + " 次"}`}
+              />
+            )}
           {(g.hoe || !!g.seeds) && (
             <Field
               title="等待管理员当面递交"
@@ -349,7 +367,9 @@ function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
       )}
       {harvest && (
         <div className="lastSupply">
-          <small>上次收获 · 北京时间 {inBeijing.format(harvest.time)}</small>
+          <small>
+            上次收胡萝卜 · 北京时间 {inBeijing.format(harvest.time)}
+          </small>
           <p>
             收 {harvest.gross} 根，留 1 根复种，净得 {harvest.net} 根
             {harvest.recovered && (

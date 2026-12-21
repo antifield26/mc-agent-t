@@ -1,5 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import { defaultReview } from "../limits.ts";
+import {
+  cabinNeeds,
+  observeShelterMaterials,
+  shelterTable,
+} from "../cognition/shelter.ts";
 import { reserved } from "../cognition/patrol.ts";
 import { inside, type Goal, type World } from "../contracts.ts";
 import { beijingDay, type Resource } from "../memory/action-ledger.ts";
@@ -15,7 +20,8 @@ export const campOwner = "00000000-0000-4000-8000-000000000000";
 const intervals = [30_000, 300_000, 1_800_000];
 
 const cabinPlacements = 57;
-const needsLighting = "等背包有未预留的火把或煤";
+const needsLighting = "空闲时复查可达的露天煤，也可等背包有未预留的火把或煤";
+const probes = new WeakMap<ShelterJob, number>();
 type Host = Pick<
   Scheduler,
   | "store"
@@ -275,6 +281,35 @@ export function torchOrder(host: Host, w: World) {
     : undefined;
 }
 
+// Never run pathfinding in a status, dialogue or handoff request. A failed
+// read spends no review and cannot be replayed as positive evidence.
+function lightingReady(host: Host, g: CampGoal, w: World, now: number) {
+  const job = g.shelter,
+    { adapter } = host;
+  if (
+    !adapter.observedPath ||
+    !adapter.siteConflict ||
+    !remaining(host, "coal")
+  )
+    return false;
+  const last = probes.get(job);
+  if (last !== undefined && now - last < 30_000) return false;
+  probes.set(job, now);
+  const budget = cabinNeeds(w.inventory, !!shelterTable(adapter, job.policy));
+  if (
+    budget.logs > remaining(host, "logs") ||
+    budget.placement > remaining(host, "placement") ||
+    budget.placement + budget.crafts + budget.logs + budget.coal >=
+      host.cfg.MAX_STEPS
+  )
+    return false;
+  const read = (block: string) =>
+    observeShelterMaterials(adapter, w, job.policy, [], [block], true).sources;
+  return (
+    !!read("coal_ore").coal_ore && (!budget.logs || !!read("oak_log").oak_log)
+  );
+}
+
 // Called only from the idle branch of the serialized scheduler. The caller
 // persists the new counters and queued state together before dispatch.
 export function beginReview(host: Host, w: World, now = Date.now()) {
@@ -282,7 +317,10 @@ export function beginReview(host: Host, w: World, now = Date.now()) {
   const g = registered(host);
   if (!g || !waitingForReview(host, g)) return;
   const time = reviewWindow(g.shelter, now, host.cfg.limits.review);
-  if (time.reason || eligible(host, g) || unavailable(host, g, w)) return;
+  if (time.reason || eligible(host, g)) return;
+  const reason = unavailable(host, g, w);
+  if (reason && (reason !== needsLighting || !lightingReady(host, g, w, now)))
+    return;
   g.shelter.review = {
     version: host.cfg.pilot!.version,
     at: now,
@@ -290,6 +328,9 @@ export function beginReview(host: Host, w: World, now = Date.now()) {
     today: time.today + 1,
     total: time.total + 1,
     automatic: true,
+    // The first survey after a site wait may also discover a lighting
+    // shortage. Keep the same bound through re-planning and manual resume.
+    surfaceCoal: true,
   };
   return g;
 }
@@ -372,7 +413,7 @@ export function campView(host: Host, w = host.adapter.snapshot()) {
   const seen =
     observation(j) +
     (nextAt && j.waiting === "lighting" && reason !== needsLighting
-      ? "复勘需要背包里有可用的火把或煤。"
+      ? "空闲时会复查可达的露天煤，背包有可用的火把或煤也能继续。"
       : "");
   const summary =
     "营地木屋" +

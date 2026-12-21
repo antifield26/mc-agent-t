@@ -46,7 +46,7 @@ final class GardenField {
     boolean within(ServerPlayer p) {
         return standing(p) && p.level() == level && PilotActions.inside(server, p.blockPosition());
     }
-    private boolean inside(BlockPos at) {
+    boolean inside(BlockPos at) {
         if (!(server instanceof DedicatedServer dedicated)) return false;
         BlockPos spawn = server.getRespawnData().pos();
         int radius = dedicated.spawnProtectionRadius();
@@ -71,14 +71,15 @@ final class GardenField {
     int age(BlockPos cell) {
         if (!level.hasChunkAt(cell)) return -1;
         var crop = level.getBlockState(cell);
-        return crop.is(Blocks.CARROTS) ? crop.getValue(CropBlock.AGE) : -1;
+        return crop.is(Blocks.CARROTS) || crop.is(Blocks.WHEAT) ? crop.getValue(CropBlock.AGE) : -1;
     }
     boolean unchanged(Plot p) {
         BlockPos cell = pos(p.at());
         if (!level.hasChunkAt(cell)) return true;
         if (p.stage().equals("bare"))
             return ground(cell).equals(p.soil()) && level.getBlockState(cell).isAir();
-        return ground(cell).equals("farmland") && age(cell) >= 0;
+        return ground(cell).equals("farmland") && age(cell) >= 0 &&
+            level.getBlockState(cell).is(p.wheat() ? Blocks.WHEAT : Blocks.CARROTS);
     }
     String check(Plot p) {
         BlockPos cell = pos(p.at());
@@ -86,7 +87,7 @@ final class GardenField {
         if (!level.getGameRules().get(GameRules.BLOCK_DROPS)) return "disabled";
         if (!level.hasChunkAt(cell)) return "unloaded";
         if (!unchanged(p)) return "changed";
-        if (p.stage().equals("bare") && !pilot.undisturbed(cell)) return "protected";
+        if ((p.stage().equals("bare") || p.wheat()) && !pilot.undisturbed(cell)) return "protected";
         if (!level.getBlockState(cell.above()).isAir() || !level.canSeeSky(cell.above())) return "covered";
         if (!watered(cell.below())) return "dry";
         if (!level.getEntities((Entity)null, new AABB(cell).expandTowards(0, 1, 0),
@@ -120,6 +121,7 @@ final class GardenField {
         stack.setDamageValue(wear);
         return stack;
     }
+    WheatField wheat;
     Stock stock(Inventory bag) {
         int room = 0, wear = -1, seeds = 0;
         ItemStack seed = reserve(CARROT);
@@ -133,7 +135,8 @@ final class GardenField {
             }
         }
         if (seeds > 2) return null;
-        return new Stock(seeds, wear, DeliveryLedger.count(bag, 36, CARROT), RationLedger.carried(bag), room);
+        return new Stock(seeds, wear, DeliveryLedger.count(bag, 36, CARROT), RationLedger.carried(bag), room,
+            wheat == null ? null : wheat.balance(bag));
     }
     private static int slot(Inventory bag, ItemStack item) {
         for (int i = 0; i < 36; ++i)
@@ -141,7 +144,8 @@ final class GardenField {
         throw new IllegalStateException("Missing reserved item");
     }
     boolean eligible(Plot plot, Terms t, Stock stock) {
-        if (stock == null || !stock.equals(t.before()) || t.used() >= ledger.limits().total()) return false;
+        if (plot.wheat() || stock == null || !stock.equals(t.before()) || t.used() >= ledger.limits().total()) return false;
+        if (stock.grain() != null && !ledger.matches(stock.grain())) return false;
         if (t.action().equals("plant")) return plot.stage().equals("bare") &&
             !ledger.opened(plot.at()) && stock.seeds() > 0 && stock.wear() >= 0 && stock.wear() < 2;
         return t.action().equals("harvest") && plot.stage().equals("growing") &&

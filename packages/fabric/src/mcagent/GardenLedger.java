@@ -18,10 +18,11 @@ import static mcagent.OrdersMod.status;
 
 /** Two fixed cells. Revocation never erases a harvest or frees a third location. */
 final class GardenLedger {
-    record Plot(int slot, UUID id, Point at, String soil, String stage, UUID owner, long time) {
-        Plot with(String next) { return new Plot(slot, id, at, soil, next, owner, time); }
+    record Plot(int slot, UUID id, Point at, String soil, String stage, UUID owner, long time, String crop) {
+        Plot with(String next) { return new Plot(slot, id, at, soil, next, owner, time, crop); }
+        boolean wheat() { return "wheat".equals(crop); }
     }
-    record Stock(int seeds, int wear, int carrots, int food, int room) {}
+    record Stock(int seeds, int wear, int carrots, int food, int room, Grain grain) {}
     record Terms(UUID id, UUID plot, Point at, Point workerAt, UUID workerSession,
                  String world, String version, String action, Stock before,
                  String day, int today, int used, long issuedAt, GardenBudget.Policy limits) {}
@@ -80,7 +81,7 @@ final class GardenLedger {
     }
     boolean blocked() {
         return failed || !Files.notExists(pending) ||
-            (book != null && ((!book.plots().isEmpty() && !book.center().equals(point(spawn.get()))) ||
+            (book != null && (((!book.plots().isEmpty() || !book.receipts().isEmpty()) && !book.center().equals(point(spawn.get()))) ||
                 !Files.isRegularFile(file) || !Files.isRegularFile(head)));
     }
     GardenBudget.Policy limits() { return GardenBudget.effective(config.gardenLimits()); }
@@ -112,26 +113,51 @@ final class GardenLedger {
     }
     private void validate(Book b) {
         require(b.marker() != null && config.world().equals(b.world()) && config.agent().equals(b.agent()) &&
-            b.version() != null && b.version().equals(config.pilotVersion()) && (b.plots().isEmpty() || point(spawn.get()).equals(b.center())) &&
-            b.plots().size() <= 2 && b.receipts().size() <= 4096 + 2);
+            b.version() != null && b.version().equals(config.pilotVersion()) && ((b.plots().isEmpty() && b.receipts().isEmpty()) || point(spawn.get()).equals(b.center())) &&
+            b.plots().size() <= 2 && b.receipts().size() <= 4096 + 1365 + 2 + 2 + 4096);
         var ids = new HashSet<UUID>();
         var cells = new HashSet<Point>();
         int n = 0;
         for (var p : b.plots()) {
             require(p.slot() == ++n && p.id() != null && ids.add(p.id()) && p.owner() != null &&
                 p.at() != null && cells.add(p.at()) && p.time() > 0 &&
+                (p.crop() == null || p.wheat() && p.owner().equals(b.marker()) && !"bare".equals(p.stage()) &&
+                    !"farmland".equals(p.soil())) &&
                 List.of("grass_block","dirt","farmland").contains(p.soil()) &&
                 List.of("bare","growing","paused","revoked").contains(p.stage()));
         }
         var opened = new HashSet<Point>();
+        var wheat = new HashSet<UUID>();
+        Grain prior = null;
         for (var r : b.receipts()) {
             Terms t = r.terms();
             Stock s = t.before(), a = r.after();
-            require(t.id() != null && ids.add(t.id()) && t.plot() != null && cells.contains(t.at()) &&
+            require(t.id() != null && ids.add(t.id()) && t.plot() != null && t.at() != null &&
                 t.workerSession() != null && t.workerAt() != null && t.world().equals(b.world()) &&
                 t.version().equals(b.version()) && t.issuedAt() > 0 && r.time() >= t.issuedAt() &&
                 r.proof() != null && ids.add(r.proof()) && r.agent().equals(b.agent()) &&
-                r.status().equals("verified") && r.age() == 0 && stock(s) && stock(a));
+                r.status().equals("verified") && stock(s) && stock(a));
+            if (Grain.action(t.action())) {
+                boolean sow = t.action().equals("sow"), reap = t.action().equals("reap");
+                int bread = t.action().equals("bread") ? 1 : 0;
+                require(s.grain() != null && s.grain().matches(prior) && s.food() < BreadBudget.TARGET &&
+                    t.limits() != null && (bread == 1 || t.today() < t.limits().daily()) &&
+                    s.grain().verifies(t.action(), r.gross(), a.grain()) && s.food() + bread == a.food() &&
+                    s.carrots() == a.carrots() && s.wear() == a.wear() && s.seeds() == a.seeds() &&
+                    a.room() == s.room() + 64 * (a.grain().slots() - s.grain().slots()) &&
+                    r.age() == (sow || reap ? 0 : -1));
+                if (sow || reap) {
+                    require(b.plots().stream().anyMatch(p -> p.wheat() && p.at().equals(t.at()) && p.id().equals(t.plot())));
+                    require(sow ? opened.add(t.at()) && wheat.add(t.plot()) : wheat.contains(t.plot()));
+                } else require(t.id().equals(t.plot()));
+                prior = a.grain();
+                continue;
+            }
+            require(cells.contains(t.at()) && r.age() == 0 &&
+                b.plots().stream().noneMatch(p -> p.wheat() && p.at().equals(t.at())));
+            if (s.grain() != null || a.grain() != null)
+                require(s.grain() != null && s.grain().matches(prior) &&
+                    a.grain() != null && a.grain().matches(s.grain()));
             if (t.action().equals("plant")) {
                 require(opened.add(t.at()) && r.gross() == 0 && s.wear() >= 0 && s.seeds() > 0 &&
                     s.wear() + 1 == a.wear() && s.seeds() - 1 == a.seeds() &&
@@ -144,18 +170,28 @@ final class GardenLedger {
                     s.carrots() + net == a.carrots() && s.food() + net == a.food() && s.room() - net == a.room());
             }
         }
-        for (var p : b.plots()) require(!"bare".equals(p.stage()) || !opened.contains(p.at()));
+        for (var p : b.plots()) {
+            require(!"bare".equals(p.stage()) || !opened.contains(p.at()));
+            if (p.wheat()) require(wheat.contains(p.id()));
+        }
         budget(b, System.currentTimeMillis());
     }
     private GardenBudget budget(Book b, long now) {
         var limit = new GardenBudget(now);
         for (Proof r : b.receipts()) {
             Terms t = r.terms();
-            limit.account(t.issuedAt(), t.day(), t.today(), t.used(), t.action().equals("harvest"), t.limits());
+            limit.account(t.issuedAt(), t.day(), t.today(), t.used(),
+                t.action().equals("harvest") || t.action().equals("reap"), t.limits(), t.action().equals("bread"));
         }
         return limit;
     }
     GardenBudget budget(long now) { return budget(book, now); }
+    boolean matches(Grain actual) {
+        if (actual == null || !actual.valid()) return false;
+        for (var p : book.receipts().reversed())
+            if (Grain.action(p.terms().action())) return actual.matches(p.after().grain());
+        return actual.matches(null);
+    }
     boolean opened(Point at) {
         return book.receipts().stream().anyMatch(p -> p.terms().at().equals(at) && p.terms().action().equals("plant"));
     }
@@ -173,8 +209,10 @@ final class GardenLedger {
         if (proof == null) prepare(plot);
         require(Files.isRegularFile(pending));
         var plots = new ArrayList<>(book.plots());
-        if (plot.slot() == plots.size() + 1) plots.add(plot);
-        else plots.set(plot.slot() - 1, plot);
+        if (plot != null) {
+            if (plot.slot() == plots.size() + 1) plots.add(plot);
+            else plots.set(plot.slot() - 1, plot);
+        }
         var receipts = new ArrayList<>(book.receipts());
         if (proof != null) receipts.add(proof);
         store(plots, receipts, book.marker(), true);

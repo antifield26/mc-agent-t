@@ -1,3 +1,5 @@
+import { WheatDuty } from "./wheat.ts";
+import { wheatAction } from "../cognition/grain.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { protectedSite } from "../cognition/assets.ts";
@@ -38,7 +40,7 @@ type Entry = {
   time: number;
   recovered: boolean;
 };
-type State = { pending?: GardenTerms; history: Entry[] };
+type State = { pending?: GardenTerms; ticket?: string; history: Entry[] };
 type Budget = { spent: number; since: number };
 const reason = {
   unloaded: "地块尚未加载",
@@ -55,6 +57,7 @@ const active = (p: Plot) => p.stage === "bare" || p.stage === "growing";
 export class Garden {
   private readonly h: Scheduler;
   private readonly key: string;
+  private readonly wheat: WheatDuty;
   private state: State;
   private abort = new AbortController();
   private writing = false;
@@ -63,6 +66,7 @@ export class Garden {
   private cooldown = 0;
   constructor(h: Scheduler) {
     this.h = h;
+    this.wheat = new WheatDuty(h);
     this.key = JSON.stringify(["camp.garden", h.cfg.world, h.cfg.MC_USERNAME]);
     this.state = h.store.get<State>(this.key, { history: [] });
   }
@@ -77,12 +81,24 @@ export class Garden {
       this.h.cfg.CAMP_GARDEN &&
       g &&
       !g.blocked &&
-      !isDeepStrictEqual(g.limits ?? defaultGarden, this.h.cfg.limits.garden)
+      (!isDeepStrictEqual(
+        g.limits ?? defaultGarden,
+        this.h.cfg.limits.garden,
+      ) ||
+        (this.h.cfg.CAMP_WHEAT &&
+          (!g.wheatTable ||
+            !g.limits ||
+            !this.h.cfg.pilot?.workstations.some(
+              (s) => s.block === "crafting_table" && same(s.at, g.wheatTable!),
+            ) ||
+            !inside(g.wheatTable, this.h.cfg.patrol?.supplyZone, "overworld"))))
     );
   }
   get held() {
     const g = this.h.session.gardenSample()?.garden;
-    return this.pending || !!g?.blocked || this.mismatch(g);
+    return (
+      this.pending || !!g?.blocked || !!g?.grainMismatch || this.mismatch(g)
+    );
   }
   private permit(sample: Presence | undefined, w: World) {
     const { cfg, store, skills, session, patrol, handoffs } = this.h;
@@ -93,6 +109,7 @@ export class Garden {
       sample.handoffBlocked ||
       !g ||
       g.blocked ||
+      g.grainMismatch ||
       this.mismatch(g) ||
       !sample.worker ||
       !sample.workerSession ||
@@ -131,7 +148,7 @@ export class Garden {
   // placement journals. A grant only exempts its own crop and farmland.
   private suitable(
     at: Pos,
-    stage: "bare" | "growing",
+    stage: "bare" | "growing" | "wild" | "wheat",
     sample: Presence,
     g: GardenSample,
   ) {
@@ -156,7 +173,10 @@ export class Garden {
     if (
       stage === "bare"
         ? !isAir(crop) || (ground !== "dirt" && ground !== "grass_block")
-        : ground !== "farmland" || crop !== "carrots"
+        : stage === "wild"
+          ? crop !== "short_grass" && crop !== "oak_log"
+          : ground !== "farmland" ||
+            crop !== (stage === "wheat" ? "wheat" : "carrots")
     )
       return false;
     const close = (p: Pos) =>
@@ -181,7 +201,10 @@ export class Garden {
       )
         return false;
     }
-    const registered = [at, ...g.plots.map((p) => p.at)];
+    const registered = [
+      ...(stage === "growing" ? [{ at, crop: undefined }] : []),
+      ...g.plots.filter((p) => p.stage === "growing"),
+    ];
     return !protectedSite(
       adapter,
       cfg.zone,
@@ -190,10 +213,10 @@ export class Garden {
       at,
       (p, name) =>
         registered.some(
-          (q) =>
+          ({ at: q, crop }) =>
             p.x === q.x &&
             p.z === q.z &&
-            ((name === "carrots" && p.y === q.y) ||
+            ((name === (crop ?? "carrots") && p.y === q.y) ||
               (name === "farmland" && p.y === q.y - 1)),
         ),
     );
@@ -297,6 +320,7 @@ export class Garden {
     b: Budget,
     sample = this.h.session.gardenSample(),
     now = Date.now(),
+    allowWheat = true,
   ): GardenPick | undefined {
     if (
       !sample?.garden ||
@@ -312,7 +336,7 @@ export class Garden {
     if (
       !g?.stock ||
       !supply ||
-      (!g.visit && !g.plots.some(active)) ||
+      (!g.visit && !g.plots.some(active) && !(cfg.CAMP_WHEAT && allowWheat)) ||
       !this.free()
     )
       return;
@@ -363,15 +387,27 @@ export class Garden {
           };
       }
     }
+    const grain = () =>
+      allowWheat && risk.short
+        ? this.wheat.choose(
+            w,
+            g,
+            view,
+            room,
+            (at, kind) => this.suitable(at, kind, sample, g),
+            now,
+          )
+        : undefined;
     if (
       disabled.includes("placeBlock") ||
       g.used >= this.h.cfg.limits.garden.total
     )
-      return;
+      return grain();
     const mature: GardenPick[] = [],
       fresh: GardenPick[] = [];
     for (const p of g.plots) {
       if (
+        p.crop ||
         (p.stage !== "bare" && p.stage !== "growing") ||
         p.condition !== "clear"
       )
@@ -408,7 +444,7 @@ export class Garden {
         yield: previous?.net ?? 0,
       });
     }
-    return rankPlots(mature) ?? rankPlots(fresh);
+    return rankPlots(mature) ?? rankPlots(fresh) ?? grain();
   }
 
   // The final fence supplies the actual session and terrain for this one
@@ -451,9 +487,15 @@ export class Garden {
       const g = sample?.garden;
       if (!sample?.workerSession || !g || g.blocked || !g.stock || this.pending)
         return false;
+      const id = randomUUID();
       const t: GardenTerms = {
-        id: randomUUID(),
-        plot: pick.id,
+        id,
+        plot:
+          pick.action === "sow"
+            ? randomUUID()
+            : wheatAction(pick.action) && pick.action !== "reap"
+              ? id
+              : pick.id,
         at: pick.at,
         workerAt: origin,
         workerSession: sample.workerSession,
@@ -467,11 +509,12 @@ export class Garden {
         ...(g.limits ? { limits: g.limits } : {}),
         issuedAt: Date.now(),
       };
-      this.save({ ...this.state, pending: t });
+      this.begin(t);
       this.writing = true;
       const raw = await bridge(cfg, "garden/work", t, signal);
       if (isDeepStrictEqual(raw, { status: "changed" })) {
         this.save({ history: this.state.history });
+        if (wheatAction(pick.action)) this.wheat.changed(pick);
         this.cooldown = Date.now() + 3000;
         return false;
       }
@@ -484,8 +527,57 @@ export class Garden {
     if (this.pending) this.retry = Date.now() + 2000;
     return false;
   }
+  private begin(t: GardenTerms) {
+    const { store } = this.h;
+    if (!wheatAction(t.action)) {
+      this.save({ ...this.state, pending: t });
+      return;
+    }
+    // Reserve the same clearing/log limits as construction. Commit both
+    // the action ticket and the recovery query before sending any request.
+    const requested =
+      t.action === "seed"
+        ? { clearing: 1 }
+        : t.action === "timber"
+          ? { logs: 1 }
+          : {};
+    const state: State = { history: this.state.history, pending: t };
+    store.ledger.begin(
+      this.key,
+      "garden." + t.action,
+      t,
+      requested,
+      (ticket) => {
+        if (
+          t.day !== beijingDay(Date.now()) ||
+          store.ledger.scope !== t.version
+        )
+          throw Error("菜圃授权或日期变化");
+        state.ticket = ticket;
+        store.set(this.key, state);
+      },
+    );
+    this.state = state;
+  }
   private save(state: State, entry?: Entry) {
     this.h.store.ledger.atomic(() => {
+      const { pending, ticket } = this.state;
+      if (pending && wheatAction(pending.action)) {
+        const ledger = this.h.store.ledger;
+        const [row, ...others] = ledger.pending(this.key);
+        if (
+          !ticket ||
+          !row ||
+          others.length ||
+          row.id !== ticket ||
+          row.kind !== "garden." + pending.action ||
+          row.scope !== pending.version ||
+          row.day !== pending.day ||
+          !isDeepStrictEqual(row.evidence, pending)
+        )
+          throw Error("菜圃预留与回执不符");
+        ledger.finish(ticket, entry ? undefined : 0);
+      }
       this.h.store.set(this.key, state);
       if (entry) this.h.store.log("garden.verified", entry);
     });
@@ -507,6 +599,8 @@ export class Garden {
       { history: [entry, ...this.state.history].slice(0, 8 * 64 + 2) },
       entry,
     );
+    this.h.session.invalidateGarden();
+    if (wheatAction(t.action)) this.wheat.verified(t.action, r.gross);
     return true;
   }
   tick() {
@@ -546,13 +640,16 @@ export class Garden {
       g?.plots.map((p) => ({
         slot: p.slot,
         stage: p.stage,
+        crop: p.crop,
         age: p.age,
         condition: p.condition,
         note:
           p.stage === "revoked"
             ? "已撤销"
             : p.stage === "paused"
-              ? "地块变化，等管理员重新指定"
+              ? p.crop
+                ? "地块变化，已停止作业"
+                : "地块变化，等管理员重新指定"
               : reason[p.condition] ||
                 (p.stage === "bare"
                   ? "待开垦"
@@ -569,17 +666,56 @@ export class Garden {
     const hoe = !!(bare && stock && stock.wear < 0);
     const last = this.state.history[0],
       harvest = this.state.history.find((e) => e.action === "harvest");
+    const bread = this.state.history.find((e) => e.action === "bread");
+    const wheatEnabled = this.h.cfg.CAMP_WHEAT;
+    const wheatReason =
+      wheatEnabled && stock && stock.food < 4 ? this.wheat.reason() : undefined;
     const parts: string[] = [];
-    if (mismatch) parts.push("菜圃两端额度不一致，暂停作业和递交。");
+    if (mismatch)
+      parts.push(
+        this.h.cfg.CAMP_WHEAT
+          ? "菜圃两端额度或工作台不一致，暂停作业和递交。"
+          : "菜圃两端额度不一致，暂停作业和递交。",
+      );
+    else if (g?.grainMismatch)
+      parts.push("小麦专用物资与账本不符，暂停作业和递交。");
     else if (this.held) parts.push("菜圃凭证待核，暂停作业和递交。");
     else if (!enabled) parts.push("这个营地没有启用菜圃。");
     else if (!g) parts.push("还没有核实游戏服的菜圃状态。");
     else {
-      if (!plots.length)
+      if (!plots.length && !wheatEnabled)
         parts.push(
           "还没有菜地。管理员可到水边对准空草方块、泥土或已有胡萝卜，用 /lofii 来看菜地。",
         );
-      for (const p of plots) parts.push("第 " + p.slot + " 格" + p.note + "。");
+      if (wheatEnabled) {
+        parts.push("已启用小麦自给，与胡萝卜共用两格。");
+        const b = stock?.grain;
+        if (b)
+          parts.push(
+            "自种小麦 " +
+              b.wheat +
+              "/3，种子 " +
+              b.seeds +
+              " 粒，" +
+              (b.hoe >= 0
+                ? "已有专用木锄"
+                : b.timber
+                  ? "已备一段橡木"
+                  : "尚无专用木锄") +
+              "。",
+          );
+        if (wheatReason) parts.push(wheatReason + "。");
+        if (
+          last?.action === "seed" &&
+          !last.gross &&
+          !wheatReason?.includes("没有掉种子")
+        )
+          parts.push("上次打草没有掉种子，已计一次清障。");
+      }
+      for (const p of plots)
+        parts.push(
+          "第 " + p.slot + " 格" + (p.crop ? "小麦" : "") + p.note + "。",
+        );
       if (bare && stock && (hoe || seeds)) {
         parts.push(
           "请管理员当面逐笔确认" +
@@ -607,7 +743,10 @@ export class Garden {
       connected: !!sample,
       limits,
       mismatch,
-      blocked: !!sample?.blocked || mismatch,
+      blocked: !!sample?.blocked || !!g?.grainMismatch || mismatch,
+      wheatEnabled,
+      wheatReason,
+      bread,
       pending: this.state.pending?.id,
       plots,
       day: g?.day,

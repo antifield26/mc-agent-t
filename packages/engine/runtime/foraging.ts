@@ -1,3 +1,5 @@
+import { wheatAction } from "../cognition/grain.ts";
+import { wheatSteps } from "./wheat.ts";
 import type { GardenPick } from "../cognition/garden.ts";
 import { berryRoute, visibleBerries } from "../cognition/foraging.ts";
 import { guideKey } from "../cognition/guide-path.ts";
@@ -116,7 +118,11 @@ export class Foraging {
         : "菜圃的成熟胡萝卜有安全近路，收后留一复种";
     }
     const decide = (reason?: string) => {
-      if (reason && result.source === "wait") result.reason = reason;
+      if (result.source === "wait" && crop && wheatAction(crop.action)) {
+        result.source = "garden";
+        result.reason = "缺少现成口粮，准备" + wheatSteps[crop.action];
+        result.distance = crop.cost;
+      } else if (reason && result.source === "wait") result.reason = reason;
       this.last = result;
       return result.source === "berries";
     };
@@ -175,6 +181,7 @@ export class Foraging {
       anchor,
       chestDistance,
       crop?.id,
+      crop?.action,
       crop?.cost,
     ]);
     if (

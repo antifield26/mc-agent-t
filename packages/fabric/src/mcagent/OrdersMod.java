@@ -94,7 +94,7 @@ public final class OrdersMod implements ModInitializer {
     record Settings(String token, int agentPort, int bridgePort, String agent, String world, String dimension,
                     Point at, String pilotVersion, RationLedger.Policy rations, String rationAnchor,
                     boolean campHandoff, boolean campGarden, GardenBudget.Policy gardenLimits,
-                    RestockLedger.Increase restockLimit) {}
+                    RestockLedger.Increase restockLimit, Point wheatTable) {}
 
     static boolean authenticated(ServerPlayer player) {
         return player != null && ((PlayerAuth) player).easyAuth$isAuthenticated();
@@ -263,6 +263,10 @@ public final class OrdersMod implements ModInitializer {
             if (raw.has("restockLimit") && (settings.at() == null || settings.restockLimit() == null ||
                 !JSON.toJsonTree(settings.restockLimit()).equals(raw.get("restockLimit"))))
                 throw new IllegalArgumentException("Invalid restock limit");
+            if (raw.has("wheatTable") && (!settings.campGarden() || settings.wheatTable() == null ||
+                !JSON.toJsonTree(settings.wheatTable()).equals(raw.get("wheatTable")) ||
+                !PilotActions.inside(server, GardenLedger.pos(settings.wheatTable()))))
+                throw new IllegalArgumentException("Invalid wheat workstation");
             if (raw.has("gardenLimits") && (!settings.campGarden() || settings.gardenLimits() == null ||
                 !JSON.toJsonTree(settings.gardenLimits()).equals(raw.get("gardenLimits"))))
                 throw new IllegalArgumentException("Invalid garden limits");

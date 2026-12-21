@@ -92,7 +92,12 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 | `limits`、`mismatch` | 当前上限及与服务端是否不一致。出现差异时暂停菜圃作业 |
 | `day`、`today`、`used` | 北京日期、当日及累计已收株数。缺少服务端观测时不推算余额 |
 | `stock`、`hoe`、`seeds` | 在线核实的库存、是否需要木锄与尚缺种用胡萝卜数。`stock.wear` 为专用木锄的已用耐久，-1 表示没有。`stock.seeds` 不计入口粮 |
-| `visiting`、`last`、`harvest`、`summary` | 看地邀请、最近确认的作业、最近实收和玩家可读摘要。收获保留毛数、净数与是否通过补查恢复 |
+| `visiting`、`last`、`harvest`、`summary` | 看地邀请、最近确认的作业、最近胡萝卜收获和玩家可读摘要。收获保留毛数、净数与是否通过补查恢复 |
+| `wheatEnabled`、`wheatReason`、`bread` | 小麦自给开关、缺粮时最近 30 秒的作业说明和上次做成面包的凭证摘要 |
+| `plots[].crop` | 小麦格为 `wheat`，缺省表示原胡萝卜格。两者共用固定位置、`today` 和 `used` |
+| `stock.grain` | 角色上线后可见。专用种子 `seeds`、自种小麦 `wheat`、专用原木 `timber`、木锄损耗 `hoe`（-1 表示没有）、普通木棍 `sticks`、普通面包 `bread` 与空格数 `slots` |
+
+小麦流程依次使用 `seed`、`timber`、`hoe`、`sow`、`reap` 和 `bread`。其中 `seed.gross` 可为零，仍计一次清障。`reap` 的 `gross` 表示含复种在内的种子数，每次另收一份小麦。`net` 只计入可食用口粮变化。已确认作业会使旧盘点失效，等待新观测期间不显示随身数。
 
 `POST /bridge/garden` 只供本机 Fabric 在玩家确认时核对范围、会话和落脚点。确认码和登记操作留在游戏线程。游戏服只接受受认证的私有 `/garden/work` 请求，按地块授权号、角色登录、位置、库存、当前用量与时限复查。`/garden/receipt` 只按完整原请求查凭证。玩家私信和模型分类 `garden_status` 只能查询，均不包含地块坐标或交付者身份。
 

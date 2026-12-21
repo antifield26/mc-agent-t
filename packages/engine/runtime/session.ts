@@ -43,6 +43,7 @@ export class GameSession {
   private last?: z.infer<typeof snapshot>;
   private checked = 0;
   private generation = 0;
+  private gardenRevision = 0;
   private emptySince?: number;
   private wanted = false;
   private worldReady = false;
@@ -89,6 +90,12 @@ export class GameSession {
   }
   players() {
     return this.fresh() ? this.last!.players : [];
+  }
+  // An acknowledged write invalidates even a presence request already
+  // in flight. Keep session identity intact while waiting for fresh stock.
+  invalidateGarden() {
+    this.gardenRevision++;
+    if (this.last) delete this.last.garden;
   }
   gardenSample() {
     return this.fresh() && this.last?.garden ? this.last : undefined;
@@ -189,7 +196,8 @@ export class GameSession {
   }
   private async poll() {
     try {
-      const generation = this.generation;
+      const generation = this.generation,
+        gardenRevision = this.gardenRevision;
       const signal = AbortSignal.any([
         this.controller.signal,
         AbortSignal.timeout(1500),
@@ -200,6 +208,7 @@ export class GameSession {
       signal.throwIfAborted();
       this.verifyWorld(data);
       if (generation !== this.generation) data.worker = false;
+      if (gardenRevision !== this.gardenRevision) delete data.garden;
       this.last = data;
       this.checked = Date.now();
       if (data.players.length) {

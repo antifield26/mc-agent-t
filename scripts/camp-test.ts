@@ -95,7 +95,7 @@ export async function runCamp(f: Fixture) {
             " minecraft:oak_leaves[persistent=true]",
         );
       }
-    grove.push("setblock -7 69 -14 minecraft:coal_ore");
+    if (!f.lighting) grove.push("setblock -7 69 -14 minecraft:coal_ore");
   }
   for (const line of [
     "gamerule minecraft:spawn_mobs false",
@@ -129,7 +129,8 @@ export async function runCamp(f: Fixture) {
         .items()
         .some((i) => i.name === "bread" && i.count === 4) &&
       (f.gather
-        ? worker.bot.blockAt(new Vec3(-7, 69, -14))?.name === "coal_ore"
+        ? worker.bot.blockAt(new Vec3(-7, 69, -14))?.name ===
+          (f.lighting ? "air" : "coal_ore")
         : worker.bot.inventory
             .items()
             .some((i) => i.name === "oak_log" && i.count === 15)),
@@ -236,8 +237,11 @@ export async function runCamp(f: Fixture) {
     );
     assert.equal(held.camp.review?.total, 1);
     assert.equal(held.camp.state, "paused");
-    assert.match(held.camp.reason!, f.handoff ? /等待下次复勘时间/ : /火把或煤/);
-    assert.equal(goal(held).shelter?.waiting,"lighting");
+    assert.match(
+      held.camp.reason!,
+      f.handoff ? /等待下次复勘时间/ : /火把或煤/,
+    );
+    assert.equal(goal(held).shelter?.waiting, "lighting");
     assert.equal(goal(held).steps, 0);
     assert.equal(held.pilot.resources.logs.total, 0);
     assert.equal(held.pilot.resources.placement.total, 0);
@@ -262,8 +266,14 @@ export async function runCamp(f: Fixture) {
         "Cabin torch retained through restart. Waiting for the original review deadline.",
       );
       await delay(Math.max(0, secondDeadline - Date.now() - 2000));
+    } else if (f.gather) {
+      command("setblock -7 69 -14 minecraft:coal_ore");
+      console.log(
+        "Exposed coal is now available. No supply or resume command.",
+      );
     } else command("give lofii torch 1");
-    console.log("One fixture torch supplied. No resume command.");
+    if (!f.gather)
+      console.log("One fixture torch supplied. No resume command.");
   }
   if (f.occupied) {
     const enter = async () => {
@@ -362,6 +372,8 @@ export async function runCamp(f: Fixture) {
   assert.equal(done.pilot.resources.torches.total, 1);
   assert.equal(done.pilot.resources.logs.total, f.gather ? 17 : 1);
   assert.equal(done.pilot.resources.coal.total, f.gather ? 1 : 0);
+  if (f.lighting && f.gather)
+    assert.equal(g.shelter!.review?.surfaceCoal, true);
   if (f.gather) {
     assert.equal(done.world.inventory.oak_planks, 2);
     assert.equal(done.world.inventory.torch, 3);

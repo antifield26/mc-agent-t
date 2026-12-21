@@ -38,6 +38,7 @@ export type ShelterProgress = {
   cleared: readonly Pos[];
   built: readonly { at: Pos; item: string }[];
   skippedSupply?: readonly Pos[];
+  surfaceCoal?: boolean;
 };
 
 const facings: DoorFacing[] = ["north", "east", "south", "west"];
@@ -323,6 +324,7 @@ function supply(
   origin: Pos,
   policy: ShelterPolicy,
   skip: readonly Pos[] = [],
+  surfaceCoal = false,
 ) {
   const excluded = [...skip];
   // Let a distant source use more of the same five-probe time budget.
@@ -332,6 +334,7 @@ function supply(
   let searchMs = attempts * sliceMs;
   const allowed = (at: Pos) =>
     (block === "oak_log" || roomToCollect(adapter, at)) &&
+    (!surfaceCoal || block !== "coal_ore" || exposedCoal(adapter, at)) &&
     !adapter.siteConflict?.(at, at);
   let timedOut: Pos | undefined;
   for (let attempt = 0; attempt < attempts && searchMs > 0; attempt++) {
@@ -355,17 +358,27 @@ function supply(
     excluded.push(at);
   }
 }
+// A lighting wake-up must not infer access from underground blocks in a
+// loaded chunk. Only a verified open column counts, even after re-planning.
+export function exposedCoal(adapter: MinecraftAdapter, at: Pos) {
+  if (adapter.blockAt(at) !== "coal_ore") return false;
+  for (let y = at.y + 1; y <= 319; y++)
+    if (!isAir(adapter.blockAt({ ...at, y }))) return false;
+  return true;
+}
 export function observeShelterMaterials(
   adapter: MinecraftAdapter,
   w: World,
   policy: ShelterPolicy,
   skippedSupply: readonly Pos[] = [],
   needed: readonly string[] = supplyBlocks,
+  surfaceCoal = false,
 ) {
   const sources = {} as Record<(typeof supplyBlocks)[number], Pos | null>;
   for (const block of supplyBlocks)
     sources[block] = needed.includes(block)
-      ? (supply(adapter, block, w.at, policy, skippedSupply) ?? null)
+      ? (supply(adapter, block, w.at, policy, skippedSupply, surfaceCoal) ??
+        null)
       : null;
   return { inventory: { ...w.inventory }, sources };
 }
@@ -613,7 +626,14 @@ export function nextShelterAction(
         return action({ id: "equipItem", args: { item: chosen } });
     }
     for (const block of blocks) {
-      const at = supply(adapter, block, w.at, policy, progress.skippedSupply);
+      const at = supply(
+        adapter,
+        block,
+        w.at,
+        policy,
+        progress.skippedSupply,
+        progress.surfaceCoal,
+      );
       if (at) return action({ id: "collectBlock", args: { at, block } });
     }
     throw new ShelterBlocked("materials", `授权采集点缺少 ${item} × ${count}`);

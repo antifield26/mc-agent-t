@@ -21,6 +21,12 @@ import mineflayer from "mineflayer";
 import { createServer as httpServer } from "node:http";
 import { Vec3 } from "vec3";
 import type { Goal } from "../packages/engine/contracts.ts";
+import {
+  runWheatTest,
+  wheatTable,
+  wheatLimits,
+  testMixedGarden,
+} from "./wheat-test.ts";
 import { runGardenTest } from "./garden-test.ts";
 import { runSupplyTest } from "./supply-test.ts";
 import { runCamp, pilotVersion, verifyCabinPlan } from "./camp-test.ts";
@@ -39,7 +45,9 @@ import {
 
 const dir = await mkdtemp(resolve("data/fabric/fixture-"));
 const camp = process.argv.includes("--camp");
-const garden = process.argv.includes("--garden");
+const wheat = process.argv.includes("--wheat");
+const mixed = process.argv.includes("--garden-upgrade");
+const garden = mixed || wheat || process.argv.includes("--garden");
 const handoff = garden || process.argv.includes("--handoff");
 const foraging = process.argv.includes("--foraging");
 const compare = foraging && process.argv.includes("--with-rations");
@@ -73,6 +81,7 @@ const upgradeV7 = process.argv.includes("--upgrade-v070");
 const upgradeV8 = process.argv.includes("--upgrade-v080");
 const cooperativeUpgrade = (
   [
+    { version: "0.17.0", revision: 12 },
     { version: "0.16.0", revision: 12 },
     { version: "0.15.0", revision: 12 },
     { version: "0.14.0", revision: 12 },
@@ -113,26 +122,28 @@ const upgradeShelter = process.argv.includes("--upgrade-v040");
 const upgradeRestock =
   upgradeShelter || process.argv.includes("--upgrade-v030");
 const upgrade =
+  mixed ||
   !!cooperativeUpgrade ||
   upgradePatrol ||
   upgradeRestock ||
   process.argv.includes("--upgrade");
 const currentRoot = resolve(".");
-const legacyVersion =
-  cooperativeUpgrade?.version ??
-  (upgradeV8
-    ? "0.8.0"
-    : upgradeV7
-      ? "0.7.0"
-      : upgradeV6
-        ? "0.6.0"
-        : upgradeV5
-          ? "0.5.0"
-          : upgradeShelter
-            ? "0.4.0"
-            : upgradeRestock
-              ? "0.3.0"
-              : "0.2.0");
+const legacyVersion = mixed
+  ? "0.17.0"
+  : (cooperativeUpgrade?.version ??
+    (upgradeV8
+      ? "0.8.0"
+      : upgradeV7
+        ? "0.7.0"
+        : upgradeV6
+          ? "0.6.0"
+          : upgradeV5
+            ? "0.5.0"
+            : upgradeShelter
+              ? "0.4.0"
+              : upgradeRestock
+                ? "0.3.0"
+                : "0.2.0"));
 const currentVersion = JSON.parse(await readFile("package.json", "utf8"))
   .version as string;
 const legacyJar = resolve(
@@ -190,6 +201,7 @@ await writeFile(
     ...(survival ? { rations: rationPolicy, rationAnchor } : {}),
     ...(compare ? { rations: rationPolicy } : {}),
     ...(garden ? { pilotVersion: "garden-test", campGarden: true } : {}),
+    ...(wheat ? { wheatTable, gardenLimits: wheatLimits } : {}),
     ...(camp ? { pilotVersion } : {}),
     ...(handoff ? { campHandoff: true } : {}),
     ...(pilotWorld ? { pilotVersion: "replica-v080" } : {}),
@@ -741,10 +753,79 @@ fixtureTest: try {
     );
   }
   if (!camp && (handoff || foraging)) {
-    const run = garden ? runGardenTest : runSupplyTest;
+    const run = wheat ? runWheatTest : garden ? runGardenTest : runSupplyTest;
     await run({
       env: agentEnv,
       care: process.argv.includes("--garden-care"),
+      upgradeCrops: mixed
+        ? async () => {
+            await stopFixture();
+            await testMixedGarden(
+              dir,
+              waitState,
+              command,
+              sendDelivery,
+              async (previous) => {
+                fixture = join(dir, previous ? "rollback" : "upgrade");
+                await copyFixtureState(dir, fixture);
+                agentRoot = previous ? legacyRoot : currentRoot;
+                agentEnv.CAMP_WHEAT = String(!previous);
+                const file = join(fixture, "config", "mc-agent-orders.json");
+                if (!previous)
+                  await writeFile(
+                    file,
+                    JSON.stringify({
+                      ...JSON.parse(await readFile(file, "utf8")),
+                      wheatTable,
+                    }),
+                  );
+                output = "";
+                server = startFabric(fixture, previous ? legacyJar : undefined);
+                end = once(server, "exit");
+                await until(
+                  () => output.includes("Done ("),
+                  "start mixed garden copy",
+                  150000,
+                );
+                const owner = await joinGame("TestOwner");
+                await authenticate(owner);
+                command("tp TestOwner 1.5 69 3.5");
+                if (!previous) {
+                  const observed = (x: number, z: number) =>
+                    owner.bot.blockAt(new Vec3(x, 69, z))?.name;
+                  await until(
+                    () =>
+                      !!observed(-3, -4) &&
+                      !!observed(7, -7) &&
+                      !!observed(-7, 7),
+                    "load garden chunks",
+                  );
+                  for (const line of [
+                    "random reset minecraft:blocks/short_grass 14 false false",
+                    "setblock -3 69 -4 minecraft:crafting_table",
+                    "fill -7 69 7 0 69 7 minecraft:short_grass",
+                    "fill 7 69 -7 7 72 -7 minecraft:oak_log",
+                    "setblock 7 73 -7 minecraft:oak_leaves[distance=1,persistent=false]",
+                  ])
+                    command(line);
+                  await until(
+                    () =>
+                      observed(-3, -4) === "crafting_table" &&
+                      observed(7, -7) === "oak_log" &&
+                      observed(-7, 7) === "short_grass",
+                    "load garden materials",
+                  );
+                }
+                await startAgent();
+                assert.equal(
+                  (await admin("health")).version,
+                  previous ? legacyVersion : currentVersion,
+                );
+                return stopFixture;
+              },
+            );
+          }
+        : undefined,
       expanded: process.argv.includes("--limits"),
       restartGame: async () => {
         await stopFixture();

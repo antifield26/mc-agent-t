@@ -9,8 +9,10 @@ with tempfile.TemporaryDirectory() as directory:
         "javac", "-encoding", "UTF-8", "-d", directory,
         ROOT / "packages/fabric/src/mcagent/BreadBudget.java",
         ROOT / "packages/fabric/src/mcagent/GardenBudget.java",
+        ROOT / "packages/fabric/src/mcagent/Grain.java",
+        ROOT / "tests/fabric/GrainTest.java",
         ROOT / "tests/fabric/GardenBudgetTest.java",
         ROOT / "tests/fabric/BreadBudgetTest.java",
     ], check=True)
-    for test in ("BreadBudgetTest", "GardenBudgetTest"):
+    for test in ("BreadBudgetTest", "GardenBudgetTest", "GrainTest"):
         subprocess.run(["java", "-ea", "-cp", directory, "mcagent." + test], check=True)

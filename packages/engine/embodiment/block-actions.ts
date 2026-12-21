@@ -17,7 +17,11 @@ import {
 // The item package exposes component deltas at runtime but its public type
 // omits them. Reject modified or uninspectable food on the 26.1.2 adapter.
 export function plainFood(item: Bot["heldItem"]) {
-  if (!item || !foods.includes(item.name)) return false;
+  return !!item && foods.includes(item.name) && plainStack(item);
+}
+
+export function plainStack(item: Bot["heldItem"]) {
+  if (!item) return false;
   const stack = item as typeof item & {
     components?: unknown[];
     removedComponents?: unknown[];

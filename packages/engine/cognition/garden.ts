@@ -1,5 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import {
+  grainActions,
+  grainBalance,
+  grainProof,
+  wheatAction,
+} from "./grain.ts";
 import { defaultGarden, gardenBudget } from "../limits.ts";
 import {
   distance,
@@ -32,6 +38,7 @@ const stock = z
     carrots: amount,
     food: amount,
     room: amount,
+    grain: grainBalance.optional(),
   })
   .refine((s) => s.carrots <= s.food && s.carrots + s.room <= 2304);
 const stage = z.enum(["bare", "growing"]);
@@ -55,6 +62,7 @@ const quota = {
   limits: gardenBudget.optional(),
 };
 const plot = z.strictObject({
+  crop: z.literal("wheat").optional(),
   slot: z.int().min(1).max(2),
   id: z.uuid(),
   at: position,
@@ -80,6 +88,8 @@ export const gardenSnapshot = z
       ...quota,
       plots: z.array(plot).max(2),
       stock: stock.optional(),
+      wheatTable: position.optional(),
+      grainMismatch: z.literal(true).optional(),
       visit: z.strictObject({ ...meeting, expires: stamp }).optional(),
     }),
   ])
@@ -91,6 +101,7 @@ export const gardenSnapshot = z
           (s.today <= defaultGarden.daily && s.used <= defaultGarden.total)) &&
         s.plots.every(
           (p, i) =>
+            !(p.crop && p.stage === "bare") &&
             p.slot === i + 1 &&
             !s.plots.slice(0, i).some((a) => a.id === p.id || same(a.at, p.at)),
         )),
@@ -109,7 +120,7 @@ const terms = z.strictObject({
   workerSession: z.uuid(),
   world: z.string().min(1),
   version: z.string().min(1),
-  action: z.enum(["plant", "harvest"]),
+  action: z.enum(["plant", "harvest", ...grainActions]),
   before: stock,
   issuedAt: stamp,
 });
@@ -121,7 +132,7 @@ const proof = z.strictObject({
   agent: z.string().min(1),
   gross: z.int().min(0).max(5),
   after: stock,
-  age: z.literal(0),
+  age: z.union([z.literal(0), z.literal(-1)]),
   time: stamp,
 });
 
@@ -145,10 +156,44 @@ export function gardenProof(
     r.time > now + 1000 ||
     t.day !== beijingDay(t.issuedAt) ||
     t.today > t.used ||
-    t.used >= cap.total ||
+    (t.action !== "bread" && t.used >= cap.total) ||
     (!t.limits && t.today > defaultGarden.daily) ||
     t.at.y !== t.workerAt.y ||
     guideCost(t.at, t.workerAt) !== 1
+  )
+    return;
+  if (wheatAction(t.action)) {
+    const crop = t.action === "sow" || t.action === "reap";
+    const bread = Number(t.action === "bread");
+    if (
+      !b.grain ||
+      !a.grain ||
+      !t.limits ||
+      b.food >= 4 ||
+      (t.action !== "bread" && t.today >= cap.daily) ||
+      crop === (t.id === t.plot) ||
+      r.age !== (crop ? 0 : -1) ||
+      !grainProof(t.action, r.gross, b.grain, a.grain) ||
+      a.seeds !== b.seeds ||
+      a.wear !== b.wear ||
+      a.carrots !== b.carrots ||
+      a.food !== b.food + bread ||
+      a.room !== b.room + 64 * (a.grain.slots - b.grain.slots)
+    )
+      return;
+    return r;
+  }
+  if (
+    r.age !== 0 ||
+    !!b.grain !== !!a.grain ||
+    (b.grain &&
+      a.grain &&
+      (b.grain.seeds !== a.grain.seeds ||
+        b.grain.hoe !== a.grain.hoe ||
+        b.grain.wheat !== a.grain.wheat ||
+        b.grain.timber !== a.grain.timber ||
+        b.grain.sticks !== a.grain.sticks ||
+        b.grain.bread !== a.grain.bread))
   )
     return;
   if (t.action === "plant") {
@@ -187,13 +232,20 @@ export function matchesStock(w: World, s: GardenSample) {
     b.food === foodStock(w) &&
     b.carrots === edibleCount(w, "carrot") &&
     b.carrots + b.seeds <= (w.inventory.carrot ?? 0) &&
-    (b.wear < 0 || (w.inventory.wooden_hoe ?? 0) > 0)
+    Number(b.wear >= 0) + Number((b.grain?.hoe ?? -1) >= 0) <=
+      (w.inventory.wooden_hoe ?? 0) &&
+    (!b.grain ||
+      (b.grain.bread === edibleCount(w, "bread") &&
+        b.grain.sticks <= (w.inventory.stick ?? 0) &&
+        b.grain.wheat <= (w.inventory.wheat ?? 0) &&
+        b.grain.seeds <= (w.inventory.wheat_seeds ?? 0) &&
+        b.grain.timber <= (w.inventory.oak_log ?? 0)))
   );
 }
 
 export type GardenPick = {
   id: string;
-  action: "visit" | "harvest" | "plant";
+  action: "visit" | GardenTerms["action"];
   at: Pos;
   path: Pos[];
   cost: number;

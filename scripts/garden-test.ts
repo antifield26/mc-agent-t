@@ -5,12 +5,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Vec3 } from "vec3";
 import { ask, hold, offer, type SupplyFixture } from "./supply-test.ts";
 import { fixturePatrol } from "./patrol-test.ts";
+import { wheatTable } from "./wheat-test.ts";
 import type { Pos } from "../packages/engine/contracts.ts";
 
-type GardenFixture = SupplyFixture & {
+export type GardenFixture = SupplyFixture & {
   env: NodeJS.ProcessEnv;
   care: boolean;
   expanded: boolean;
+  upgradeCrops?: () => Promise<void>;
   restartGame: () => Promise<SupplyFixture["owner"]>;
   admin: (path: string) => Promise<unknown>;
 };
@@ -47,6 +49,9 @@ export async function runGardenTest(f: GardenFixture) {
     version: "garden-test",
     world: "fixture",
     center,
+    ...(f.upgradeCrops
+      ? { workstations: [{ block: "crafting_table", at: wheatTable }] }
+      : {}),
   });
   env.PATROL_POLICY = JSON.stringify({
     ...fixturePatrol,
@@ -207,6 +212,7 @@ export async function runGardenTest(f: GardenFixture) {
       age: age(),
     }),
   );
+  if (f.upgradeCrops) return f.upgradeCrops();
   const second = cell.offset(-1, 0, 1);
   await look(second, true);
   await register(true);

@@ -118,6 +118,7 @@ export type ShelterJob = {
     today: number;
     total: number;
     automatic: boolean;
+    surfaceCoal?: boolean;
   };
   retryAt?: number;
   rejectedSites: string[];

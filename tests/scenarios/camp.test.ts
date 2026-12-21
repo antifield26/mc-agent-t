@@ -462,6 +462,25 @@ test.each([
   },
 );
 
+test("the first site review cannot use covered coal to bypass the lighting wait", async () => {
+  const f = fixture(),
+    { adapter, db, g, j } = f;
+  try {
+    adapter.world.inventory = { bread: 4, oak_log: 17 };
+    const ore = p(-8, -7);
+    adapter.set(ore, "coal_ore");
+    adapter.set({ ...ore, y: 100 }, "stone");
+    adapter.events.emit("ready");
+    await vi.waitFor(() => expect(j.waiting).toBe("lighting"));
+    expect(j.review).toMatchObject({ surfaceCoal: true, total: 1 });
+    expect(g.steps).toBe(0);
+    expect(adapter.blockAt(ore)).toBe("coal_ore");
+    expect(db.ledger.usage("coal").total).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
 async function lightingWait() {
   const f = fixture();
   f.adapter.world.inventory = { bread: 4, oak_log: 17 };
@@ -1048,6 +1067,77 @@ test("expanded site reviews keep both the waiting period and the previous job co
     j.review.total = 36;
     expect(reviewWindow(j, now + 86400000, caps).reason).toMatch(/已用完/);
     expect(reviewWindow(j, now).reason).toMatch(/已用完/);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a reachable exposed coal seam can wake the original order, never from a view or a stale path", async () => {
+  const f = await lightingWait(),
+    { s, j, g, adapter, db } = f;
+  try {
+    const ore = p(-8, -7);
+    adapter.set(ore, "coal_ore");
+    const observe = vi
+      .fn<() => string | undefined>()
+      .mockReturnValue(undefined);
+    s.adapter.observedPath = observe;
+    const when = campView(s).review!.nextAt!;
+    expect(campNeedsTorch(s, adapter.snapshot())).toBe(true);
+    const probe = (time: number) => beginReview(s, adapter.snapshot(), time);
+    expect(probe(when - 1)).toBeUndefined();
+    expect(observe).not.toHaveBeenCalled();
+    expect(probe(when)).toBeUndefined();
+    expect(observe).toHaveBeenCalledTimes(1);
+    observe.mockReturnValue("[]");
+    expect(probe(when + 29999)).toBeUndefined();
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(j.review?.total).toBe(1);
+    expect(probe(when + 30000)).toBe(g);
+    expect(j.review).toMatchObject({ total: 2, surfaceCoal: true });
+    expect(db.ledger.usage("coal").total).toBe(0);
+    expect(adapter.blockAt(ore)).toBe("coal_ore");
+    expect(db.ledger.pending()).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each([
+  "no proof",
+  "protected",
+  "outside",
+  "covered",
+  "no quota",
+  "offline",
+  "manual pause",
+  "danger",
+  "missing wood",
+])("no coal recovery for %s", async (condition) => {
+  const f = await lightingWait(),
+    { s, j, adapter, db, g } = f;
+  try {
+    const ore = condition === "outside" ? p(-12, -7) : p(-8, -7);
+    adapter.set(ore, "coal_ore");
+    const when = campView(s).review!.nextAt!;
+    if (condition !== "no proof") s.adapter.observedPath = () => "[]";
+    if (condition === "covered") adapter.set({ ...ore, y: 100 }, "stone");
+    if (condition === "protected") s.adapter.siteConflict = () => "protected";
+    if (condition === "no quota")
+      db.ledger.finish(
+        db.ledger.begin(
+          "prior",
+          "skill",
+          {},
+          { coal: db.ledger.remaining("coal") },
+        ),
+      );
+    if (condition === "offline") s.session.allowed = () => false;
+    if (condition === "manual pause") s.control(g.id, "pause");
+    if (condition === "danger") adapter.world.danger = true;
+    if (condition === "missing wood") adapter.world.inventory.oak_log = 0;
+    expect(beginReview(s, adapter.snapshot(), when)).toBeUndefined();
+    expect(j.review?.total).toBe(1);
   } finally {
     await f.close();
   }

@@ -23,7 +23,7 @@ import static mcagent.GardenLedger.*;
 import static mcagent.OrdersMod.*;
 
 /** A visit has no planting authority. Only a literal, in-person command pair
- * can create a grant. Both codes and unconfirmed visits die with the session. */
+ * can create a carrot grant. Both codes and unconfirmed visits die with the session. */
 final class CampGarden {
     private static final Pattern COMMAND = Pattern.compile("(来看菜地|开垦菜地|托管菜地|确认菜地|撤销菜地|取消菜地).*");
     private static final String CHANGED = "现场或授权已变化，请靠近我，重新对准同一格发起。";
@@ -60,6 +60,8 @@ final class CampGarden {
         this.review = review;
         ledger = new GardenLedger(config, () -> server.getRespawnData().pos());
         field = new GardenField(server, ledger, pilot);
+        if (config.wheatTable() != null && ledger.enabled())
+            field.wheat = new WheatField(server, config, ledger, field, pilot, this::protects);
     }
     private ServerPlayer worker() { return server.getPlayerList().getPlayerByName(config.agent()); }
     private static void tell(ServerPlayer p, String message) {
@@ -81,13 +83,14 @@ final class CampGarden {
         int slot = ledger.plots().size()+1;
         for (var plot : ledger.plots()) {
             if (!plot.at().equals(point(at))) continue;
+            if (plot.wheat()) return null;
             if (!plot.stage().equals("revoked") && !plot.stage().equals("paused"))
                 return action.equals("来看菜地") && field.check(plot).equals("clear") ? plot : null;
             slot = plot.slot();
         }
         if (slot > 2) return null;
         Plot plot = new Plot(slot, UUID.randomUUID(), point(at), ground, bare ? "bare" : "growing",
-            p.getUUID(), System.currentTimeMillis());
+            p.getUUID(), System.currentTimeMillis(), null);
         return field.check(plot).equals("clear") ? plot : null;
     }
     private boolean matches(ServerPlayer p, Offer offer) {
@@ -241,9 +244,11 @@ final class CampGarden {
             result.addProperty("today", limit.today());
             result.addProperty("used", limit.used());
             result.add("limits", JSON.toJsonTree(ledger.limits()));
+            if (config.wheatTable() != null) result.add("wheatTable", JSON.toJsonTree(config.wheatTable()));
             var plots = new JsonArray();
             for (var plot : ledger.plots()) {
                 var entry = new JsonObject();
+                if (plot.wheat()) entry.addProperty("crop", plot.crop());
                 entry.addProperty("slot", plot.slot());
                 entry.addProperty("id", plot.id().toString());
                 entry.add("at", JSON.toJsonTree(plot.at()));
@@ -255,7 +260,11 @@ final class CampGarden {
             result.add("plots", plots);
             if (authenticated(w)) {
                 var stock = field.stock(w.getInventory());
-                if (stock != null) result.add("stock", JSON.toJsonTree(stock));
+                if (stock != null) {
+                    if (field.wheat != null && !ledger.matches(stock.grain()))
+                        result.addProperty("grainMismatch", true);
+                    result.add("stock", JSON.toJsonTree(stock));
+                }
             }
             if (currentVisit() != null) result.add("visit", JSON.toJsonTree(visit));
         } catch (Exception e) { ledger.fail(e); }
@@ -305,13 +314,21 @@ final class CampGarden {
             var limit = ledger.budget(now);
             Plot plot = ledger.find(t.plot());
             var w = worker();
-            if (plot == null || !plot.at().equals(t.at()) || now < t.issuedAt() || now-t.issuedAt() > 5000 ||
+            if (w == null || !authenticated(w) || now < t.issuedAt() || now-t.issuedAt() > 5000 ||
                 !BreadBudget.date(t.issuedAt()).equals(limit.day) || !limit.day.toString().equals(t.day()) ||
                 !ledger.limits().equals(GardenBudget.effective(t.limits())) ||
                 limit.used() != t.used() || limit.today() != t.today() ||
-                !field.ready(w, plot) || !point(w.blockPosition()).equals(t.workerAt()) ||
+                !point(w.blockPosition()).equals(t.workerAt()) ||
                 !session.apply(w).equals(t.workerSession()) ||
-                server.getPlayerList().getPlayers().stream().noneMatch(p -> p != w && authenticated(p)) ||
+                server.getPlayerList().getPlayers().stream().noneMatch(p -> p != w && authenticated(p))) return status("changed");
+            if (Grain.action(t.action())) {
+                if (field.wheat == null || currentVisit() != null || offers.values().stream().anyMatch(o -> !o.expired()))
+                    return status("changed");
+                var response = field.wheat.process(w, t);
+                if (response.has("proof") && (t.action().equals("sow") || t.action().equals("reap"))) ages.put(t.plot(), 0);
+                return response;
+            }
+            if (plot == null || !plot.at().equals(t.at()) || !field.ready(w, plot) ||
                 !field.eligible(plot, t, field.stock(w.getInventory()))) return status("changed");
             ledger.prepare(t);
             Proof proof = field.work(w, t, config.agent());
