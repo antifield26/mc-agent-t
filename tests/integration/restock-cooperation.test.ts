@@ -735,6 +735,41 @@ test("a failed local settlement keeps the original attempt and only attributes i
   ).toBe(1);
 });
 
+test.each(["exhausted", "target", "deposits"] as const)(
+  "restock keeps the verified server ceiling at %s across polls and reload",
+  async (reason) => {
+    const f = setup();
+    f.scheduler.cfg.limits.restock = { rule: f.rule, base: 20, total: 80 };
+    f.world.limit = 80;
+    f.world.used = reason === "exhausted" ? 80 : 20;
+    f.world.stock = reason === "target" ? 3 : 0;
+    if (reason === "deposits") {
+      const ledger = f.db.ledger;
+      ledger.activate("example", {}, { deposits: { daily: 1, total: 2 } });
+      ledger.finish(ledger.begin("other", "skill", {}, { deposits: 1 }), 1);
+    }
+    const saved = f.db.get<Record<string, unknown>>("restock.rule", {});
+    f.db.set("restock.rule", { ...saved, used: f.world.used });
+    for (const ms of [0, 4000]) {
+      await f.restore();
+      await f.dispatch(ms);
+      const view = f.service.view();
+      expect(view).toMatchObject({
+        rule: { id: f.rule, used: f.world.used, serverLimit: 80, limit: 80 },
+        stock: f.world.stock,
+        batch: null,
+      });
+      const events = vi.fn();
+      f.db.events.on("change", events);
+      await f.dispatch(ms + 2000);
+      f.db.events.off("change", events);
+      expect(f.service.view()).toEqual(view);
+      expect(events).not.toHaveBeenCalledWith("restock");
+    }
+    expect(f.receipts.size).toBe(0);
+  },
+);
+
 test("only the existing rule, base and server ceiling can spend the increase", async () => {
   const f = setup();
   f.scheduler.cfg.limits.restock = { rule: f.rule, base: 20, total: 80 };

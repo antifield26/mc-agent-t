@@ -56,7 +56,8 @@ const overview = z.object({
   accessible: z.boolean().optional(),
 });
 type Observation = z.infer<typeof overview>;
-const ready = z.object({
+// Keep the server's ceiling when narrowing a report to a usable stock count.
+const ready = overview.extend({
   status: z.literal("active"),
   used: z.int().nonnegative(),
   pending: z.literal(false),
@@ -252,6 +253,7 @@ export class Restocking {
       return "正在核实原批次的入箱回执，请等本次入箱结清后再约分工。";
     const observed = await this.observe(rule, this.requests.signal);
     if (!observed) return "还不能核实共用箱的实数和授权，暂时无法约定分工。";
+    this.update(observed);
     const players = await this.participants(this.requests.signal);
     if (
       !players.some(
@@ -608,12 +610,14 @@ export class Restocking {
       current?.state === "running"
     )
       return;
-    if (!observed || this.engine.stopped || g?.emergencyHold) return;
+    if (!observed) return;
+    // Publish stock and its reason together, once per change.
+    if (this.engine.stopped || g?.emergencyHold) return this.update(observed);
     if (g) {
       const review = this.engine.skills.reviewInterrupted(g.id);
       if (review) {
         this.state(g, "paused", review);
-        return;
+        return this.update(observed);
       }
     }
     if (observed.stock >= rule.target || this.remaining(rule, observed) === 0) {
@@ -634,7 +638,8 @@ export class Restocking {
       );
       return;
     }
-    if (!g && !rule.replenishing && observed.stock >= rule.threshold) return;
+    if (!g && !rule.replenishing && observed.stock >= rule.threshold)
+      return this.update(observed);
     if (this.engine.store.ledger.remaining("deposits") === 0) {
       if (g) this.state(g, "paused", waiting.deposits);
       this.update(observed, waiting.deposits);
@@ -648,6 +653,7 @@ export class Restocking {
       this.update(observed, "等待任务队列腾出空间");
       return;
     }
+    this.update(observed);
     const batch = g ?? this.enqueue(rule, observed.stock);
     const held = this.heldByOthers(batch);
     const available = Math.max(0, observed.carried - held);
@@ -768,7 +774,6 @@ export class Restocking {
       }
       this.cooperation.presence(round, players, Date.now());
     }
-    this.update(observed);
     return active.data;
   }
 
@@ -929,6 +934,7 @@ export class Restocking {
           this.state(g, "paused", this.note || waiting.review);
           return;
         }
+        this.update(observed);
         const world = this.engine.adapter.snapshot();
         const held = this.heldByOthers(g);
         const next = this.plan(rule, g, observed, world, held);
