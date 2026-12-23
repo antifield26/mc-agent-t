@@ -1,0 +1,1568 @@
+{
+  "version": "0.19.0",
+  "candidate": "c1586f088747d265f94928a847fa38b0dbb6a499",
+  "date": "2026-12-23",
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.19.0.tar.gz",
+      "sha256": "acb511610391ac12f0e528d068a4956456235798e666d1beb8ab7b3d5363d8db"
+    },
+    {
+      "file": "mc-agent-orders-0.19.0.jar",
+      "sha256": "dd8429b8ace8360ec8222c6311ac2aee9759d9e5435db1895c0ca907362d5108"
+    }
+  ],
+  "manifestSha256": "c818d2c21728cc88d5fa09674c37d8d5da76cbf6dc0141dbab6f756a7b20f9eb",
+  "platform": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25
+  },
+  "build": {
+    "pnpm": "10.34.9",
+    "checks": [
+      "frozen-offline-install",
+      "docs",
+      "typecheck",
+      "lint",
+      "vitest",
+      "escape",
+      "foraging",
+      "garden",
+      "limits",
+      "rations",
+      "build",
+      "operations"
+    ],
+    "windows": {
+      "node": "v26.13.1",
+      "python": "3.15.2",
+      "unit": 816,
+      "ops": 5,
+      "opsSkipped": 29
+    },
+    "linuxArm64": {
+      "node": "v26.14.0",
+      "python": "3.13.5",
+      "unit": 816,
+      "ops": 34
+    },
+    "candidateMarkdown": {
+      "files": 44,
+      "localLinks": 388
+    },
+    "previousReleaseChecks": [
+      "0.6.0",
+      "0.7.0",
+      "0.8.0",
+      "0.9.0",
+      "0.9.1",
+      "0.10.0",
+      "0.10.1",
+      "0.11.0",
+      "0.11.1",
+      "0.12.0",
+      "0.13.0",
+      "0.14.0",
+      "0.15.0",
+      "0.16.0",
+      "0.17.0",
+      "0.18.0"
+    ],
+    "sourceFiles": 260,
+    "sourceBytes": 2681326,
+    "jarEntries": 37,
+    "identicalReleaseFiles": 5,
+    "byteIdenticalWindowsAndArm64": {
+      "dist": 75,
+      "apps/dashboard/dist": 3
+    }
+  },
+  "isolatedTagTest": {
+    "oneByteChangeRefusedBeforeAnyWrite": true,
+    "installedMissingChecksumOnly": true,
+    "preservedExistingFilesAndTimestamps": true
+  },
+  "referenceChecks": {
+    "bothPlatforms": [
+      {
+        "seed": 130014,
+        "cases": 6000,
+        "fullyEscaped": 2344,
+        "partialOnly": 2752,
+        "noExit": 904,
+        "knownFirst": 2447,
+        "hotOrigin": 1096,
+        "secondThreat": 1988
+      },
+      {
+        "seed": 150014,
+        "samples": 3000,
+        "reachable": 2048,
+        "reused": 1068,
+        "detours": 697
+      },
+      {
+        "seed": 160017,
+        "samples": 4000,
+        "reachable": 689,
+        "visits": 301,
+        "detours": 420
+      },
+      {
+        "seed": 170019,
+        "resources": 11,
+        "transitions": 6000,
+        "denied": 1900,
+        "rolledBack": 257,
+        "settled": 1286,
+        "withPriorDayHolds": 927
+      }
+    ],
+    "farm": {
+      "javaVsTypescript": 93708,
+      "secondsPerDay": 86400,
+      "maxScheduledSeconds": 4800,
+      "attemptSecondsPerWindow": 5,
+      "windows": 4
+    },
+    "extraWindowsQuotaRuns": {
+      "randomLimitRuns": 12,
+      "mixedLimitRuns": 12,
+      "seeds": [
+        2409091136,
+        3075158993,
+        3747205732,
+        130264057,
+        814268560,
+        1504251945,
+        2200214212,
+        2902155361,
+        3610075392,
+        29007009,
+        748884804,
+        1474741481,
+        2206577040,
+        2944391481,
+        3688184804,
+        142989713,
+        898740800,
+        1660470769,
+        2428179620,
+        3201867353,
+        3981533968,
+        472212169,
+        1263836548,
+        2061439809
+      ],
+      "transitions": 144000,
+      "denied": 45443,
+      "rolledBack": 6474,
+      "settled": 31085,
+      "withPriorDayHolds": 24113
+    }
+  },
+  "quotaCrashTests": [
+    {
+      "platform": "win32",
+      "arch": "x64",
+      "regression": "quota-crash",
+      "breakpoints": 4,
+      "resources": 11,
+      "reopened": 5,
+      "verified": true
+    },
+    {
+      "platform": "linux",
+      "arch": "arm64",
+      "regression": "quota-crash",
+      "breakpoints": 4,
+      "resources": 11,
+      "reopened": 5,
+      "verified": true
+    }
+  ],
+  "readme": {
+    "mode": "mock",
+    "defaultFarm": false,
+    "anonymousFarm": 401,
+    "anonymousLimits": 401,
+    "model": {
+      "calls": 48,
+      "tokens": 100000
+    },
+    "taskBudget": {
+      "maxSteps": 400,
+      "timeoutMs": 900000
+    },
+    "version": "0.19.0",
+    "anonymousGarden": 401,
+    "defaultWheat": false,
+    "defaultGarden": false,
+    "anonymousCamp": 401,
+    "anonymousSupplies": 401,
+    "defaultReview": false,
+    "defaultHandoff": false,
+    "task": "succeeded",
+    "logs": 8
+  },
+  "verification": {
+    "excludedPriorCandidate": "early meal assertion before asynchronous adapter completion",
+    "delayedMealAndExitReasonTests": 3,
+    "consecutivePasses": 5,
+    "previousBuildExcluded": {
+      "initialFailures": [
+        "legacy movement timeout",
+        "single cabin entrance was missed during a cold search"
+      ],
+      "additionalReproductions": [
+        "blocked corner",
+        "worker logout without an agent process left a connection until expiry"
+      ],
+      "remedies": [
+        "check support and recenter within the occupied cell",
+        "retry a timed out sole entrance within remaining shared budget",
+        "disconnect the bound connection on authentication loss"
+      ],
+      "twoWindowTrial": "second opening closed after a stale or changed observation with zero steps; not counted as a pass"
+    },
+    "additionalObservationRejected": "null player count during unpause, before first action. The revised observer requires an active login with zero steps, no new receipts and no skill events, then an observed zero before work."
+  },
+  "dashboard": {
+    "browser": "Chrome",
+    "viewports": [
+      "desktop",
+      "390 CSS pixels"
+    ],
+    "data": "synthetic",
+    "assetsIdenticalToCandidate": true,
+    "pauseAndResume": true,
+    "retainedResult": true
+  },
+  "preflight": {
+    "previousRelease": "0.18.0",
+    "mockSchedulerStartsOnCopy": 2,
+    "unchangedLedgerTables": 16,
+    "unchangedSettings": 12,
+    "integrity": "ok",
+    "schema": [
+      12,
+      12
+    ],
+    "configurationReversal": "byte-identical synthetic pair",
+    "overlayOnly": [
+      "CAMP_FARM_SHIFT",
+      "farmShift"
+    ],
+    "snapshotSimulation": {
+      "input": "stopped world snapshot, isolated routing simulation",
+      "assumptions": [
+        "synthetic solo session",
+        "safe conditions",
+        "two misses then a seed",
+        "maturation",
+        "day rollover"
+      ],
+      "clearings": 3,
+      "logs": 1,
+      "beds": 2,
+      "harvested": 12,
+      "loaves": 4,
+      "pantryHeld": true,
+      "productionGameWrites": 0
+    },
+    "sourceFilesMatched": 260,
+    "schedulerOnCopy": {
+      "simulation": true,
+      "isolated": true,
+      "realIdleSample": true,
+      "originalDataCopied": true,
+      "retainedPausedOrder": true,
+      "authorizationMatched": true,
+      "attempts": 1,
+      "deadlineMs": 1200000,
+      "gameActions": 0,
+      "noOrdinaryWork": true,
+      "pausedAcrossRestart": true,
+      "lateResumeWithoutLogin": true,
+      "preservedOriginalRecords": true
+    }
+  },
+  "isolated": {
+    "windows": {
+      "passed": 71,
+      "cases": [
+        "farm",
+        "farm-logout",
+        "corner",
+        "farm-join",
+        "farm-danger",
+        "farm-deadline",
+        "farm-loss",
+        "farm-watchdog",
+        "upgrade-v0180",
+        "wheat-duty",
+        "camp-coal",
+        "wheat",
+        "garden-upgrade",
+        "upgrade-v0170",
+        "limits",
+        "upgrade-v0160",
+        "garden",
+        "garden-care",
+        "upgrade-v0150",
+        "refill",
+        "camp-handoff",
+        "camp-occupied",
+        "camp-light",
+        "cooperation",
+        "survival",
+        "camp-supply",
+        "handoff-model",
+        "legacy",
+        "foraging",
+        "food-choice",
+        "handoff",
+        "camp-tool",
+        "upgrade-v0140",
+        "route-memory",
+        "camp-cursor",
+        "pilot",
+        "shelter-rollback",
+        "camp",
+        "upgrade-v0130",
+        "session",
+        "shelter",
+        "protected-survival",
+        "orders",
+        "restock",
+        "duty-model",
+        "spatial",
+        "spatial-steps",
+        "guide-terrain",
+        "duty-reconnect",
+        "dialogue",
+        "dialogue-recovery",
+        "guide",
+        "work-model",
+        "patrol",
+        "exploration",
+        "work-choice",
+        "duty",
+        "placement",
+        "upgrade-v0120",
+        "remainder",
+        "upgrade-v0111",
+        "upgrade-v0110",
+        "upgrade-v0101",
+        "upgrade-v091",
+        "upgrade-v080",
+        "upgrade-v070",
+        "upgrade-v060",
+        "upgrade-v050",
+        "upgrade-v040",
+        "upgrade-v030",
+        "upgrade"
+      ],
+      "retestedAfterFailure": [],
+      "withModelFlag": [
+        "camp-coal",
+        "garden-care",
+        "refill",
+        "camp-handoff",
+        "camp-occupied",
+        "camp-light",
+        "cooperation",
+        "survival",
+        "camp-supply",
+        "handoff-model",
+        "camp-tool",
+        "camp-cursor",
+        "pilot",
+        "camp",
+        "protected-survival",
+        "duty-model",
+        "spatial",
+        "spatial-steps",
+        "guide-terrain",
+        "dialogue",
+        "guide",
+        "work-model"
+      ],
+      "sqliteFiles": 109,
+      "schemaRevisions": {
+        "12": 87,
+        "2": 2,
+        "10": 2,
+        "11": 4,
+        "3": 2,
+        "4": 2,
+        "5": 2,
+        "6": 2,
+        "7": 2,
+        "8": 2,
+        "9": 2
+      },
+      "integrityAndForeignKeys": "ok",
+      "actionRowsAcrossCopies": {
+        "verified": 1518,
+        "no_effect": 4,
+        "interrupted": 1,
+        "pending": 3
+      },
+      "preexistingPendingActionCopies": {
+        "upgrade-v080": 3
+      },
+      "newUnresolved": 0
+    },
+    "linuxArm64": {
+      "passed": 16,
+      "cases": [
+        "restock",
+        "foraging",
+        "food-choice",
+        "handoff",
+        "garden",
+        "garden-care",
+        "limits",
+        "wheat",
+        "wheat-duty",
+        "farm",
+        "farm-join",
+        "farm-danger",
+        "farm-deadline",
+        "farm-loss",
+        "farm-watchdog",
+        "farm-logout"
+      ],
+      "loopbackOnly": true,
+      "sqliteFiles": 14,
+      "integrityAndForeignKeys": "ok",
+      "newUnresolved": 0
+    },
+    "pairedUpgradeOrHistoricalReopen": {
+      "0.18.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2,
+        "preservedGoals": 3,
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedOrderReferences": 1
+      },
+      "0.17.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2,
+        "preservedGoals": 3,
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedOrderReferences": 1
+      },
+      "0.16.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.15.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.14.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.13.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.12.0": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.11.1": {
+        "schema": [
+          11,
+          12,
+          12,
+          11
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.11.0": {
+        "schema": [
+          11,
+          12,
+          12,
+          11
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.10.1": {
+        "schema": [
+          10,
+          12,
+          12,
+          10
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.9.1": {
+        "schema": [
+          9,
+          12,
+          12,
+          9
+        ],
+        "depositPreserved": 2,
+        "restockUsed": 2,
+        "restockRemaining": 2
+      },
+      "0.8.0": {
+        "verified": "upgrade and rollback"
+      },
+      "0.7.0": {
+        "verified": "upgrade and rollback"
+      },
+      "0.6.0": {
+        "verified": "upgrade and rollback"
+      },
+      "0.5.0": {
+        "verified": "upgrade and rollback"
+      },
+      "0.4.0": {
+        "verified": "reopened copied world and account"
+      },
+      "0.3.0": {
+        "verified": "reopened copied world and account"
+      },
+      "0.2.0": {
+        "verified": "reopened copied world and account"
+      }
+    },
+    "restockBothPlatforms": {
+      "ledgers": 8,
+      "matchedDeposits": 9,
+      "adjustedRule": [
+        1,
+        3
+      ],
+      "successorLimit": 1,
+      "successorUsed": 1,
+      "refusedMismatches": true,
+      "blockedReceiptDrift": true,
+      "pending": 0
+    },
+    "handoffBothPlatforms": {
+      "hand": [
+        6,
+        4,
+        3
+      ],
+      "servings": [
+        1,
+        3,
+        4
+      ],
+      "privateHistory": true,
+      "expiredRejected": true,
+      "reloginRejected": true,
+      "lostAcknowledgmentReadOnlyRecovery": true
+    },
+    "readBackFromLedgersAndWorld": {
+      "windows": {
+        "harvests": {
+          "gross": [
+            2,
+            4,
+            5,
+            4,
+            3,
+            4,
+            4,
+            4
+          ],
+          "net": [
+            1,
+            3,
+            4,
+            3,
+            2,
+            3,
+            3,
+            3
+          ],
+          "receipts": 8
+        },
+        "finalCropAges": [
+          7
+        ],
+        "gardenGifts": 3,
+        "gardenAges": [
+          7,
+          0
+        ],
+        "hoeWear": 2,
+        "defaultGardenHarvests": 4,
+        "foodChoice": {
+          "harvests": [
+            {
+              "distance": 3,
+              "picked": 2,
+              "reused": false
+            },
+            {
+              "distance": 3,
+              "picked": 3,
+              "reused": true
+            }
+          ],
+          "chestBefore": 8,
+          "chestAfter": 7,
+          "claimed": 1
+        }
+      },
+      "linuxArm64": {
+        "harvests": {
+          "gross": [
+            5,
+            4,
+            5,
+            3,
+            3,
+            4,
+            3,
+            4
+          ],
+          "net": [
+            4,
+            3,
+            4,
+            2,
+            2,
+            3,
+            2,
+            3
+          ],
+          "receipts": 8
+        },
+        "finalCropAges": [
+          7
+        ],
+        "gardenGifts": 3,
+        "gardenAges": [
+          7,
+          0
+        ],
+        "hoeWear": 2,
+        "defaultGardenHarvests": 4,
+        "foodChoice": {
+          "harvests": [
+            {
+              "distance": 3,
+              "picked": 3,
+              "reused": false
+            },
+            {
+              "distance": 3,
+              "picked": 1,
+              "reused": true
+            }
+          ],
+          "chestBefore": 8,
+          "chestAfter": 7,
+          "claimed": 1
+        }
+      }
+    },
+    "cabin": {
+      "allMaintainedOriginalOrder": true,
+      "allKeptReviewDeadline": true,
+      "allVerifiedMidnightLightAndDoor": true,
+      "placementsPerCase": 57,
+      "cases": {
+        "camp-coal": {
+          "automaticReviews": 2,
+          "steps": 99,
+          "logs": 17,
+          "coal": 1
+        },
+        "camp-handoff": {
+          "automaticReviews": 2,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        },
+        "camp-occupied": {
+          "automaticReviews": 2,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        },
+        "camp-light": {
+          "automaticReviews": 2,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        },
+        "camp-supply": {
+          "automaticReviews": 1,
+          "steps": 99,
+          "logs": 17,
+          "coal": 1
+        },
+        "camp-tool": {
+          "automaticReviews": 1,
+          "steps": 99,
+          "logs": 17,
+          "coal": 1
+        },
+        "camp-cursor": {
+          "automaticReviews": 1,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        },
+        "camp": {
+          "automaticReviews": 1,
+          "steps": 75,
+          "logs": 1,
+          "coal": 0
+        }
+      }
+    },
+    "rationsReplenishment": {
+      "stockBefore": [
+        5,
+        12
+      ],
+      "claimSizes": [
+        1,
+        3
+      ],
+      "stockAfter": [
+        4,
+        9
+      ],
+      "dayUsed": 4,
+      "remainingToday": 0
+    },
+    "privateDialogueDecisions": [
+      "create",
+      "revise",
+      "history",
+      "stock"
+    ],
+    "wheat": {
+      "conditions": "isolated worlds, fixed grass loot sequence, daylight, no hostile mobs",
+      "windows": {
+        "wheat": {
+          "physical": {
+            "ages": [
+              7,
+              0
+            ],
+            "wear": 2,
+            "bread": 1,
+            "seeds": 5,
+            "wheat": 0,
+            "sticks": 2
+          },
+          "harvested": 3,
+          "verified": 10,
+          "wheatRecovered": 1,
+          "charges": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ]
+        },
+        "wheat-duty": {
+          "physical": {
+            "ages": [
+              7,
+              7
+            ],
+            "wear": 2,
+            "bread": 4,
+            "seeds": 23,
+            "wheat": 0,
+            "sticks": 2
+          },
+          "harvested": 12,
+          "verified": 22,
+          "wheatRecovered": 0,
+          "charges": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ]
+        },
+        "garden-upgrade": {
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "wear": 1,
+            "bread": 0,
+            "seeds": 2,
+            "wheat": 1,
+            "sticks": 2
+          },
+          "harvested": 1,
+          "verified": 6,
+          "wheatRecovered": 0,
+          "charges": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ]
+        }
+      },
+      "linuxArm64": {
+        "wheat": {
+          "physical": {
+            "ages": [
+              7,
+              0
+            ],
+            "wear": 2,
+            "bread": 1,
+            "seeds": 5,
+            "wheat": 0,
+            "sticks": 2
+          },
+          "harvested": 3,
+          "verified": 10,
+          "wheatRecovered": 1,
+          "charges": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ]
+        },
+        "wheat-duty": {
+          "physical": {
+            "ages": [
+              7,
+              5
+            ],
+            "wear": 2,
+            "bread": 4,
+            "seeds": 23,
+            "wheat": 0,
+            "sticks": 2
+          },
+          "harvested": 12,
+          "verified": 22,
+          "wheatRecovered": 0,
+          "charges": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ]
+        }
+      },
+      "lostFirstHarvestReceiptRecovered": true,
+      "cabinPadPreservedAfterReconnect": true,
+      "sharedLegacyCarrotBedAndRollback": true,
+      "acceleratedGrowth": {
+        "randomTickSpeed": 240,
+        "harvestAllowanceForTest": 13,
+        "harvests": 12,
+        "loaves": 4,
+        "nextRipeHeld": true,
+        "originalCabin": "waiting for lighting"
+      }
+    },
+    "movement": {
+      "exitFromCorner": [
+        "direct",
+        "checked",
+        "under"
+      ],
+      "checkedOnGameServer": true
+    },
+    "farm": {
+      "conditions": "separate loopback game servers, configured fixtures, deterministic grass drops and scripted ripening for harvest checks",
+      "windows": {
+        "farm": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 46554,
+          "harvested": 3,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "reason": "收获额度已用完",
+          "recovered": 0,
+          "steps": 68,
+          "verified": 10
+        },
+        "farm-danger": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 32631,
+          "harvested": 0,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "受伤或现场不安全，已收工",
+          "recovered": 0,
+          "steps": 45,
+          "verified": 5
+        },
+        "farm-deadline": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 116607,
+          "harvested": 0,
+          "meals": 1,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 1,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "即将到点，提前收工",
+          "recovered": 0,
+          "steps": 46,
+          "verified": 5
+        },
+        "farm-join": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 31738,
+          "harvested": 0,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "有玩家进入，结束空服农务",
+          "recovered": 0,
+          "steps": 45,
+          "verified": 5
+        },
+        "farm-logout": {
+          "agent": false,
+          "logoutToExitObservedMs": 340
+        },
+        "farm-loss": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 37405,
+          "harvested": 1,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 1,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 1
+          },
+          "reason": "服务曾中断，本时段不补跑",
+          "recovered": 1,
+          "steps": 45,
+          "verified": 6
+        },
+        "farm-watchdog": {
+          "agent": false,
+          "lossToExitObservedMs": 4223
+        }
+      },
+      "linuxArm64": {
+        "farm": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 43476,
+          "harvested": 3,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "reason": "收获额度已用完",
+          "recovered": 0,
+          "steps": 68,
+          "verified": 10
+        },
+        "farm-danger": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 28768,
+          "harvested": 0,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "受伤或现场不安全，已收工",
+          "recovered": 0,
+          "steps": 45,
+          "verified": 5
+        },
+        "farm-deadline": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 116634,
+          "harvested": 0,
+          "meals": 1,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 1,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "即将到点，提前收工",
+          "recovered": 0,
+          "steps": 46,
+          "verified": 5
+        },
+        "farm-join": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 29845,
+          "harvested": 0,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "有玩家进入，结束空服农务",
+          "recovered": 0,
+          "steps": 45,
+          "verified": 5
+        },
+        "farm-logout": {
+          "agent": false,
+          "logoutToExitObservedMs": 330
+        },
+        "farm-loss": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 32167,
+          "harvested": 1,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 1,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 1
+          },
+          "reason": "服务关闭，本时段不补跑",
+          "recovered": 1,
+          "steps": 46,
+          "verified": 6
+        },
+        "farm-watchdog": {
+          "agent": false,
+          "lossToExitObservedMs": 4111
+        }
+      },
+      "lostReply": "first harvest credited once on restart without a new login",
+      "newArrivals": "unauthenticated arrival ends the shift, normal work resumes only after authentication",
+      "serverOnly": "logout and heartbeat expiry with no agent process; observed latency includes polling",
+      "serverLogCheck": "One join, one disconnect with the server farm reason and one departure on both platforms per server-only test. One ARM64 client trace lacked the disconnect text; read back server logs for both systems.",
+      "stateMatched": [
+        "world",
+        "inventory",
+        "agent actions",
+        "charges",
+        "server receipts",
+        "attempt stamps"
+      ],
+      "callsToModel": 0,
+      "ordinaryTasksStartedDuringShift": 0
+    },
+    "operatorPause": {
+      "platform": "Windows",
+      "pairedRestartWhilePaused": true,
+      "resumeWithoutReplay": true,
+      "charged": [
+        [
+          "clearing",
+          "spent",
+          2
+        ],
+        [
+          "logs",
+          "spent",
+          1
+        ]
+      ],
+      "endMs": 26625,
+      "harvested": 0,
+      "meals": 0,
+      "offlineObservedMs": 447,
+      "pausedAtMs": 2,
+      "physical": {
+        "ages": [
+          0
+        ],
+        "bread": 0,
+        "seeds": 0,
+        "sticks": 2,
+        "wear": 1,
+        "wheat": 0
+      },
+      "reason": "运营者已暂停空服农务",
+      "recovered": 0,
+      "steps": 45,
+      "verified": 5
+    },
+    "normalGrowth": {
+      "conditions": "Windows, isolated flat field, no hostile mobs, first two seed attempts on a fixed grass loot stream. Normal randomTickSpeed of 3, no forced crop ages.",
+      "singleWindow": {
+        "fixedGrassLootStream": true,
+        "normalRandomTickSpeed": true,
+        "pairedRestartBetweenWindows": false,
+        "taskLimitMs": 1800000,
+        "stepLimit": 800,
+        "windows": [
+          {
+            "elapsedFromBoundaryMs": 1196584,
+            "steps": 45,
+            "initialAge": [
+              0
+            ],
+            "lastObservedAge": [
+              2
+            ],
+            "sown": 1,
+            "reaped": 0,
+            "loaves": 0,
+            "reason": "即将到点，提前收工"
+          }
+        ],
+        "issuedReceipts": 5,
+        "newTasks": 0,
+        "modelCalls": 0,
+        "repeatedToolOrTimber": false,
+        "physical": {
+          "ages": [
+            2
+          ],
+          "wear": 1,
+          "bread": 0,
+          "seeds": 0,
+          "wheat": 0,
+          "sticks": 2
+        }
+      },
+      "consecutiveHours": {
+        "fixedGrassLootStream": true,
+        "normalRandomTickSpeed": true,
+        "pairedRestartBetweenWindows": true,
+        "taskLimitMs": 900000,
+        "stepLimit": 400,
+        "windows": [
+          {
+            "elapsedFromBoundaryMs": 896861,
+            "steps": 45,
+            "initialAge": [
+              0
+            ],
+            "lastObservedAge": [
+              2
+            ],
+            "sown": 1,
+            "reaped": 0,
+            "loaves": 0,
+            "reason": "即将到点，提前收工"
+          },
+          {
+            "elapsedFromBoundaryMs": 897093,
+            "steps": 5,
+            "initialAge": [
+              2
+            ],
+            "lastObservedAge": [
+              1,
+              2
+            ],
+            "sown": 1,
+            "reaped": 1,
+            "loaves": 0,
+            "reason": "即将到点，提前收工"
+          }
+        ],
+        "issuedReceipts": 7,
+        "newTasks": 0,
+        "modelCalls": 0,
+        "repeatedToolOrTimber": false,
+        "physical": {
+          "ages": [
+            1,
+            2
+          ],
+          "wear": 2,
+          "bread": 0,
+          "seeds": 0,
+          "wheat": 1,
+          "sticks": 2
+        }
+      }
+    },
+    "lastSeedAllowance": {
+      "platform": "Windows",
+      "fixtureLimit": true,
+      "noProgressMs": 30305,
+      "clearingLimit": 1,
+      "charged": 1,
+      "timber": 0,
+      "plots": 0,
+      "verified": 1,
+      "stopped": "等清障技能和额度恢复",
+      "pairedRestart": true,
+      "steps": 6,
+      "physical": {
+        "matched": true,
+        "health": 20,
+        "food": 20,
+        "seeds": 0,
+        "wheat": 0,
+        "timber": 0,
+        "hoe": -1,
+        "sticks": 0,
+        "bread": 0,
+        "plots": 0,
+        "receipts": 1,
+        "ages": []
+      }
+    },
+    "timeoutRecovery": {
+      "platform": "Linux ARM64",
+      "excludedInitialRun": "Farm stopped on a presence timeout while the server reported a 2286 ms delay. Repeated the scenario at the same CPU limit.",
+      "agentBefore": "one pending garden seed ticket and one held clearing",
+      "serverBefore": "one verified grass break with no seeds",
+      "steps": 6,
+      "elapsedFromBoundaryMs": 10221,
+      "sourceUnchanged": true,
+      "isolatedClone": true,
+      "agentStarts": 2,
+      "newLogins": 0,
+      "receiptLedgerUnchanged": true,
+      "stampUnchanged": true,
+      "recoveredCounts": [
+        1,
+        1
+      ],
+      "totalClearing": 1,
+      "physical": {
+        "matched": true,
+        "health": 20,
+        "food": 20,
+        "seeds": 0,
+        "wheat": 0,
+        "timber": 0,
+        "hoe": -1,
+        "sticks": 0,
+        "bread": 0,
+        "plots": 0,
+        "receipts": 1,
+        "ages": []
+      }
+    },
+    "coldTerrain": {
+      "platform": "ARM64 loopback, isolated network and read-only home with a writable test copy",
+      "source": "previous stopped save, overworld and worker data, new test credentials, no other player data",
+      "precondition": "server empty and paused before the real-time test, one test-account registration before the window",
+      "testWindowMinutes": 5,
+      "pausedSecondsBeforeWindow": 181,
+      "attempts": 1,
+      "fixedLoot": false,
+      "forcedGrowth": false,
+      "seedDrops": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "receipts": [
+        "seed",
+        "seed",
+        "seed",
+        "seed",
+        "timber",
+        "hoe",
+        "sow"
+      ],
+      "summary": {
+        "seen": true,
+        "reason": "即将到点，提前收工",
+        "steps": 107,
+        "cleared": 4,
+        "planted": 1,
+        "harvested": 0,
+        "loaves": 0,
+        "end": 296859
+      },
+      "savedWorldAndWorker": {
+        "matched": true,
+        "health": 20,
+        "food": 20,
+        "seeds": 0,
+        "wheat": 0,
+        "timber": 0,
+        "hoe": 1,
+        "sticks": 2,
+        "bread": 0,
+        "plots": 1,
+        "receipts": 7,
+        "ages": [
+          0
+        ]
+      },
+      "newTasks": 0,
+      "modelCalls": 0
+    }
+  }
+}
