@@ -553,6 +553,34 @@ test.each(Object.entries(halt))(
   },
 );
 
+test.each(["arrival", "unsafe"] as const)(
+  "a disconnect can precede the matching server report for %s",
+  async (ended) => {
+    const f = fixture();
+    try {
+      f.bed();
+      f.s.start();
+      await tick(3000);
+      f.a.close();
+      f.farm.busy = false;
+      delete f.farm.active;
+      f.farm.ended = ended;
+      f.farm.last = { start: start - 86400000, count: 1 };
+      await tick(1000);
+      expect(f.s.farm.view().last?.reason).toContain("断线");
+      f.farm.last.start = start;
+      await tick(1000);
+      expect(f.s.farm.view().last?.reason).toContain(
+        ended === "arrival" ? "玩家" : "安全",
+      );
+      expect(f.login).toHaveBeenCalledTimes(1);
+      expect(f.s.farm.exclusive).toBe(false);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 test("the first player ends solo work before regular authenticated scheduling can start", async () => {
   const f = fixture();
   f.bed();
@@ -718,11 +746,14 @@ test("verified meals rely on the ordinary food count and never open a supply tas
   try {
     f.bed();
     f.a.world.food = 16;
+    f.a.latency = 30;
     f.stock.food = 1;
     f.grain.bread = 1;
     f.a.world.inventory.bread = 1;
     f.s.start();
     await tick(3000);
+    // Advancing the scheduler clock does not finish asynchronous adapter I/O.
+    await f.s.farm.settled();
     expect(f.s.farm.view().last?.meals).toBe(1);
     expect(f.a.world.food).toBe(20);
     expect(f.s.survival.view()).toMatchObject({ online: true, stock: 0 });

@@ -24,6 +24,7 @@ final class FarmShift {
     private final OrdersMod.Settings config;
     private final long boot = System.currentTimeMillis();
     private Attempt last;
+    private String ended;
     private boolean failed, open;
     private long began, started, pulse;
     private ServerPlayer bound;
@@ -80,6 +81,7 @@ final class FarmShift {
             started = now;
             began = pulse = System.nanoTime();
             bound = null;
+            ended = null;
             open = true;
             var reply = status("reserved");
             reply.addProperty("id", a.id().toString());
@@ -94,9 +96,10 @@ final class FarmShift {
     // permit even if they leave in between two HTTP observations.
     void join(ServerPlayer player) {
         if (open && (bound != null || !config.agent().equals(player.getGameProfile().name())))
-            end(true);
+            end(true, "arrival");
     }
-    private void end(boolean leave) {
+    private void end(boolean leave, String reason) {
+        ended = reason;
         var w = bound;
         open = false;
         bound = null;
@@ -106,15 +109,15 @@ final class FarmShift {
     void tick() {
         if (!open) return;
         var w = server.getPlayerList().getPlayerByName(config.agent());
-        if (occupied(w)) { end(true); return; }
+        if (occupied(w)) { end(true, "arrival"); return; }
         long now = System.currentTimeMillis(), nano = System.nanoTime();
         long elapsed = (nano - began) / 1000000L;
         long until = config.farmShift().end(last.stamp());
         if (now < started || now >= until || elapsed >= until - started ||
             Math.abs(now - started - elapsed) > 2000 ||
             nano - pulse >= (bound == null ? 15000000000L : 4000000000L) ||
-            bound == null && elapsed >= 30000) { end(true); return; }
-        if (bound != null && (bound != w || !authenticated(w))) { end(false); return; }
+            bound == null && elapsed >= 30000) { end(true, null); return; }
+        if (bound != null && (bound != w || !authenticated(w))) { end(false, null); return; }
         if (!authenticated(w)) return;
         // Before binding, an empty server may still be unpausing. After
         // authentication the normal four-second watchdog always applies.
@@ -125,7 +128,7 @@ final class FarmShift {
             !PilotActions.inside(server, w.blockPosition()) ||
             !server.overworld().getEntities((Entity)null, w.getBoundingBox().inflate(9),
                 e -> e instanceof Enemy && e.isAlive() && e.distanceToSqr(w) <= 81).isEmpty()) {
-            end(true); return;
+            end(true, "unsafe"); return;
         }
         health = w.getHealth();
     }
@@ -138,6 +141,7 @@ final class FarmShift {
         data.addProperty("account", w != null);
         data.addProperty("blocked", blocked());
         if (last != null) data.add("last", JSON.toJsonTree(last.stamp()));
+        if (ended != null) data.addProperty("ended", ended);
         data.addProperty("busy", open);
         if (open && last.id().toString().equals(id)) {
             pulse = System.nanoTime();

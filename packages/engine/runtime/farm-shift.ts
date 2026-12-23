@@ -57,6 +57,7 @@ type Run = {
 
 const clockReady = (p: FarmPolicy) =>
   !p.requireSync || existsSync("/run/systemd/timesync/synchronized");
+const arrival = "有玩家进入，结束空服农务";
 const restart = "服务曾中断，本时段不补跑";
 
 // A shift owns a separate login. It never creates a player, a general dispatch
@@ -317,6 +318,35 @@ export class FarmShift {
     const now = Date.now(),
       mono = performance.now(),
       current = this.current;
+    // A server-side disconnect can arrive before the next HTTP sample.
+    // Only refine an ambiguous exit for the same window, never an operator stop.
+    const last = this.state.last;
+    if (
+      !this.invalid &&
+      last &&
+      !s.farm?.busy &&
+      s.farm?.ended &&
+      s.farm.last?.start === last.start &&
+      isDeepStrictEqual(p, s.farm.policy)
+    ) {
+      const reason =
+        s.farm.ended === "arrival" ? arrival : "受伤或现场不安全，已收工";
+      if (current) {
+        this.stop(reason);
+        return true;
+      }
+      if (
+        last.finished &&
+        [
+          "角色断线，本时段不重连",
+          "农务许可或角色会话已结束",
+          "会话、现场或授权已变化",
+        ].includes(last.reason)
+      ) {
+        last.reason = reason;
+        this.save("farm.exitConfirmed");
+      }
+    }
     if (current) {
       if (
         !this.configured() ||
@@ -326,7 +356,7 @@ export class FarmShift {
       ) {
         this.stop(
           s.players.length || s.farm?.occupied
-            ? "有玩家进入，结束空服农务"
+            ? arrival
             : "服务器状态或农务授权已变化",
         );
       } else if (current.opened) {

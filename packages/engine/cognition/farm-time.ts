@@ -33,6 +33,7 @@ export const farmPresence = z.strictObject({
   account: z.boolean(),
   blocked: z.boolean(),
   last: farmStamp.optional(),
+  ended: z.enum(["arrival", "unsafe"]).optional(),
   active: z.uuid().optional(),
 });
 

@@ -249,7 +249,10 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
   if (visitor) {
     const player = await h.enter();
     const empty = await wait(
-      (s) => !s.world.online && !s.supplies.garden.farm.active,
+      (s) =>
+        !s.world.online &&
+        !s.supplies.garden.farm.active &&
+        !!s.supplies.garden.farm.last?.reason.includes("玩家"),
       "leave for a player before authentication",
     );
     assert.equal(empty.session.count, 0);
@@ -298,7 +301,10 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
   } else if (hazard) {
     command("damage lofii 1 minecraft:generic");
     await wait(
-      (s) => !s.world.online && !s.supplies.garden.farm.active,
+      (s) =>
+        !s.world.online &&
+        !s.supplies.garden.farm.active &&
+        /受伤|身体|遇险|安全/.test(s.supplies.garden.farm.last?.reason ?? ""),
       "leaving on injury",
       10000,
     );
