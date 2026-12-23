@@ -286,6 +286,21 @@ section .field b {
   padding: 12px 0;
   border-top: 1px solid #e6ebe2;
 }
+.farmShift {
+  background: #edf3e9;
+  padding: 12px 15px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.farmShift h3,
+.farmShift .sectionHead {
+  margin: 0;
+}
+.farmShift p {
+  line-height: 1.6;
+  font-size: 0.9rem;
+}
 .garden .beds {
   display: grid;
   gap: 10px;

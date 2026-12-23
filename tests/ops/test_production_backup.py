@@ -64,6 +64,10 @@ class BackupGuards(unittest.TestCase):
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
                         json.dumps(["camp." + ("handoffs" if scenario == "handoff" else "garden"), "fixture", "worker"]), '{"pending":{"terms":{}}}'))
+                if scenario == "unfinished farm":
+                    db.execute("create table settings (key text primary key, json text not null)")
+                    db.execute("insert into settings values (?,?)", (
+                        '["camp.farm","fixture","worker"]', '{"last":{"start":1800000000000}}'))
                 if scenario == "ration":
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
@@ -86,6 +90,8 @@ class BackupGuards(unittest.TestCase):
                 (journal / "pending.json").write_text('{"status":"prepared"}')
             journals = home / "minecraft/mc-agent-orders"
             journals.mkdir(exist_ok=True)
+            if scenario == "fabric farm":
+                (journals / "farm-shift.json").write_text('{"stamp":{"count":5,"start":1800000000000}}')
             if scenario == "fabric ration":
                 (journals / "rations.json").write_text('{"claims":{"id":{"status":"prepared"}}}')
             if scenario in ("fabric restock", "fabric usage"):
@@ -108,6 +114,15 @@ class BackupGuards(unittest.TestCase):
                 (home / "late-fabric").touch()
             if scenario == "late login":
                 (home / "late-login").touch()
+            if scenario in ("farm soon", "farm race", "farm bridge", "farm today"):
+                (home / "farm").write_text(json.dumps({
+                    "enabled": True, "connected": True, "paused": False,
+                    "next": 0 if scenario == "farm soon" else 9999999999999,
+                    "serverBusy": scenario in ("farm race", "farm bridge"),
+                    "windowEnds": 9999999999998 if scenario == "farm today" else None,
+                }))
+            if scenario == "farm race":
+                (home / "delay").touch()
             commands = {
                 "systemctl": """echo "systemctl $*" >> "$HOME/calls"
 case "$*" in
@@ -129,7 +144,13 @@ case "$*" in
     tar -czf - world mods mc-agent-orders ;;
 esac""",
                 "node": """if [ "$1" = -p ]; then echo 0.8.0; else
-echo '{"active":null,"session":{"count":0,"state":"empty"},"restock":{"batch":null},"patrol":{"outstanding":[]}}'
+farm='{}'
+if [ -e "$HOME/delay" ]; then
+    unlink "$HOME/delay"
+elif [ -e "$HOME/farm" ]; then
+    farm=$(cat "$HOME/farm")
+fi
+printf '{"active":null,"session":{"count":0,"state":"empty"},"restock":{"batch":null},"patrol":{"outstanding":[]},"supplies":{"garden":{"farm":%s}}}\\n' "$farm"
 fi""",
                 "ss": "exit 0",
                 "sleep": "exit 0",
@@ -142,6 +163,12 @@ fi""",
             result = subprocess.run(["bash", SCRIPT, "0.9.1"], env=env, capture_output=True,
                                     text=True, timeout=15)
             calls = (home / "calls").read_text()
+            if scenario.startswith("farm "):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("farm shift", result.stderr)
+                self.assertNotIn("systemctl --user stop", calls)
+                self.assertNotIn("execute unless entity @a run stop", calls)
+                return
             preflight = scenario.startswith("fabric ")
             if preflight:
                 self.assertNotIn("systemctl --user stop", calls)
@@ -155,7 +182,7 @@ fi""",
                 return
             self.assertIn("systemctl --user stop mc-agent-t", calls)
             self.assertEqual("execute unless entity @a run stop" in calls, scenario not in (
-                "unconfirmed", "ration", "handoff", "garden", "orphan hold", "pending restock"))
+                "unconfirmed", "ration", "handoff", "garden", "orphan hold", "pending restock", "unfinished farm"))
             if scenario == "complete":
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("systemctl --user start mc-agent-t", calls)
@@ -168,6 +195,8 @@ fi""",
             self.assertIn("systemctl --user start mc-agent-t", calls)
             if scenario in ("late login", "unconfirmed", "ration", "handoff", "garden"):
                 self.assertNotIn("tar -czf", calls)
+            if scenario == "unfinished farm":
+                self.assertIn("unsettled farm shift", result.stderr)
             if scenario == "garden":
                 self.assertIn("unsettled garden action", result.stderr)
             if scenario == "handoff":
@@ -190,6 +219,24 @@ fi""",
                 self.assertIn("link or special file", result.stderr)
             if scenario == "empty world":
                 self.assertIn("missing game data", result.stderr)
+
+    def test_farm_starts_during_journal_check(self):
+        self.run_backup("farm race")
+
+    def test_farm_window_is_imminent(self):
+        self.run_backup("farm soon")
+
+    def test_farm_window_open_without_worker(self):
+        self.run_backup("farm today")
+
+    def test_farm_lease_without_online_agent(self):
+        self.run_backup("farm bridge")
+
+    def test_unfinished_farm_report(self):
+        self.run_backup("unfinished farm")
+
+    def test_fabric_farm_marker_damaged(self):
+        self.run_backup("fabric farm")
 
     def test_player_arrives_before_stop(self):
         self.run_backup("late login")

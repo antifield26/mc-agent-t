@@ -39,6 +39,7 @@ export class WheatDuty {
   private rejected = new Map<string, number>();
   private next = 0;
   private scanning = false;
+  waitingForGrowth = false;
   private note?: { text: string; time: number };
   constructor(host: Scheduler) {
     this.host = host;
@@ -261,7 +262,16 @@ export class WheatDuty {
     if (g.plots.length >= 2 || (!b.seeds && beds.length)) {
       if (beds.some((p) => p.age === 7))
         return wait("有成熟小麦，等待安全通路和背包空间");
-      return wait(beds.length ? "等小麦自然成熟" : "两个固定位置都已登记");
+      this.waitingForGrowth = beds.some(
+        (p) => p.condition === "clear" && p.age >= 0 && p.age < 7,
+      );
+      return wait(
+        this.waitingForGrowth
+          ? "等小麦自然成熟"
+          : beds.length
+            ? "等麦地现场恢复"
+            : "两个固定位置都已登记",
+      );
     }
     if (now < this.next && this.next - now <= 10_000) return;
     const action: Source | "hoe" = !b.seeds

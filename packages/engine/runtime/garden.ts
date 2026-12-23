@@ -29,6 +29,7 @@ import {
 import { defaultGarden } from "../limits.ts";
 import { beijingDay } from "../memory/action-ledger.ts";
 import { bridge } from "./orders.ts";
+import type { FarmShift } from "./farm-shift.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { Presence } from "./session.ts";
 
@@ -41,7 +42,12 @@ type Entry = {
   time: number;
   recovered: boolean;
 };
-type State = { pending?: GardenTerms; ticket?: string; history: Entry[] };
+type State = {
+  attempt?: number;
+  pending?: GardenTerms;
+  ticket?: string;
+  history: Entry[];
+};
 type Budget = { spent: number; since: number };
 const reason = {
   unloaded: "地块尚未加载",
@@ -101,7 +107,35 @@ export class Garden {
       this.pending || !!g?.blocked || !!g?.grainMismatch || this.mismatch(g)
     );
   }
-  private permit(sample: Presence | undefined, w: World) {
+  farmAvailable(sample: Presence) {
+    const g = sample.garden;
+    return !!(
+      g &&
+      !g.blocked &&
+      !g.grainMismatch &&
+      !g.visit &&
+      !this.mismatch(g) &&
+      sample.campHandoff &&
+      sample.handoffBlocked === false &&
+      g.day === beijingDay(Date.now()) &&
+      !this.pending &&
+      !this.h.handoffs.pending &&
+      !this.h.store.ledger.pending().length &&
+      this.free() &&
+      ![...this.h.goals.values()].some(
+        (job) =>
+          !terminal(job.state) &&
+          (job.legacyReview ||
+            job.state === "running" ||
+            job.state === "queued" ||
+            job.shelter?.started ||
+            job.assistance?.attempted ||
+            job.maintenance?.stage === "attempted" ||
+            job.maintenance?.plan?.entries.some((e) => e.state === "pending")),
+      )
+    );
+  }
+  private permit(sample: Presence | undefined, w: World, farm?: FarmShift) {
     const { cfg, store, skills, session, patrol, handoffs } = this.h;
     const g = sample?.garden;
     if (
@@ -121,11 +155,12 @@ export class Garden {
       !w.online ||
       cfg.world !== sample.world ||
       w.world !== cfg.world ||
-      !sample.players.length ||
+      (!farm && !sample.players.length) ||
       cfg.pilot?.version !== sample.pilotVersion ||
       sample.spawn?.protectionRadius === undefined ||
-      !session.allowed() ||
-      !skills.mayDispatch() ||
+      (farm
+        ? !farm.accepts(sample)
+        : !session.allowed() || !skills.mayDispatch()) ||
       patrol.mode() !== "active" ||
       this.h.stopped ||
       store.ledger.pending().length ||
@@ -277,6 +312,13 @@ export class Garden {
     );
   }
 
+  get waitingForGrowth() {
+    return this.wheat.waitingForGrowth;
+  }
+  wheatReason() {
+    return this.wheat.reason();
+  }
+
   wanted() {
     const g = this.h.session.gardenSample()?.garden;
     return !!(
@@ -314,7 +356,9 @@ export class Garden {
     sample = this.h.session.gardenSample(),
     now = Date.now(),
     allowWheat = true,
+    farm?: FarmShift,
   ): GardenPick | undefined {
+    this.wheat.waitingForGrowth = false;
     if (
       !sample?.garden ||
       !this.h.cfg.CAMP_GARDEN ||
@@ -325,7 +369,7 @@ export class Garden {
       return;
     const { skills, cfg, store } = this.h,
       supply = cfg.patrol?.supplyZone;
-    const g = this.permit(sample, w);
+    const g = this.permit(sample, w, farm);
     if (
       !g?.stock ||
       !supply ||
@@ -355,6 +399,7 @@ export class Garden {
     };
     const v = g.visit;
     if (
+      !farm &&
       v &&
       v.expires > now &&
       v.expires - now <= 90000 &&
@@ -392,6 +437,7 @@ export class Garden {
           )
         : undefined;
     if (
+      farm ||
       disabled.includes("placeBlock") ||
       g.used >= this.h.cfg.limits.garden.total
     )
@@ -448,11 +494,14 @@ export class Garden {
     b: Budget,
     signal: AbortSignal,
     debit: (cost: number) => void,
+    farm?: FarmShift,
   ) {
     const { skills, adapter, cfg, session } = this.h;
+    if (farm && !wheatAction(pick.action)) return false;
     const confirm = (w: World, sample?: Presence) => {
       signal.throwIfAborted();
-      const choice = sample && this.choose(w, b, sample);
+      const choice =
+        sample && this.choose(w, b, sample, Date.now(), true, farm);
       if (
         !choice ||
         choice.id !== pick.id ||
@@ -468,14 +517,18 @@ export class Garden {
     try {
       const next = pick.path[1];
       if (next) {
-        await skills.careStep(next, signal, (w, sample) => {
+        const step = (w: World, sample?: Presence) => {
           confirm(w, sample);
           debit(guideCost(origin, next));
-        });
+        };
+        if (farm) await skills.farmCare(farm, next, signal, step);
+        else await skills.careStep(next, signal, step);
         return true;
       }
       if (pick.action === "visit") return false;
-      const sample = await session.confirm(signal);
+      const sample = farm
+        ? await farm.confirm(signal)
+        : await session.confirm(signal);
       confirm(adapter.snapshot(), sample);
       const g = sample?.garden;
       if (!sample?.workerSession || !g || g.blocked || !g.stock || this.pending)
@@ -502,9 +555,16 @@ export class Garden {
         ...(g.limits ? { limits: g.limits } : {}),
         issuedAt: Date.now(),
       };
-      this.begin(t);
+      this.begin(t, farm?.attempt);
       this.writing = true;
-      const raw = await bridge(cfg, "garden/work", t, signal);
+      const raw = farm
+        ? await bridge(
+            cfg,
+            "garden/shift",
+            { shift: farm.token, terms: t },
+            signal,
+          )
+        : await bridge(cfg, "garden/work", t, signal);
       if (isDeepStrictEqual(raw, { status: "changed" })) {
         this.save({ history: this.state.history });
         if (wheatAction(pick.action)) this.wheat.changed(pick);
@@ -520,7 +580,7 @@ export class Garden {
     if (this.pending) this.retry = Date.now() + 2000;
     return false;
   }
-  private begin(t: GardenTerms) {
+  private begin(t: GardenTerms, attempt?: number) {
     const { store } = this.h;
     if (!wheatAction(t.action)) {
       this.save({ ...this.state, pending: t });
@@ -534,7 +594,7 @@ export class Garden {
         : t.action === "timber"
           ? { logs: 1 }
           : {};
-    const state: State = { history: this.state.history, pending: t };
+    const state: State = { history: this.state.history, pending: t, attempt };
     store.ledger.begin(
       this.key,
       "garden." + t.action,
@@ -553,8 +613,9 @@ export class Garden {
     this.state = state;
   }
   private save(state: State, entry?: Entry) {
+    let publish: (() => void) | undefined;
     this.h.store.ledger.atomic(() => {
-      const { pending, ticket } = this.state;
+      const { pending, ticket, attempt } = this.state;
       if (pending && wheatAction(pending.action)) {
         const ledger = this.h.store.ledger;
         const [row, ...others] = ledger.pending(this.key);
@@ -572,8 +633,13 @@ export class Garden {
         ledger.finish(ticket, entry ? undefined : 0);
       }
       this.h.store.set(this.key, state);
-      if (entry) this.h.store.log("garden.verified", entry);
+      if (entry) {
+        this.h.store.log("garden.verified", entry);
+        if (attempt)
+          publish = this.h.farm.credit(attempt, entry.action, entry.recovered);
+      }
     });
+    publish?.();
     this.state = state;
   }
   private finish(t: GardenTerms, raw: unknown, recovered: boolean) {
@@ -738,6 +804,7 @@ export class Garden {
       mismatch,
       blocked: !!sample?.blocked || !!g?.grainMismatch || mismatch,
       wheatEnabled,
+      farm: this.h.farm.view(),
       wheatReason,
       bread,
       pending: this.state.pending?.id,
@@ -751,7 +818,11 @@ export class Garden {
       visiting: !!g?.visit,
       last,
       harvest,
-      summary: parts.join(""),
+      summary:
+        parts.join("") +
+        (this.h.cfg.farmShift
+          ? "用 /lofii 空服农务 查上次成果和下次时间。"
+          : ""),
     };
   }
 }

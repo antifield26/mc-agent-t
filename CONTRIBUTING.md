@@ -37,7 +37,7 @@ pnpm test:limits
 pnpm build
 ```
 
-文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 的 `javac` 和 `java` 离线核对生产模组使用的口粮及菜圃额度算法。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
+文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 的 `javac` 和 `java` 离线核对生产模组使用的口粮和菜圃额度算法，再用 Node.js 逐项对照 93,708 组 Java 与 TypeScript 时段判断。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
 
 `test:limits` 固定种子执行 6,000 次额度状态变更，逐项核对 11 类资源。覆盖分项调额、嵌套事务回滚、待核跨日、降额、重复结算和时钟倒退。
 
@@ -51,6 +51,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
+| 空服农务 | `pnpm e2e:farm` 验证空背包到面包。另跑 `pnpm e2e:farm-join`、`pnpm e2e:farm-danger`、`pnpm e2e:farm-deadline`、`pnpm e2e:farm-loss`、`pnpm e2e:farm-watchdog`，分别验证玩家进入、受伤、进食与到点退服、提交后断线以及无 Agent 时的服务端保护。夹具只在独立服设置时间表、地形、掉落序列与作物年龄。使用真实时钟，接近整点时可能等到下一个小时。 |
 | 小麦自给与木屋续办 | `pnpm e2e:wheat` 用隔离服固定的掉落序列与作物年龄检查空背包、两格共用、复种、回执恢复、做面包、撤销和重启。`pnpm e2e:wheat-duty` 在测试专用的 13 株日限内调高随机刻，验证 12 次实际成熟、四个面包和同单复勘。追加 `--natural-first` 可等首个面包按正常随机刻产出，再加速其余作物，耗时可能数小时。`pnpm e2e:camp-coal` 用真实模型和五分钟等待期验证照明暂停后发现可达煤并按原单完工。`pnpm e2e:garden-upgrade` 在上一版种收胡萝卜，升级后混种小麦、核对共用额度，再恢复旧版快照并重查回执。它和 `pnpm e2e:upgrade-v0170` 需要上一版标签及配套 JAR。 |
 | 额度与恢复 | `pnpm e2e:limits` 在同一隔离菜圃验证 4 株停手、单端改额拒绝、配对调额至 8 株、原收据与降额重启。`pnpm e2e:restock` 核对真实入箱、回包丢失、同规则配对增额、历史收据不一致和后继规则。运行 `pnpm e2e:upgrade-v0160` 需要 v0.16.0 标签与配套 JAR。 |
 | 自主觅食 | `pnpm e2e:foraging` 核实近处受阻、掉落滚到灌木另一侧、重新成熟、重启记忆和次数用尽。`pnpm e2e:food-choice` 让口粮箱和多处浆果同时可用，检查先采后领和最终箱存。 |

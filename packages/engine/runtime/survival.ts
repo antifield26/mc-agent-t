@@ -465,7 +465,9 @@ export class Survival {
   }
   view(w = this.host.adapter.snapshot()) {
     const r = assess(w, this.target());
-    const online = this.eligible(w) && this.host.session.allowed();
+    const farming = this.host.farm?.allowed();
+    const online =
+      this.eligible(w) && (this.host.session.allowed() || !!farming);
     const active = this.saved.episode;
     const reason = !this.host.cfg.SELF_CARE
       ? "未启用自主照料"
@@ -473,23 +475,25 @@ export class Survival {
         ? "紧急停止"
         : !online
           ? "等待角色上线并确认现场"
-          : !this.authorized(w)
-            ? "等待行动授权"
-            : this.problem ||
-              this.halt(w) ||
-              (r.short ? this.foodAdvice(r.stock) : this.meals.reason) ||
-              (Object.values(this.saved.holds).some((h) =>
-                [h.at, h.origin].some((p) => p && exposed(p, r.hazards)),
-              )
-                ? "原作业地点附近仍有危险"
-                : "") ||
-              (this.current?.kind === "supply"
-                ? "正在补给"
-                : r.short
-                  ? "随身口粮不足，优先补给"
-                  : r.limited
-                    ? "体力还没恢复，暂缓远行和高风险工作"
-                    : "当前可以正常工作");
+          : farming
+            ? "正在空服农务，只照料小麦与自己"
+            : !this.authorized(w)
+              ? "等待行动授权"
+              : this.problem ||
+                this.halt(w) ||
+                (r.short ? this.foodAdvice(r.stock) : this.meals.reason) ||
+                (Object.values(this.saved.holds).some((h) =>
+                  [h.at, h.origin].some((p) => p && exposed(p, r.hazards)),
+                )
+                  ? "原作业地点附近仍有危险"
+                  : "") ||
+                (this.current?.kind === "supply"
+                  ? "正在补给"
+                  : r.short
+                    ? "随身口粮不足，优先补给"
+                    : r.limited
+                      ? "体力还没恢复，暂缓远行和高风险工作"
+                      : "当前可以正常工作");
     return {
       enabled: this.host.cfg.SELF_CARE,
       online,

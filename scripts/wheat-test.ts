@@ -123,6 +123,7 @@ export async function runWheatTest(f: GardenFixture) {
     clearingLimit: 0,
     clearingBlocks: [],
   });
+  if (f.solo) return f.solo(f);
   await f.start();
   let stamp = "";
   const planted = await wait(

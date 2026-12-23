@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { farmPresence } from "../cognition/farm-time.ts";
+import type { FarmShift } from "./farm-shift.ts";
 import { gardenSnapshot } from "../cognition/garden.ts";
 import { position, type MinecraftAdapter } from "../contracts.ts";
 import type { Config } from "../config.ts";
@@ -11,6 +13,7 @@ const snapshot = z.object({
   workerSession: z.uuid().optional(),
   campHandoff: z.boolean().optional(),
   garden: gardenSnapshot.optional(),
+  farm: farmPresence.optional(),
   handoffBlocked: z.boolean().optional(),
   workerDimension: z.string().optional(),
   workerAt: position.optional(),
@@ -40,6 +43,7 @@ export type PresentPlayer = z.infer<typeof snapshot>["players"][number];
 export type Presence = z.infer<typeof snapshot>;
 
 export class GameSession {
+  farm?: FarmShift;
   private last?: z.infer<typeof snapshot>;
   private checked = 0;
   private generation = 0;
@@ -66,10 +70,14 @@ export class GameSession {
       this.generation++;
       if (this.last) this.last.worker = false;
     };
-    adapter.events.on("disconnect", () => invalidate(false));
+    adapter.events.on("disconnect", () => {
+      invalidate(false);
+      this.farm?.stop("角色断线，本时段不重连");
+    });
     adapter.events.on("ready", () => invalidate(true));
     adapter.mayReconnect = () =>
-      cfg.sessionMode === "always" || this.players().length > 0;
+      cfg.sessionMode === "always" ||
+      (!this.farm?.exclusive && this.players().length > 0);
   }
   private verifyWorld(data: z.infer<typeof snapshot>) {
     const pilot = this.cfg.pilot;
@@ -96,6 +104,41 @@ export class GameSession {
   invalidateGarden() {
     this.gardenRevision++;
     if (this.last) delete this.last.garden;
+  }
+  farmSample() {
+    return this.fresh() ? this.last : undefined;
+  }
+  releaseFarm() {
+    this.worldReady = false;
+    this.generation++;
+    if (this.last) this.last.worker = false;
+    this.adapter.close();
+  }
+  async farmPresence(id: string, signal: AbortSignal) {
+    const generation = this.generation;
+    const data = snapshot.parse(
+      await bridge(
+        this.cfg,
+        "presence",
+        { farm: id },
+        AbortSignal.any([signal, AbortSignal.timeout(1500)]),
+      ),
+    );
+    signal.throwIfAborted();
+    this.verifyWorld(data);
+    if (
+      generation !== this.generation ||
+      !data.farm?.busy ||
+      data.farm.active !== id
+    )
+      throw Error("空服农务许可已经变化");
+    return data;
+  }
+  async confirmFarm(id: string, signal: AbortSignal) {
+    const data = await this.farmPresence(id, signal);
+    if (!this.worldReady || !this.farm?.accepts(data))
+      throw Error("空服农务会话已经变化");
+    return data;
   }
   gardenSample() {
     return this.fresh() && this.last?.garden ? this.last : undefined;
@@ -127,7 +170,10 @@ export class GameSession {
   allowed() {
     return (
       this.cfg.sessionMode === "always" ||
-      (this.worldReady && !!this.last?.worker && this.players().length > 0)
+      (!this.farm?.exclusive &&
+        this.worldReady &&
+        !!this.last?.worker &&
+        this.players().length > 0)
     );
   }
   async confirm(signal: AbortSignal) {
@@ -166,8 +212,15 @@ export class GameSession {
   view() {
     const fresh = this.fresh();
     let state:
-      "always" | "unknown" | "grace" | "empty" | "ready" | "connecting";
+      | "always"
+      | "unknown"
+      | "grace"
+      | "empty"
+      | "ready"
+      | "connecting"
+      | "farming";
     if (this.cfg.sessionMode === "always") state = "always";
+    else if (this.farm?.exclusive) state = "farming";
     else if (!fresh) state = "unknown";
     else if (!this.players().length) state = this.wanted ? "grace" : "empty";
     else state = this.allowed() ? "ready" : "connecting";
@@ -185,6 +238,7 @@ export class GameSession {
       return;
     }
     const poll = () => {
+      this.farm?.watch();
       if (!this.allowed()) this.change(false);
       if (!this.pending)
         this.pending = this.poll().finally(() => {
@@ -200,10 +254,17 @@ export class GameSession {
         gardenRevision = this.gardenRevision;
       const signal = AbortSignal.any([
         this.controller.signal,
-        AbortSignal.timeout(1500),
+        // Unpausing an empty server can take several seconds on cold chunks.
+        // No farm operation is allowed until a fresh, verified sample arrives.
+        AbortSignal.timeout(this.farm?.connecting ? 12000 : 1500),
       ]);
       const data = snapshot.parse(
-        await bridge(this.cfg, "presence", {}, signal),
+        await bridge(
+          this.cfg,
+          "presence",
+          this.farm?.token ? { farm: this.farm.token } : {},
+          signal,
+        ),
       );
       signal.throwIfAborted();
       this.verifyWorld(data);
@@ -211,7 +272,9 @@ export class GameSession {
       if (gardenRevision !== this.gardenRevision) delete data.garden;
       this.last = data;
       this.checked = Date.now();
-      if (data.players.length) {
+      if (this.farm?.observe(data, !this.wanted, this.worldReady)) {
+        this.emptySince = undefined;
+      } else if (data.players.length) {
         this.emptySince = undefined;
         if (!this.wanted) {
           this.wanted = true;
@@ -228,7 +291,12 @@ export class GameSession {
           this.adapter.close();
         }
       }
-    } catch {
+    } catch (e) {
+      this.farm?.stop(
+        e instanceof Error && e.name === "TimeoutError"
+          ? "服务器状态查询超时，已收工"
+          : "无法确认空服或服务器状态",
+      );
       this.last = undefined;
       this.emptySince = undefined;
     }
@@ -237,6 +305,8 @@ export class GameSession {
   async close() {
     clearInterval(this.timer);
     this.controller.abort();
+    this.farm?.stop("服务关闭，本时段不补跑");
     await this.pending;
+    await this.farm?.settled();
   }
 }

@@ -1,0 +1,154 @@
+package mcagent;
+
+import com.google.gson.JsonObject;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.level.GameType;
+
+import static mcagent.OrdersMod.JSON;
+import static mcagent.OrdersMod.authenticated;
+import static mcagent.OrdersMod.status;
+
+/** Runs exclusively on the server thread. A permit is never restored from disk. */
+final class FarmShift {
+    private record Attempt(UUID id, String world, String agent, String version, FarmWindow policy, FarmWindow.Stamp stamp) {}
+    private static final Path FILE = Path.of("mc-agent-orders", "farm-shift.json");
+    private static final Path SYNC = Path.of("/run/systemd/timesync/synchronized");
+    private final MinecraftServer server;
+    private final OrdersMod.Settings config;
+    private final long boot = System.currentTimeMillis();
+    private Attempt last;
+    private boolean failed, open;
+    private long began, started, pulse;
+    private ServerPlayer bound;
+    private float health;
+
+    FarmShift(MinecraftServer server, OrdersMod.Settings config) {
+        this.server = server;
+        this.config = config;
+        try { last = read(); } catch (Exception e) { fail(e); }
+    }
+    private boolean identity(Attempt a) {
+        return a != null && a.id() != null && config.world().equals(a.world()) &&
+            config.agent().equals(a.agent()) && config.pilotVersion().equals(a.version()) &&
+            a.policy() != null && a.stamp() != null;
+    }
+    private Attempt read() throws Exception {
+        if (Files.notExists(FILE)) return null;
+        if (Files.isSymbolicLink(FILE) || !Files.isRegularFile(FILE) || Files.size(FILE) > 4096)
+            throw new IllegalStateException("Invalid farm marker file");
+        var raw = JSON.fromJson(Files.readString(FILE), JsonObject.class);
+        var a = JSON.fromJson(raw, Attempt.class);
+        if (!identity(a) || !JSON.toJsonTree(a).equals(raw) ||
+            a.policy().attempt(a.stamp().start(), null) == null || a.stamp().count() > a.policy().hours().size())
+            throw new IllegalStateException("Invalid farm marker");
+        return a;
+    }
+    private void fail(Exception error) {
+        failed = true;
+        System.getLogger("mc_agent_orders").log(System.Logger.Level.ERROR, "Farm shift requires review", error);
+    }
+    private boolean blocked() {
+        return failed || config.farmShift().requireSync() && !Files.isRegularFile(SYNC);
+    }
+    private boolean occupied(ServerPlayer w) {
+        return server.getPlayerList().getPlayers().stream().anyMatch(p -> p != w);
+    }
+
+    boolean exclusive() { return open; }
+
+    JsonObject begin(JsonObject request) {
+        long now = System.currentTimeMillis();
+        var expected = config.farmShift().attempt(now, last == null ? null : last.stamp());
+        if (expected == null || boot >= expected.start() || blocked() || open ||
+            !server.getPlayerList().getPlayers().isEmpty()) return status("changed");
+        Attempt a;
+        try { a = JSON.fromJson(request, Attempt.class); }
+        catch (RuntimeException malformed) { return status("changed"); }
+        if (!identity(a) || !JSON.toJsonTree(a).equals(request) || !a.policy().equals(config.farmShift()) ||
+            !expected.equals(a.stamp())) return status("changed");
+        try {
+            if (!java.util.Objects.equals(read(), last)) throw new IllegalStateException("Farm marker changed");
+            DeliveryLedger.write(FILE, request, last != null);
+            last = a;
+            started = now;
+            began = pulse = System.nanoTime();
+            bound = null;
+            open = true;
+            var reply = status("reserved");
+            reply.addProperty("id", a.id().toString());
+            return reply;
+        } catch (Exception e) {
+            fail(e);
+            return status("review");
+        }
+    }
+
+    // New arrivals, including people still at the login screen, end the
+    // permit even if they leave in between two HTTP observations.
+    void join(ServerPlayer player) {
+        if (open && (bound != null || !config.agent().equals(player.getGameProfile().name())))
+            end(true);
+    }
+    private void end(boolean leave) {
+        var w = bound;
+        open = false;
+        bound = null;
+        if (leave && w != null && server.getPlayerList().getPlayerByName(config.agent()) == w)
+            w.connection.disconnect(Component.literal("Farm shift ended"));
+    }
+    void tick() {
+        if (!open) return;
+        var w = server.getPlayerList().getPlayerByName(config.agent());
+        if (occupied(w)) { end(true); return; }
+        long now = System.currentTimeMillis(), nano = System.nanoTime();
+        long elapsed = (nano - began) / 1000000L;
+        long until = config.farmShift().end(last.stamp());
+        if (now < started || now >= until || elapsed >= until - started ||
+            Math.abs(now - started - elapsed) > 2000 ||
+            nano - pulse >= (bound == null ? 15000000000L : 4000000000L) ||
+            bound == null && elapsed >= 30000) { end(true); return; }
+        if (bound != null && (bound != w || !authenticated(w))) { end(false); return; }
+        if (!authenticated(w)) return;
+        // Before binding, an empty server may still be unpausing. After
+        // authentication the normal four-second watchdog always applies.
+        if (bound == null) { bound = w; health = w.getHealth(); pulse = nano; }
+        if (!w.isAlive() || w.getHealth() < 16 || w.getHealth() < health || w.hurtTime > 0 ||
+            w.isOnFire() || w.isInLava() || w.isInWater() || w.isPassenger() ||
+            w.level() != server.overworld() || w.gameMode() != GameType.SURVIVAL ||
+            !PilotActions.inside(server, w.blockPosition()) ||
+            !server.overworld().getEntities((Entity)null, w.getBoundingBox().inflate(9),
+                e -> e instanceof Enemy && e.isAlive() && e.distanceToSqr(w) <= 81).isEmpty()) {
+            end(true); return;
+        }
+        health = w.getHealth();
+    }
+    JsonObject view(ServerPlayer w, String id) {
+        tick();
+        var data = new JsonObject();
+        data.add("policy", JSON.toJsonTree(config.farmShift()));
+        data.addProperty("time", System.currentTimeMillis());
+        data.addProperty("occupied", occupied(w));
+        data.addProperty("account", w != null);
+        data.addProperty("blocked", blocked());
+        if (last != null) data.add("last", JSON.toJsonTree(last.stamp()));
+        data.addProperty("busy", open);
+        if (open && last.id().toString().equals(id)) {
+            pulse = System.nanoTime();
+            data.addProperty("active", id);
+        }
+        return data;
+    }
+
+    boolean permits(String id, ServerPlayer w, long issuedAt) {
+        tick();
+        return open && !blocked() && w != null && bound == w && last.id().toString().equals(id) &&
+            issuedAt >= started && issuedAt < config.farmShift().end(last.stamp());
+    }
+}

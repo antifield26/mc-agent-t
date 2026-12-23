@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { farmPolicy } from "./cognition/farm-time.ts";
 import { resolveLimits } from "./limits.ts";
 import {
   clearingBlock,
@@ -130,6 +131,7 @@ export function config(env: NodeJS.ProcessEnv) {
       CAMP_HANDOFF: flag,
       CAMP_GARDEN: flag,
       CAMP_WHEAT: flag,
+      CAMP_FARM_SHIFT: z.string().min(1).optional(),
       RATION_POLICY: z.string().optional(),
       EXPERIMENT_RESTOCK_LIGHT: flag,
       DB_PATH: z.string().default("data/agent.sqlite"),
@@ -332,6 +334,16 @@ export function config(env: NodeJS.ProcessEnv) {
     throw Error(
       "CAMP_WHEAT requires CAMP_GARDEN and a registered crafting table in the supply zone",
     );
+  const farmShift = parsed.CAMP_FARM_SHIFT
+    ? farmPolicy.parse(JSON.parse(parsed.CAMP_FARM_SHIFT))
+    : undefined;
+  if (
+    farmShift &&
+    (!parsed.CAMP_WHEAT || !parsed.AUTONOMY || sessionMode !== "dynamic")
+  )
+    throw Error(
+      "CAMP_FARM_SHIFT requires CAMP_WHEAT, AUTONOMY and dynamic sessions",
+    );
   const rations = parsed.RATION_POLICY
     ? z
         .strictObject({
@@ -368,6 +380,7 @@ export function config(env: NodeJS.ProcessEnv) {
       review: parsed.PILOT_SITE_REVIEW,
     }),
     sessionMode,
+    farmShift,
     rations,
     chest,
     pilot,

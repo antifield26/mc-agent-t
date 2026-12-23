@@ -101,6 +101,21 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 
 `POST /bridge/garden` 只供本机 Fabric 在玩家确认时核对范围、会话和落脚点。确认码和登记操作留在游戏线程。游戏服只接受受认证的私有 `/garden/work` 请求，按地块授权号、角色登录、位置、库存、当前用量与时限复查。`/garden/receipt` 只按完整原请求查凭证。玩家私信和模型分类 `garden_status` 只能查询，均不包含地块坐标或交付者身份。
 
+## 空服农务
+
+沿用管理令牌。玩家通过 `/lofii 空服农务` 私查，不可启动或修改时间表。
+
+| 接口 | CLI | 语义 |
+| --- | --- | --- |
+| `GET /api/farm` | `pnpm cli farm` | 查看能力、时段与成果。与 `/api/garden` 的 `farm` 和 `/api/state` 的 `supplies.garden.farm` 一致 |
+| `POST /api/farm/pause` | `pnpm cli farm-pause` | 结束当前农务并持久暂停，原凭证仍可恢复 |
+| `POST /api/farm/resume` | `pnpm cli farm-resume` | 允许下个窗口尝试，不发起即时登录 |
+
+- `enabled` 表示本端有配置，`connected` 表示可见服务端农务观察。再检查 `mismatch`、`blocked`、`paused` 和 `summary`。时间表见[配置](configuration.md#空服农务)。
+- `active` 包含申请许可和登录过程。服务端可能尚在释放许可，见 `serverBusy`。时间戳为 Unix 毫秒。当前窗口内有 `windowEnds`，`next` 是下次计划开始，`skipped` 记录上次未尝试的时间与原因。
+- `last` 记录最近的尝试。含 `start`、当日尝试序号 `count`、最晚结束 `until`、实际结束 `finished`、步数 `steps`、进食 `meals`、清障 `cleared`、播种 `planted`、收麦 `harvested`、面包 `bread` 和 `reason`。补查成功时 `recovered` 给出补查回执数。进行中的步数在进食、凭证结算或收工时落盘。
+- `session.state=farming` 表示控制权仅用于空服农务，即使 `world.online=true` 也不会开放普通任务。认证人数只计算真实玩家。没有即时强制上线接口。
+
 ## 补给与交接
 
 管理端读取 `GET /api/supplies` 或 `GET /api/state` 的 `supplies`。本接口只读，口粮以件计数。时间戳是 Unix 毫秒。

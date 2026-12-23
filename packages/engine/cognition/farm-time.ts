@@ -1,0 +1,71 @@
+import { z } from "zod";
+
+// Beijing uses UTC+8 throughout the supported operating dates. Epoch times
+// also make a wall-clock reversal or a changed schedule easy to detect.
+const hour = 3_600_000,
+  day = 24 * hour,
+  offset = 8 * hour;
+export const farmPolicy = z
+  .strictObject({
+    hours: z.array(z.int().min(0).max(23)).min(1).max(4),
+    minute: z.int().min(0).max(59),
+    duration: z.int().min(1).max(20),
+    requireSync: z.boolean(),
+  })
+  .refine(
+    (p) =>
+      p.minute + p.duration <= 60 &&
+      p.hours.every((v, i) => i === 0 || p.hours[i - 1] < v),
+    "Farm hours must increase and each shift must end in its own hour",
+  );
+export type FarmPolicy = z.infer<typeof farmPolicy>;
+
+export const farmStamp = z.strictObject({
+  start: z.int().positive().multipleOf(60_000),
+  count: z.int().min(1).max(4),
+});
+export type FarmStamp = z.infer<typeof farmStamp>;
+export const farmPresence = z.strictObject({
+  policy: farmPolicy,
+  time: z.int().positive(),
+  occupied: z.boolean(),
+  busy: z.boolean(),
+  account: z.boolean(),
+  blocked: z.boolean(),
+  last: farmStamp.optional(),
+  active: z.uuid().optional(),
+});
+
+export function farmWindow(p: FarmPolicy, now: number) {
+  const midnight = Math.floor((now + offset) / day) * day - offset;
+  const slots = p.hours.map((h) => midnight + h * hour + p.minute * 60_000);
+  const start = slots.find((t) => now >= t && now < t + p.duration * 60_000);
+  return {
+    start,
+    end: start === undefined ? undefined : start + p.duration * 60_000,
+    next: slots.find((t) => t > now) ?? slots[0] + day,
+  };
+}
+
+// Even a changed timetable cannot reopen the same hour or grant a fifth
+// attempt. Record the attempt before asking for permission to connect.
+export function farmAttempt(
+  p: FarmPolicy,
+  now: number,
+  last?: FarmStamp,
+): FarmStamp | undefined {
+  const { start } = farmWindow(p, now);
+  if (start === undefined || now - start >= 5000) return;
+  if (last && Math.floor(last.start / hour) >= Math.floor(start / hour)) return;
+  const count =
+    last &&
+    Math.floor((last.start + offset) / day) ===
+      Math.floor((start + offset) / day)
+      ? last.count + 1
+      : 1;
+  if (count <= p.hours.length) return { start, count };
+}
+
+export function farmTime(time: number) {
+  return new Date(time + offset).toISOString().slice(5, 16).replace("T", " ");
+}

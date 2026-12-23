@@ -274,7 +274,15 @@ function Supplies({
     </>
   );
 }
-function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
+function Garden({
+  data: g,
+  busy,
+  pause,
+}: {
+  data: Data["supplies"]["garden"];
+  busy: boolean;
+  pause: (paused: boolean) => void;
+}) {
   if (!g.enabled && !g.pending && !g.blocked) return null;
   const held = g.pending || g.blocked;
   const harvest = g.harvest;
@@ -298,6 +306,46 @@ function Garden({ data: g }: { data: Data["supplies"]["garden"] }) {
         <div className="review" role="status">
           菜圃凭证待核，暂停作业和递交
           {g.pending && <code>{g.pending}</code>}
+        </div>
+      )}
+      {(g.farm.enabled || g.farm.mismatch) && (
+        <div className="farmShift">
+          <div className="sectionHead">
+            <h3>空服农务</h3>
+            <small>
+              {g.farm.blocked
+                ? "等待核对"
+                : g.farm.paused
+                  ? "已暂停"
+                  : g.farm.active
+                    ? "本次作业中"
+                    : "按时段尝试"}
+            </small>
+          </div>
+          {g.farm.policy && (
+            <Field
+              title="北京时间"
+              value={g.farm.policy.hours
+                .map((h) =>
+                  [h, g.farm.policy!.minute]
+                    .map((n) => String(n).padStart(2, "0"))
+                    .join(":"),
+                )
+                .join(" · ")}
+            />
+          )}
+          {g.farm.policy && (
+            <Field title="单次上限" value={g.farm.policy.duration + " 分钟"} />
+          )}
+          <p role="status">{g.farm.summary}</p>
+          {g.farm.enabled && (
+            <button
+              disabled={busy || (g.farm.paused && g.farm.blocked)}
+              onClick={() => pause(!g.farm.paused)}
+            >
+              {g.farm.paused ? "恢复下个窗口" : "暂停空服农务"}
+            </button>
+          )}
         </div>
       )}
       {g.connected && !held ? (
@@ -831,7 +879,11 @@ function App() {
         {data.survival.enabled && (
           <SelfCare data={data.survival} supplies={data.supplies} />
         )}
-        <Garden data={data.supplies.garden} />
+        <Garden
+          data={data.supplies.garden}
+          busy={busy}
+          pause={(paused) => void post("farm/" + (paused ? "pause" : "resume"))}
+        />
         <Camp
           data={data.camp}
           busy={busy}
@@ -1016,6 +1068,7 @@ function App() {
               {
                 unknown: "认证状态未知",
                 empty: "等待玩家",
+                farming: "空服农务 · 其他任务暂停",
                 grace: "等待重连",
                 connecting: "连接与认证中",
                 ready: "已就绪",

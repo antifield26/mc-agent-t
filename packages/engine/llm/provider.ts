@@ -66,6 +66,10 @@ const shelterChoice = z.discriminatedUnion("kind", [
 export class Gateway implements Provider {
   private key?: string;
   private active = 0;
+  inhibit?: () => boolean;
+  get busy() {
+    return this.active > 0;
+  }
   private checking?: Promise<{ model: string; verifiedAt: number }>;
   private verified?: { model: string; verifiedAt: number };
   model?: string;
@@ -216,6 +220,7 @@ export class Gateway implements Provider {
   ) {
     if (!this.key || !this.model)
       throw new ModelRequestError("DeepSeek is not configured", false);
+    if (this.inhibit?.()) throw Error("空服农务期间暂停模型调用");
     if (this.active >= 2)
       throw new ModelRequestError("DeepSeek request capacity reached", true);
     this.active++;

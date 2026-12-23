@@ -8,7 +8,7 @@ if (cmd === "help") {
   pause|resume|cancel <id>
   restock | restock-create <threshold> <target> <limit>
   restock-revoke <rule-id>
-  camp | garden | supplies | patrol | patrol-pause | patrol-resume | patrol-revoke
+  camp | garden | farm | farm-pause | farm-resume | supplies | patrol | patrol-pause | patrol-resume | patrol-revoke
   stop | reset
   skill <id> on|off
   learn <name> <goal-id> | use <name> <version> | rollback <name> <version>`);
@@ -40,6 +40,14 @@ if (cmd === "help") {
       break;
     case "camp":
       url = "/camp";
+      break;
+    case "farm":
+      url = "/farm";
+      break;
+    case "farm-pause":
+    case "farm-resume":
+      url = "/farm/" + cmd.slice(5);
+      body = {};
       break;
     case "garden":
       url = "/garden";

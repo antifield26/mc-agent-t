@@ -25,6 +25,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -45,12 +46,14 @@ public final class OrdersMod implements ModInitializer {
     private RationLedger rations;
     private CampHandoff handoffs;
     private CampGarden garden;
+    private FarmShift farm;
     private RestockLedger restocks;
     private final java.util.Map<ServerPlayer, UUID> sessions = new java.util.WeakHashMap<>();
     UUID session(ServerPlayer player) {
         return sessions.computeIfAbsent(player, ignored -> UUID.randomUUID());
     }
-    private JsonObject presence() {
+    private JsonObject presence() { return presence(null); }
+    private JsonObject presence(String shift) {
         JsonObject result = status("observed");
         var humans = new com.google.gson.JsonArray();
         ServerPlayer worker = server.getPlayerList().getPlayerByName(settings.agent);
@@ -63,6 +66,7 @@ public final class OrdersMod implements ModInitializer {
         origin.add("at",JSON.toJsonTree(new Point(at.getX(),at.getY(),at.getZ())));
         result.add("spawn",origin);
         if(settings.pilotVersion()!=null)result.addProperty("pilotVersion",settings.pilotVersion());
+        if (farm != null) result.add("farm", farm.view(worker, shift));
         result.addProperty("worker", authenticated(worker));
         result.addProperty("campHandoff", settings.campHandoff());
         result.addProperty("handoffBlocked", handoffs.blocked());
@@ -94,7 +98,7 @@ public final class OrdersMod implements ModInitializer {
     record Settings(String token, int agentPort, int bridgePort, String agent, String world, String dimension,
                     Point at, String pilotVersion, RationLedger.Policy rations, String rationAnchor,
                     boolean campHandoff, boolean campGarden, GardenBudget.Policy gardenLimits,
-                    RestockLedger.Increase restockLimit, Point wheatTable) {}
+                    RestockLedger.Increase restockLimit, Point wheatTable, FarmWindow farmShift) {}
 
     static boolean authenticated(ServerPlayer player) {
         return player != null && ((PlayerAuth) player).easyAuth$isAuthenticated();
@@ -232,7 +236,11 @@ public final class OrdersMod implements ModInitializer {
 
     @Override public void onInitialize() {
         pilotActions.register();
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> {
+            if (farm != null) farm.join(handler.player);
+        });
         ServerTickEvents.END_SERVER_TICK.register(s -> {
+            if (farm != null) farm.tick();
             if (garden != null) garden.observe(null);
         });
         PlayerBlockBreakEvents.AFTER.register((level, player, at, state, entity) -> {
@@ -250,6 +258,7 @@ public final class OrdersMod implements ModInitializer {
             settings = null;
             handoffs = null;
             garden = null;
+            farm = null;
             pilotActions.garden = null;
         });
     }
@@ -267,6 +276,9 @@ public final class OrdersMod implements ModInitializer {
                 !JSON.toJsonTree(settings.wheatTable()).equals(raw.get("wheatTable")) ||
                 !PilotActions.inside(server, GardenLedger.pos(settings.wheatTable()))))
                 throw new IllegalArgumentException("Invalid wheat workstation");
+            if (raw.has("farmShift") && (settings.wheatTable() == null || settings.farmShift() == null ||
+                !JSON.toJsonTree(settings.farmShift()).equals(raw.get("farmShift"))))
+                throw new IllegalArgumentException("Invalid farm shift");
             if (raw.has("gardenLimits") && (!settings.campGarden() || settings.gardenLimits() == null ||
                 !JSON.toJsonTree(settings.gardenLimits()).equals(raw.get("gardenLimits"))))
                 throw new IllegalArgumentException("Invalid garden limits");
@@ -283,6 +295,7 @@ public final class OrdersMod implements ModInitializer {
                 client.sendAsync(request("garden", data), HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> response.statusCode() == 200
                         ? JSON.fromJson(response.body(), JsonObject.class) : status("review")));
+            if (settings.farmShift() != null) farm = new FarmShift(server, settings);
             pilotActions.garden = garden;
             handoffs = new CampHandoff(server, settings, this::session, garden, data ->
                 client.sendAsync(request("handoff", data), HttpResponse.BodyHandlers.ofString())
@@ -316,7 +329,12 @@ public final class OrdersMod implements ModInitializer {
             try {
                 JsonObject request = JSON.fromJson(new String(bytes,StandardCharsets.UTF_8),JsonObject.class);
                 JsonObject response = CompletableFuture.supplyAsync(() -> {
-                    if (path.startsWith("/garden/")) return garden.process(path, request);
+                    if ("/farm/start".equals(path))
+                        return farm == null || garden.blocked() || handoffs.blocked() ? status("changed") : farm.begin(request);
+                    if (path.startsWith("/garden/")) return garden.process(path, request, farm);
+                    // Even a delayed ordinary dispatch cannot use a solo login.
+                    if (farm != null && farm.exclusive() && !"/presence".equals(path))
+                        return status("unavailable");
                     if (path.startsWith("/handoff/")) return handoffs.process(path, request);
                     if("/pilot/permit".equals(path))return pilotActions.permit(server,request);
                     if(settings.pilotVersion()!=null && (path.equals("/deliver") || path.equals("/restock/deliver") || path.equals("/aid/give"))){
@@ -328,7 +346,8 @@ public final class OrdersMod implements ModInitializer {
                     }
                     if (request.has("requiresCompany") && request.get("requiresCompany").getAsBoolean() &&
                         (path.equals("/deliver") || path.equals("/restock/deliver")) && presence().getAsJsonArray("players").isEmpty()) return status("unavailable");
-                    if ("/presence".equals(path)) return presence();
+                    if ("/presence".equals(path))
+                        return presence(request.has("farm") ? request.get("farm").getAsString() : null);
                     if (path.startsWith("/rations/")) {
                         if (rations == null || presence().getAsJsonArray("players").isEmpty())
                             return status("unavailable");

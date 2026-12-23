@@ -300,12 +300,30 @@ final class CampGarden {
     ItemStack reserve(ItemStack stack) { return field.reserve(stack); }
     boolean blocked() { return ledger.blocked(); }
 
-    JsonObject process(String path, JsonObject request) {
+    JsonObject process(String path, JsonObject request, FarmShift farm) {
+        // A delayed empty-server request must never inherit a new player's
+        // authority. Only the original terms go into the existing journal.
+        boolean solo = path.equals("/garden/shift");
+        String shift = null;
+        if (solo) {
+            if (farm == null || request.size() != 2 || !request.has("shift") ||
+                !request.get("shift").isJsonPrimitive() || !request.has("terms") ||
+                !request.get("terms").isJsonObject()) return status("changed");
+            shift = request.get("shift").getAsString();
+            request = request.getAsJsonObject("terms");
+        } else if (!path.equals("/garden/work") && !path.equals("/garden/receipt")) return status("review");
+        // A malformed envelope is not evidence of a damaged garden. Reject it
+        // before entering the ledger failure boundary, including on receipt reads.
+        Terms t;
         try {
-            if (!path.equals("/garden/work") && !path.equals("/garden/receipt")) return status("review");
-            Terms t = JSON.fromJson(request, Terms.class);
-            if (t.id() == null || !JSON.toJsonTree(t).equals(request) || !config.world().equals(t.world()) ||
-                !t.version().equals(config.pilotVersion()) || !ledger.intact()) return status("review");
+            t = JSON.fromJson(request, Terms.class);
+            if (t == null || t.id() == null || t.plot() == null || t.at() == null || t.workerAt() == null ||
+                t.workerSession() == null || t.action() == null || t.before() == null || t.day() == null ||
+                t.version() == null || !t.version().equals(config.pilotVersion()) || !config.world().equals(t.world()) ||
+                !JSON.toJsonTree(t).equals(request)) return status("review");
+        } catch (RuntimeException invalid) { return status("review"); }
+        try {
+            if (!ledger.intact()) return status("review");
             Proof prior = ledger.receipt(t.id());
             if (prior != null) return prior.terms().equals(t) ? JSON.toJsonTree(prior).getAsJsonObject() : status("review");
             if (path.equals("/garden/receipt")) return status("review");
@@ -320,7 +338,9 @@ final class CampGarden {
                 limit.used() != t.used() || limit.today() != t.today() ||
                 !point(w.blockPosition()).equals(t.workerAt()) ||
                 !session.apply(w).equals(t.workerSession()) ||
-                server.getPlayerList().getPlayers().stream().noneMatch(p -> p != w && authenticated(p))) return status("changed");
+                (solo ? !Grain.action(t.action()) || !farm.permits(shift, w, t.issuedAt()) :
+                    server.getPlayerList().getPlayers().stream().noneMatch(p -> p != w && authenticated(p))))
+                return status("changed");
             if (Grain.action(t.action())) {
                 if (field.wheat == null || currentVisit() != null || offers.values().stream().anyMatch(o -> !o.expired()))
                     return status("changed");

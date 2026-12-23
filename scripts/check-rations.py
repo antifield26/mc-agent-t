@@ -10,9 +10,12 @@ with tempfile.TemporaryDirectory() as directory:
         ROOT / "packages/fabric/src/mcagent/BreadBudget.java",
         ROOT / "packages/fabric/src/mcagent/GardenBudget.java",
         ROOT / "packages/fabric/src/mcagent/Grain.java",
+        ROOT / "packages/fabric/src/mcagent/FarmWindow.java",
+        ROOT / "tests/fabric/FarmWindowTest.java",
         ROOT / "tests/fabric/GrainTest.java",
         ROOT / "tests/fabric/GardenBudgetTest.java",
         ROOT / "tests/fabric/BreadBudgetTest.java",
     ], check=True)
-    for test in ("BreadBudgetTest", "GardenBudgetTest", "GrainTest"):
+    for test in ("BreadBudgetTest", "GardenBudgetTest", "GrainTest", "FarmWindowTest"):
         subprocess.run(["java", "-ea", "-cp", directory, "mcagent." + test], check=True)
+    subprocess.run(["node", ROOT / "scripts/check-farm.ts", directory], check=True)

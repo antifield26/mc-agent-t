@@ -25,10 +25,17 @@ sudo -n test -p /run/minecraft-console/input
 test "$(sudo -n find /srv/minecraft/mods -maxdepth 1 -name 'mc-agent-orders*.jar' -printf '%f')" = "$jar"
 test -f "$incoming/$archive"
 test -f "$incoming/$manifest"
+check_idle() {
 node --env-file="$root/shared/agent.env" --env-file="$root/shared/credentials.env" dist/apps/cli/main.js status |
   python3 -c '
-import json, sys
+import json, sys, time
 s = json.load(sys.stdin)
+farm = s.get("supplies", {}).get("garden", {}).get("farm", {})
+if (farm.get("active") or farm.get("serverBusy") or farm.get("blocked")
+        or (farm.get("enabled") and (not farm.get("connected") or
+            (not farm.get("paused") and (farm.get("windowEnds") or
+                farm.get("next", 0) <= time.time() * 1000 + 120000))))):
+    sys.exit("farm shift active, imminent or unconfirmed")
 if (s["session"]["state"] != "empty" or s["session"]["count"] != 0
         or s["active"] or s["restock"]["batch"] or s["patrol"]["outstanding"] or s.get("pilot", {}).get("pending")
         or s.get("survival", {}).get("rations", {}).get("pending")
@@ -40,6 +47,8 @@ if (s["session"]["state"] != "empty" or s["session"]["count"] != 0
 '
 connections=$(ss -Htn state established '( sport = :25565 )')
 test -z "$connections"
+}
+check_idle
 # Check the running server before interruption and repeat against the stopped
 # game's actual archive. A receipt can be outstanding on only one side.
 check_world() {
@@ -59,6 +68,12 @@ def check_record(path, raw):
     if path == "handoffs/pending.json":
         sys.exit("unsettled Fabric handoff")
     data = json.loads(raw)
+    if path == "farm-shift.json":
+        stamp = data.get("stamp", {})
+        n, start = stamp.get("count"), stamp.get("start")
+        if (type(n) is not int or not 1 <= n <= 4 or type(start) is not int or start <= 0 or start % 60000
+                or not all(data.get(key) for key in ("id", "world", "agent", "version", "policy"))):
+            sys.exit("invalid Fabric farm shift marker")
     category = path.split("/")[0]
     expected = {"receipts": "delivered", "gifts": "delivered", "handoffs": "received"}
     if category in expected and data.get("status") != expected[category]:
@@ -115,6 +130,8 @@ if garden and (not garden.get("actual") or garden["actual"] != garden.get("expec
 ' "$@"
 }
 sudo -n tar -cf - -C /srv/minecraft mc-agent-orders | check_world
+# Reading a large journal can cross a window boundary. Recheck before any outage.
+check_idle
 mkdir -p "$root/backups"
 backup=$(mktemp -d "$root/backups/pre-v$version-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
 restore_services() {
@@ -137,6 +154,10 @@ python3 - "$db" <<'PY'
 import json, sqlite3, sys
 with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
     if db.execute("select 1 from sqlite_master where type='table' and name='settings'").fetchone():
+        for key, value in db.execute("select key, json from settings where key like ?", ('["camp.farm",%',)):
+            last = json.loads(value).get("last")
+            if last is not None and not last.get("finished"):
+                sys.exit("unsettled farm shift")
         for key, value in db.execute("select key, json from settings where key like ?", ('["camp.garden",%',)):
             if json.loads(value).get("pending"):
                 sys.exit("unsettled garden action")

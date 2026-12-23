@@ -16,6 +16,7 @@ import { configurePilot } from "./pilot.ts";
 import { Exploration } from "./exploration.ts";
 import { Spatial } from "./spatial.ts";
 import { Survival } from "./survival.ts";
+import { FarmShift } from "./farm-shift.ts";
 import { Garden } from "./garden.ts";
 import { Handoffs, busy, type HandoffRequest } from "./handoff.ts";
 import { Assistance } from "./assistance.ts";
@@ -76,6 +77,7 @@ export class Scheduler {
   patrol: Patrol;
   survival: Survival;
   garden: Garden;
+  farm: FarmShift;
   handoffs: Handoffs;
   private checkingOrders?: Promise<void>;
   private nextOrderCheck = 0;
@@ -202,6 +204,9 @@ export class Scheduler {
     this.survival = new Survival(this);
     this.handoffs = new Handoffs(this);
     this.garden = new Garden(this);
+    this.farm = new FarmShift(this);
+    this.session.farm = this.farm;
+    this.llm.inhibit = () => this.farm.exclusive;
     if (cfg.SELF_CARE) {
       this.skills.shortPath = (action, w, id) =>
         this.survival.shortPath(action, w, this.goals.get(id));
@@ -372,6 +377,7 @@ export class Scheduler {
       store.log("connection.authentication", { state }),
     );
     adapter.events.on("hazard", () => {
+      if (this.farm.exclusive) return this.farm.stop("遇险，已结束空服农务");
       this.patrol.invalidate();
       const w = adapter.snapshot();
       if (
@@ -400,6 +406,17 @@ export class Scheduler {
       store.log("safety.danger", {});
     });
   }
+  farmIdle() {
+    return (
+      !this.closed &&
+      !this.stopped &&
+      !this.active &&
+      !this.checkingOrders &&
+      !this.pending &&
+      !this.legacyReview &&
+      !this.llm.busy
+    );
+  }
   private monitor(w: World) {
     if (this.closed || this.stopped || !this.session.allowed()) return;
     this.survival.sense(w);
@@ -422,8 +439,9 @@ export class Scheduler {
     this.session.start();
     this.timer = setInterval(() => {
       try {
-        this.handoffs.tick();
         this.garden.tick();
+        if (this.farm.exclusive) return;
+        this.handoffs.tick();
         this.assistance.tick();
         this.guide.tick();
         if (!this.session.allowed()) return;
@@ -814,6 +832,7 @@ export class Scheduler {
     if (this.stopped && op === "resume") throw Error("Emergency stop latched");
     this.patrol.setMode(op);
     if (op !== "resume") {
+      this.farm.stop("值守职责已暂停或撤回");
       this.survival.cancel();
       for (const g of this.goals.values()) {
         if (
@@ -856,6 +875,7 @@ export class Scheduler {
   }
   emergency() {
     this.stopped = true;
+    this.farm.stop("全局急停");
     this.survival.cancel();
     this.patrol.invalidate();
     this.requests.abort();
@@ -1164,6 +1184,7 @@ export class Scheduler {
   // as eating, claiming from the chest and normal duty dispatch.
   async requestHandoff(input: HandoffRequest) {
     if (
+      this.farm.exclusive ||
       this.pending ||
       this.active ||
       this.legacyReview ||

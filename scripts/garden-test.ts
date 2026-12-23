@@ -11,6 +11,7 @@ import type { Pos } from "../packages/engine/contracts.ts";
 export type GardenFixture = SupplyFixture & {
   env: NodeJS.ProcessEnv;
   care: boolean;
+  solo?: (f: GardenFixture) => Promise<void>;
   expanded: boolean;
   upgradeCrops?: () => Promise<void>;
   restartGame: () => Promise<SupplyFixture["owner"]>;

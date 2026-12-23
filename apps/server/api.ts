@@ -463,6 +463,13 @@ export async function createApi(s: Scheduler, token: string) {
   api.get("/api/state", () => overview(s));
   api.get("/api/camp", () => campView(s));
   api.get("/api/garden", () => s.garden.view());
+  api.get("/api/farm", () => s.farm.view());
+  api.post("/api/farm/:op", (req) => {
+    const { op } = z
+      .object({ op: z.enum(["pause", "resume"]) })
+      .parse(req.params);
+    return s.farm.pause(op === "pause");
+  });
   api.get("/api/supplies", () => supplyView(s));
   api.get("/api/patrol", () => s.patrol.view());
   api.post("/api/patrol/:op", (req) =>

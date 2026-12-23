@@ -27,6 +27,7 @@ import {
   wheatLimits,
   testMixedGarden,
 } from "./wheat-test.ts";
+import { runFarmTest } from "./farm-test.ts";
 import { runGardenTest } from "./garden-test.ts";
 import { runSupplyTest } from "./supply-test.ts";
 import { runCamp, pilotVersion, verifyCabinPlan } from "./camp-test.ts";
@@ -46,6 +47,7 @@ import {
 const dir = await mkdtemp(resolve("data/fabric/fixture-"));
 const camp = process.argv.includes("--camp");
 const wheat = process.argv.includes("--wheat");
+const farm = wheat && process.argv.includes("--farm");
 const mixed = process.argv.includes("--garden-upgrade");
 const garden = mixed || wheat || process.argv.includes("--garden");
 const handoff = garden || process.argv.includes("--handoff");
@@ -81,6 +83,7 @@ const upgradeV7 = process.argv.includes("--upgrade-v070");
 const upgradeV8 = process.argv.includes("--upgrade-v080");
 const cooperativeUpgrade = (
   [
+    { version: "0.18.0", revision: 12 },
     { version: "0.17.0", revision: 12 },
     { version: "0.16.0", revision: 12 },
     { version: "0.15.0", revision: 12 },
@@ -263,6 +266,7 @@ let cut:
   | "/aid/give"
   | "/rations/claim"
   | "/garden/work"
+  | "/garden/shift"
   | "/handoff/receive"
   | undefined;
 let originalClaim: unknown;
@@ -350,7 +354,7 @@ const proxy = httpServer(async (req, res) => {
       JSON.parse(result).status ===
         (cut === "/rations/claim"
           ? "claimed"
-          : cut === "/garden/work"
+          : cut === "/garden/work" || cut === "/garden/shift"
             ? "verified"
             : cut === "/handoff/receive"
               ? "received"
@@ -757,6 +761,28 @@ fixtureTest: try {
     await run({
       env: agentEnv,
       care: process.argv.includes("--garden-care"),
+      solo: farm
+        ? async (ctx) => {
+            await stopFixture();
+            await runFarmTest(ctx, {
+              boot: async (serverOnly) => {
+                output = "";
+                server = startFabric(dir);
+                end = once(server, "exit");
+                await until(
+                  () => output.includes("Done ("),
+                  "farm server",
+                  150000,
+                );
+                if (!serverOnly) await startAgent();
+              },
+              stop: stopFixture,
+              enter: (name = "TestOwner") => joinGame(name),
+              authenticate,
+              control: (op) => admin("farm/" + op, "POST", {}),
+            });
+          }
+        : undefined,
       upgradeCrops: mixed
         ? async () => {
             await stopFixture();
@@ -867,7 +893,11 @@ fixtureTest: try {
         await startAgent();
       },
       disconnectAfterCommit: () => {
-        cut = garden ? "/garden/work" : "/handoff/receive";
+        cut = farm
+          ? "/garden/shift"
+          : garden
+            ? "/garden/work"
+            : "/handoff/receive";
         const ended = once(child!, "exit");
         return async () => {
           await until(() => lost, "acknowledgment cut after verified receipt");

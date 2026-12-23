@@ -31,6 +31,7 @@ import {
 } from "./action-recovery.ts";
 import { placeable, recipes } from "../cognition/recipes.ts";
 import { near } from "../cognition/planner.ts";
+import type { FarmShift } from "./farm-shift.ts";
 import type { Store } from "../memory/store.ts";
 import type { PlannedStep, RoadView, Spatial } from "./spatial.ts";
 
@@ -270,6 +271,29 @@ export class Registry {
       check,
     );
   }
+  // This internal entry point deliberately accepts no skill, goal, recipe,
+  // item or movement mode from a caller. A farm permit cannot authorize run().
+  async farmCare(
+    farm: FarmShift,
+    at: Pos | undefined,
+    signal: AbortSignal,
+    check: (w: World, sample?: import("./session.ts").Presence) => void,
+  ) {
+    const action: Action = at
+      ? { id: "moveTo", args: { at, exact: true, adjacentOnly: true } }
+      : { id: "eatFood", args: {} };
+    return this.perform(
+      action,
+      signal,
+      true,
+      "",
+      undefined,
+      undefined,
+      undefined,
+      check,
+      farm,
+    );
+  }
   private async perform(
     raw: Action,
     parent: AbortSignal,
@@ -279,10 +303,12 @@ export class Registry {
     beforeWrite?: BeforeWrite,
     step?: PlannedStep,
     care?: (w: World, sample?: import("./session.ts").Presence) => void,
+    farm?: FarmShift,
   ) {
+    const allowed = () => (farm ? farm.allowed() : this.mayDispatch());
     const a = parseAction(raw.id, raw.args);
     parent.throwIfAborted();
-    if (!this.mayDispatch()) throw Error("等待已认证玩家与角色就绪");
+    if (!allowed()) throw Error("等待已认证玩家与角色就绪");
     if (this.locked) throw Error("Game controls are locked");
     if (this.store.get<string[]>("disabled", []).includes(a.id))
       throw Error("Skill disabled");
@@ -304,11 +330,13 @@ export class Registry {
     let interrupt: (() => void) | undefined;
     let delivery: ReturnType<Spatial["trackDelivery"]>;
     try {
-      const presence = await this.confirmSession?.(signal, goal, a);
+      const presence = farm
+        ? await farm.confirm(signal)
+        : await this.confirmSession?.(signal, goal, a);
       signal.throwIfAborted();
       const w = this.adapter.snapshot();
       if (!w.online) throw Error("Offline");
-      if (!this.mayDispatch()) throw Error("等待已认证玩家与角色就绪");
+      if (!allowed()) throw Error("等待已认证玩家与角色就绪");
       if (this.store.get<string[]>("disabled", []).includes(a.id))
         throw Error("Skill disabled");
       if (care) care(w, presence ?? undefined);
@@ -363,20 +391,23 @@ export class Registry {
         "findBlock",
       ].includes(a.id);
       const guard: BeforeWrite | undefined =
-        beforeWrite || this.confirmSession || goal.length > 0
+        beforeWrite || this.confirmSession || goal.length > 0 || farm
           ? async () => {
-              await this.confirmSession?.(signal);
+              const current = farm
+                ? await farm.confirm(signal)
+                : await this.confirmSession?.(signal);
               const commit = await beforeWrite?.(signal);
               await this.requestPermit?.(a, signal, goal);
               return () => {
                 signal.throwIfAborted();
-                if (!this.mayDispatch())
-                  throw Error("等待已认证玩家与角色就绪");
+                if (!allowed()) throw Error("等待已认证玩家与角色就绪");
                 const live = this.adapter.snapshot();
                 if (!live.online) throw Error("Offline");
                 if (this.store.get<string[]>("disabled", []).includes(a.id))
                   throw Error("Skill disabled");
-                this.beforeAction?.(a, live, goal);
+                if (farm && a.id === "eatFood")
+                  care!(live, current ?? undefined);
+                else this.beforeAction?.(a, live, goal);
                 signal.throwIfAborted();
                 this.pre(a, live, confirmed, shelter);
                 this.authorize?.(a, goal);

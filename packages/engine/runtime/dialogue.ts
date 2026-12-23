@@ -170,6 +170,15 @@ export class Dialogue {
         );
         return true;
       }
+      if (input.text === "空服农务") {
+        this.finish(
+          input,
+          "local",
+          "garden_status",
+          this.host.farm.view().summary,
+        );
+        return true;
+      }
       if (input.text === "菜圃") {
         this.finish(
           input,
@@ -190,7 +199,7 @@ export class Dialogue {
     this.tick();
     return {
       message: handled
-        ? input.text === "菜圃"
+        ? input.text === "菜圃" || input.text === "空服农务"
           ? "已收到菜圃查询。"
           : input.text === "营地进度"
             ? "已收到营地查询。"

@@ -2,9 +2,15 @@
 
 MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mineflayer controls the player. A server-side Fabric mod verifies identity, inventory transfers and other world observations. DeepSeek can interpret player requests and suggest plans. The local runtime checks permissions and budgets before acting.
 
-## Wheat self-supply and cabin recovery in v0.18.0
+## Scheduled wheat care in v0.19.0
 
-After enabling the garden below, optionally set `CAMP_WHEAT=true` and point Fabric's `wheatTable` at an existing crafting table registered in the pilot supply zone. This separately authorizes choosing vacant waterside soil. When automatic cabin reviews are enabled, site selection also tries to leave a clear patch and an entrance for the cabin. The two fixed positions and harvest limits are shared with carrots. Short grass costs one clearing attempt even without a seed. One harvested oak log supplies the hoe recipe. The agent replants mature wheat and crafts a loaf from three units of its own grain. Only authenticated, occupied sessions permit work. See [configuration](reference/configuration.md#小麦自给).
+Empty servers stay idle by default. To opt in after configuring wheat, set `AUTONOMY=true` and use the same [Beijing schedule](reference/configuration.md#空服农务) for `CAMP_FARM_SHIFT` and Fabric's `farmShift`. Up to four periods of at most 20 minutes are allowed per day. The worker may move safely, eat ordinary carried food and tend its own wheat. Each period has one opening opportunity. A restart, danger, a lost heartbeat or any player joining ends the session. Normal duties still require an authenticated player. Solo sessions advance the world clock and expose the character to hazards. No chest access, other jobs or model calls are permitted during these sessions.
+
+Use `pnpm cli farm` to inspect the outcome, `pnpm cli farm-pause` to stop and `pnpm cli farm-resume` to allow future scheduled attempts. Players can ask privately with `/lofii 空服农务`.
+
+## Wheat self-supply and cabin recovery
+
+After enabling the garden below, optionally set `CAMP_WHEAT=true` and point Fabric's `wheatTable` at an existing crafting table registered in the pilot supply zone. This separately authorizes choosing vacant waterside soil. When automatic cabin reviews are enabled, site selection also tries to leave a clear patch and an entrance for the cabin. The two fixed positions and harvest limits are shared with carrots. Short grass costs one clearing attempt even without a seed. One harvested oak log supplies the hoe recipe. The agent replants mature wheat and crafts a loaf from three units of its own grain. See [configuration](reference/configuration.md#小麦自给).
 
 ## Allowances and recovery
 
