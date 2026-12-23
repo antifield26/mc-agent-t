@@ -7,6 +7,8 @@ import {
   observeShelterMaterials,
   observeShelterSites,
   shelterComplete,
+  shelterSurvey,
+  surveyCounts,
   type ShelterPolicy,
   type ShelterProgress,
 } from "../../packages/engine/cognition/shelter.ts";
@@ -317,5 +319,76 @@ test.each([
     } finally {
       timer.mockRestore();
     }
+  },
+);
+
+test.each([
+  { event: "cold", spent: 220, count: 2, accepted: 1 },
+  { event: "fast rejection", spent: 9, count: 1, accepted: 0 },
+  { event: "timeout again", spent: 228, count: 2, accepted: 0 },
+  { event: "budget depleted", spent: 1320, count: 1, accepted: 0 },
+  { event: "new fence", spent: 230, count: 1, accepted: 0 },
+  { event: "new chest", spent: 232, count: 1, accepted: 0 },
+  { event: "changed clearing", spent: 234, count: 1, accepted: 0 },
+  { event: "protected", spent: 236, count: 1, accepted: 0 },
+  { event: "last 5ms", spent: 1315, count: 2, accepted: 1 },
+])(
+  "a single distant entrance after $event",
+  ({ event, spent, count, accepted }) => {
+    const adapter = new MockAdapter();
+    adapter.start();
+    adapter.world.at = { x: -35, y: 64, z: 1 };
+    const at = { x: -1, y: 64, z: 2 };
+    for (const facing of ["east", "north", "south"] as const) {
+      adapter.set(entrance({ anchor: buildZone.min, facing }), "oak_fence");
+    }
+    let elapsed = 0,
+      protectedNow = false;
+    const probe = vi.fn(
+      (p: Pos, collect: boolean, exact?: boolean, ms?: number) => {
+        expect(p).toEqual(at);
+        expect(collect).toBe(false);
+        expect(exact).toBe(true);
+        expect(ms).toBe(Math.min(220, 1320 - elapsed));
+        elapsed += elapsed ? ms! : spent;
+        return elapsed > spent && event !== "timeout again" ? "[]" : undefined;
+      },
+    );
+    Object.assign(adapter, {
+      observedPath: probe,
+      siteConflict: () => (protectedNow ? "nearby" : undefined),
+    });
+    const stats = surveyCounts();
+    const search = shelterSurvey(
+      adapter,
+      adapter.snapshot(),
+      {
+        ...policy,
+        buildZone: { ...buildZone, circle: { x: 0, z: 0, radius: 96 } },
+      },
+      stats,
+    );
+    const timer = vi
+      .spyOn(performance, "now")
+      .mockImplementation(() => elapsed);
+    try {
+      for (;;) {
+        const item = search.next();
+        if (item.done) {
+          expect(item.value).toHaveLength(accepted);
+          break;
+        }
+        if (!probe.mock.calls.length) continue;
+        if (event === "new fence") adapter.set(at, "oak_fence");
+        if (event === "new chest") adapter.set(raisedDirt, "chest");
+        if (event === "changed clearing") adapter.set(raisedDirt, "dirt");
+        if (event === "protected") protectedNow = true;
+      }
+    } finally {
+      timer.mockRestore();
+    }
+    expect(probe).toHaveBeenCalledTimes(count);
+    expect(stats).toMatchObject({ probes: count, accepted, entrances: 1 });
+    expect(elapsed).toBeLessThanOrEqual(1320);
   },
 );

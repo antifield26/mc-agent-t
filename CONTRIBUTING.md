@@ -51,7 +51,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
-| 空服农务 | `pnpm e2e:farm` 验证空背包到面包。另跑 `pnpm e2e:farm-join`、`pnpm e2e:farm-danger`、`pnpm e2e:farm-deadline`、`pnpm e2e:farm-loss`、`pnpm e2e:farm-watchdog`，分别验证玩家进入、受伤、进食与到点退服、提交后断线以及无 Agent 时的服务端保护。夹具只在独立服设置时间表、地形、掉落序列与作物年龄。使用真实时钟，接近整点时可能等到下一个小时。 |
+| 空服农务 | `pnpm e2e:farm` 验证空背包到面包。另跑 `pnpm e2e:farm-join`、`pnpm e2e:farm-danger`、`pnpm e2e:farm-deadline`、`pnpm e2e:farm-loss`、`pnpm e2e:farm-watchdog`、`pnpm e2e:farm-logout`，分别验证玩家进入、受伤、进食与到点退服、提交后断线、服务端心跳保护和角色主动注销。夹具只在独立服设置时间表、地形、掉落序列与作物年龄。使用真实时钟，接近整点时可能等到下一个小时。 |
 | 小麦自给与木屋续办 | `pnpm e2e:wheat` 用隔离服固定的掉落序列与作物年龄检查空背包、两格共用、复种、回执恢复、做面包、撤销和重启。`pnpm e2e:wheat-duty` 在测试专用的 13 株日限内调高随机刻，验证 12 次实际成熟、四个面包和同单复勘。追加 `--natural-first` 可等首个面包按正常随机刻产出，再加速其余作物，耗时可能数小时。`pnpm e2e:camp-coal` 用真实模型和五分钟等待期验证照明暂停后发现可达煤并按原单完工。`pnpm e2e:garden-upgrade` 在上一版种收胡萝卜，升级后混种小麦、核对共用额度，再恢复旧版快照并重查回执。它和 `pnpm e2e:upgrade-v0170` 需要上一版标签及配套 JAR。 |
 | 额度与恢复 | `pnpm e2e:limits` 在同一隔离菜圃验证 4 株停手、单端改额拒绝、配对调额至 8 株、原收据与降额重启。`pnpm e2e:restock` 核对真实入箱、回包丢失、同规则配对增额、历史收据不一致和后继规则。运行 `pnpm e2e:upgrade-v0160` 需要 v0.16.0 标签与配套 JAR。 |
 | 自主觅食 | `pnpm e2e:foraging` 核实近处受阻、掉落滚到灌木另一侧、重新成熟、重启记忆和次数用尽。`pnpm e2e:food-choice` 让口粮箱和多处浆果同时可用，检查先采后领和最终箱存。 |
@@ -61,6 +61,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 | 生存与自我照料 | `pnpm e2e:survival` 核实领粮、丢失回执、进食、避险、原单交付与追问。另开两轮，分别加 `--with-pilot` 和 `--refill` 验证出生保护与缺货后分批领取。 |
 | 地标、路线与带路 | `pnpm e2e:spatial`、`pnpm e2e:spatial-steps`（中断箱前最后一步，核实凭证与后续补货，再模拟长途原生探路未找到路线，核实逐格直送及公共末段）、`pnpm e2e:guide-terrain`、`pnpm e2e:guide` 核实断路复走、地形、双人停等和抵达。 |
 | 跨登录协作和订单 | `pnpm e2e:cooperation`、`pnpm e2e:dialogue`、`pnpm e2e:dialogue-recovery` 核实分工、地点、改单及制作交付中断。真实对话另需提供 `MC_DIALOGUE_ORDER`、`MC_DIALOGUE_REVISE`、`MC_DIALOGUE_HISTORY`、`MC_DIALOGUE_STOCK`，分别用自己的话要求新制两把石镐入箱、改为一把、追问交付位置、核对当前库存。 |
+| 拐角移动 | `pnpm e2e:corner` 复演贴着原木墙角拾物后前往工作台。核对直接出发、逐格移动和从木墙下折返三条路线的终点、原木与工作台。 |
 | 基础采集、合成和放置 | `pnpm e2e --base` 或 `pnpm e2e --placement`。另用 `pnpm e2e:remainder` 在放下工作台、第二批木板合成完成后核对服务器窗口，模拟余料留在服务器光标上。核实 6 根原木归位、制镐后剩 5 根、合成批数和连接连续性。 |
 | Fabric 身份、委托、补货和入箱凭证 | `pnpm e2e:session`、`pnpm e2e:orders`、`pnpm e2e:restock` |
 | 庇护所、重新选址与断线续建 | `pnpm e2e:shelter` 与 `pnpm e2e:shelter-rollback` 分别在第一处放置的施工事务提交后和提交前中断，复核原火把只结算一次。真实模型配置见[庇护所复验](docs/releases/v0.4.0.md)。 |

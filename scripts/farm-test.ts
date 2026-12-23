@@ -79,7 +79,8 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
     }
   };
   console.log("Farm setup", new Date(open).toISOString(), duration, "minutes");
-  if (process.argv.includes("--watchdog")) {
+  const logout = process.argv.includes("--logout");
+  if (process.argv.includes("--watchdog") || logout) {
     // Only the server half is running. Use a normal test client without an
     // agent heartbeat to exercise the server's independent cut-off.
     await h.boot(true);
@@ -121,6 +122,7 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
     const bound = await presence();
     assert(bound.worker && bound.farm?.busy && !bound.farm.active);
     const seen = Date.now();
+    if (logout) client.bot.chat("/logout");
     let after = bound;
     while (after.farm?.account && Date.now() - seen < 8000) {
       await delay(250);
@@ -128,6 +130,21 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
     }
     assert(!after.worker && !after.farm?.account && !after.farm?.busy);
     assert.equal(after.farm?.last?.start, open);
+    if (logout) {
+      const elapsed = Date.now() - seen;
+      assert(
+        elapsed < 3500,
+        "Logout must release the account before heartbeat expiry",
+      );
+      assert.deepEqual(await f.send("farm/start", request), {
+        status: "changed",
+      });
+      console.log(
+        "F10 worker logout ended the shift before heartbeat expiry",
+        elapsed,
+      );
+      return;
+    }
     console.log(
       "F9 no agent process, wrong schedule and replay rejected, server withdrew the worker on heartbeat loss",
       Date.now() - seen,

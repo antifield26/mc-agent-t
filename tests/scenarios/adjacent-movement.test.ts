@@ -183,20 +183,25 @@ test.each([
   }
 });
 
-test.each(["pushed", "falling", "cancelled", "dimension", "GoalChanged"])(
-  "a late landing does not count when %s",
-  async (reason) => {
-    const { act, bot, entity, controller } = crossing(
-      reason === "GoalChanged" ? reason : "NoPath",
-    );
-    const pending = act();
-    if (reason === "pushed") entity.position.x = 0.9;
-    if (reason === "falling") entity.onGround = false;
-    if (reason === "cancelled") controller.abort();
-    if (reason === "dimension") bot.game.dimension = "the_nether";
-    await expect(pending).rejects.toThrow();
-  },
-);
+test.each([
+  "pushed",
+  "falling",
+  "cancelled",
+  "dimension",
+  "respawn",
+  "GoalChanged",
+])("a late landing does not count when %s", async (reason) => {
+  const { act, bot, entity, controller } = crossing(
+    reason === "GoalChanged" ? reason : "NoPath",
+  );
+  const pending = act();
+  if (reason === "pushed") entity.position.x = 0.9;
+  if (reason === "falling") entity.onGround = false;
+  if (reason === "cancelled") controller.abort();
+  if (reason === "dimension") bot.game.dimension = "the_nether";
+  if (reason === "respawn") bot.entity = { ...entity };
+  await expect(pending).rejects.toThrow();
+});
 
 function fieldProbe(
   wall: "open" | "detour" | "closed" = "open",

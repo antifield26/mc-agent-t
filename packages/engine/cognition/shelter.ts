@@ -217,6 +217,7 @@ export function* shelterSurvey(
   let probesLeft = maxProbes,
     searchMs = maxProbes * sliceMs;
   let visited = 0;
+  let retried = false;
   for (const anchor of anchors) {
     if (++visited % 32 === 0) yield;
     if (overlaps(anchor)) continue;
@@ -270,18 +271,40 @@ export function* shelterSurvey(
         continue;
       }
       if (adapter.observedPath) {
-        if (probesLeft-- <= 0 || searchMs <= 0) return;
         const long = policy.buildZone.circle && site.distance > 24;
         // A single possible plot has at most four approaches. Use more
         // of the shared budget there, even while the pathfinder is cold.
         const slices = long ? 4 : anchors.length === 1 ? 3 : 1;
-        const timeout = Math.min(searchMs, sliceMs * slices);
-        yield;
-        stats.probes++;
-        const start = performance.now();
-        const path = adapter.observedPath(entrance(site), false, true, timeout);
-        searchMs -= Math.ceil(performance.now() - start);
-        if (searchMs <= 0) probesLeft = 0;
+        let path: string | undefined;
+        for (;;) {
+          if (probesLeft <= 0 || searchMs <= 0) return;
+          const timeout = Math.min(searchMs, sliceMs * slices);
+          yield;
+          if (!approachOpen(adapter, site) || siteConflict(adapter, site))
+            break;
+          const now = inspectSite(adapter, w, anchor, policy);
+          if (
+            !now ||
+            now.length !== clearing.length ||
+            now.some(
+              ({ at, block }, i) =>
+                !same(at, clearing[i].at) || block !== clearing[i].block,
+            )
+          )
+            break;
+          probesLeft--;
+          stats.probes++;
+          const start = performance.now();
+          path = adapter.observedPath(entrance(site), false, true, timeout);
+          const spent = performance.now() - start;
+          searchMs -= Math.ceil(spent);
+          if (searchMs <= 0) probesLeft = 0;
+          // A cold search can spend its entire slice on the only entrance.
+          // Yield before one more probe and charge both to the same budget.
+          if (path || !long || retried || candidates.length || spent < timeout)
+            break;
+          retried = true;
+        }
         if (!path) continue;
         const steps: unknown = JSON.parse(path);
         if (Array.isArray(steps)) site.pathLength = steps.length;

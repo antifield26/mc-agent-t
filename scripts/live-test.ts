@@ -207,6 +207,62 @@ try {
       "Verified held remainder, 6 returned, 5 left, 3 plank batches and no reconnect",
     );
   }
+  if (process.argv.includes("--corner")) {
+    // Reproduce a post-pickup position flush against the end of a log wall.
+    // Only the fixture establishes the start. All exits use survival movement.
+    command("fill -9 69 -6 -2 72 -6 minecraft:oak_log");
+    command("fill -6 69 -6 -3 69 -6 minecraft:air");
+    command("fill -5 70 -6 -3 70 -6 minecraft:air");
+    command("setblock 8 69 2 minecraft:crafting_table");
+    const table = { x: 8, y: 69, z: 2 };
+    const log = { x: -2, y: 69, z: -6 };
+    for (const route of ["direct", "checked", "under"]) {
+      const start = "corner_start_" + route;
+      command("tp " + username + " -2.3 69 -4.95919039568397 -60.105644 0");
+      command(
+        "execute if entity @a[name=" +
+          username +
+          ",x=-2.3,y=69,z=-4.95919,distance=..0.01] run say " +
+          start,
+      );
+      await until(
+        () =>
+          output.includes("[Server] " + start) &&
+          driver.snapshot().at.x === -3 &&
+          driver.snapshot().at.z === -5 &&
+          driver.blockAt(table) === "crafting_table" &&
+          driver.blockAt(log) === "oak_log",
+        "Corner start",
+        5000,
+      );
+      await delay(500);
+      const signal = AbortSignal.timeout(15000);
+      if (route !== "direct") {
+        const step = { x: -3, y: 69, z: route === "checked" ? -4 : -6 };
+        await driver.act(
+          { id: "moveTo", args: { at: step, exact: true, adjacentOnly: true } },
+          signal,
+        );
+        const { x, y, z } = driver.snapshot().at;
+        if (x !== step.x || y !== step.y || z !== step.z)
+          throw Error("Missed exact step");
+      }
+      await driver.act({ id: "moveTo", args: { at: table } }, signal);
+      const end = "corner_end_" + route;
+      command(
+        "execute if entity @a[name=" +
+          username +
+          ",x=8.5,y=69,z=2.5,distance=..1.6] if block -2 69 -6 minecraft:oak_log if block 8 69 2 minecraft:crafting_table run say " +
+          end,
+      );
+      await until(
+        () => output.includes("[Server] " + end),
+        "Corner release " + route,
+        5000,
+      );
+      console.log("Server verified corner exit", route);
+    }
+  }
   if (buildBase) {
     if (placementOnly) {
       for (const [item, count] of [

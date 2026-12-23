@@ -32,6 +32,7 @@ import {
 } from "./block-actions.ts";
 import { recipes } from "../cognition/recipes.ts";
 import { nearbySupply } from "./nearby-supply.ts";
+import { leaveCorner } from "./leave-corner.ts";
 import { GardenSurvey } from "./garden-survey.ts";
 import { trackCraftResult } from "./craft-result.ts";
 import { easyAuthLogin } from "./easyauth.ts";
@@ -80,6 +81,18 @@ function walkingRules(bot: mineflayer.Bot, careful = false, zone?: Zone) {
   };
   // Cardinal paths avoid clipping a workstation or chest corner on the return trip.
   if (cardinalOnly(careful, zone)) moves.getMoveDiagonal = () => {};
+  else {
+    // The library permits a diagonal if either side is open. With a solid
+    // side at foot level this can steer the player straight into its edge.
+    const diagonal = moves.getMoveDiagonal.bind(moves);
+    moves.getMoveDiagonal = (node, dir, neighbors) => {
+      if (
+        moves.getBlock(vec(node), dir.x, 0, 0).safe &&
+        moves.getBlock(vec(node), 0, 0, dir.z).safe
+      )
+        diagonal(node, dir, neighbors);
+    };
+  }
   if (zone?.circle) {
     const neighbours = moves.getNeighbors.bind(moves);
     moves.getNeighbors = (node) =>
@@ -610,6 +623,27 @@ export class MineflayerAdapter implements MinecraftAdapter {
     try {
       switch (a.id) {
         case "moveTo": {
+          const start = pos(b.entity.position),
+            target = a.args.at;
+          if (
+            a.args.adjacentOnly &&
+            (Math.abs(start.y - target.y) > 1 ||
+              Math.abs(start.x - target.x) + Math.abs(start.z - target.z) !== 1)
+          )
+            throw Error("复查步超出已确认路段");
+          const entity = b.entity,
+            dimensionAtStart = b.game.dimension;
+          const current = () =>
+            this.live &&
+            this.bot === b &&
+            b.entity === entity &&
+            b.game.dimension === dimensionAtStart;
+          const adjustment = leaveCorner(b, this.cfg.zone, signal, current);
+          if (adjustment) {
+            await adjustment;
+            signal.throwIfAborted();
+            if (!current()) throw Error("Session ended");
+          }
           if (!a.args.adjacentOnly) {
             // A workbench is solid. A diagonal neighbour is already within
             // both the move postcondition and crafting reach. Do not keep
@@ -621,20 +655,10 @@ export class MineflayerAdapter implements MinecraftAdapter {
             await go(a.args.at, a.args.exact ? 0 : table ? Math.SQRT2 : 1);
             break;
           }
-          const start = pos(b.entity.position),
-            target = a.args.at;
-          if (
-            Math.abs(start.y - target.y) > 1 ||
-            Math.abs(start.x - target.x) + Math.abs(start.z - target.z) !== 1
-          )
-            throw Error("复查步超出已确认路段");
           const previous = b.pathfinder.movements;
-          const dimension = b.game.dimension;
           const reached = () =>
             !signal.aborted &&
-            this.live &&
-            this.bot === b &&
-            b.game.dimension === dimension &&
+            current() &&
             distance(pos(b.entity.position), target) === 0;
           const rules = walkingRules(b, true, this.cfg.zone);
           const neighbours = rules.getNeighbors.bind(rules);

@@ -96,28 +96,30 @@ final class FarmShift {
     // permit even if they leave in between two HTTP observations.
     void join(ServerPlayer player) {
         if (open && (bound != null || !config.agent().equals(player.getGameProfile().name())))
-            end(true, "arrival");
+            end("arrival");
     }
-    private void end(boolean leave, String reason) {
+    private void end(String reason) {
         ended = reason;
         var w = bound;
         open = false;
         bound = null;
-        if (leave && w != null && server.getPlayerList().getPlayerByName(config.agent()) == w)
+        // A revoked login must also leave if the client has stopped responding.
+        // Never disconnect a replacement connection with the same name.
+        if (w != null && server.getPlayerList().getPlayerByName(config.agent()) == w)
             w.connection.disconnect(Component.literal("Farm shift ended"));
     }
     void tick() {
         if (!open) return;
         var w = server.getPlayerList().getPlayerByName(config.agent());
-        if (occupied(w)) { end(true, "arrival"); return; }
+        if (occupied(w)) { end("arrival"); return; }
         long now = System.currentTimeMillis(), nano = System.nanoTime();
         long elapsed = (nano - began) / 1000000L;
         long until = config.farmShift().end(last.stamp());
         if (now < started || now >= until || elapsed >= until - started ||
             Math.abs(now - started - elapsed) > 2000 ||
             nano - pulse >= (bound == null ? 15000000000L : 4000000000L) ||
-            bound == null && elapsed >= 30000) { end(true, null); return; }
-        if (bound != null && (bound != w || !authenticated(w))) { end(false, null); return; }
+            bound == null && elapsed >= 30000) { end(null); return; }
+        if (bound != null && (bound != w || !authenticated(w))) { end(null); return; }
         if (!authenticated(w)) return;
         // Before binding, an empty server may still be unpausing. After
         // authentication the normal four-second watchdog always applies.
@@ -128,7 +130,7 @@ final class FarmShift {
             !PilotActions.inside(server, w.blockPosition()) ||
             !server.overworld().getEntities((Entity)null, w.getBoundingBox().inflate(9),
                 e -> e instanceof Enemy && e.isAlive() && e.distanceToSqr(w) <= 81).isEmpty()) {
-            end(true, "unsafe"); return;
+            end("unsafe"); return;
         }
         health = w.getHealth();
     }
