@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import type { GardenFixture } from "./garden-test.ts";
 import { ask } from "./supply-test.ts";
+import { prepareRetreat, observeRetreat } from "./farm-retreat-test.ts";
 import type { GardenTerms } from "../packages/engine/cognition/garden.ts";
 import type { Presence } from "../packages/engine/runtime/session.ts";
 
@@ -26,6 +27,7 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
     visitor = process.argv.includes("--join"),
     hazard = process.argv.includes("--danger"),
     lost = process.argv.includes("--loss");
+  const retreat = process.argv.includes("--retreat");
   const duration = deadline ? 2 : 5;
   let open =
     Math.ceil(
@@ -38,6 +40,7 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
     minute: new Date(open).getUTCMinutes(),
     duration,
     requireSync: false,
+    ...(retreat ? { retreat: true } : {}),
   };
   const file = join(dir, "config", "mc-agent-orders.json");
   const cfg = JSON.parse(await readFile(file, "utf8"));
@@ -155,6 +158,7 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
   // Server reload recreates loot streams. Reset them on this boot, before the first worker arrives.
   command("random reset minecraft:blocks/short_grass 14 false false");
   command("random reset minecraft:blocks/wheat 42 false false");
+  if (retreat) await prepareRetreat(f);
   const standby = await wait(
     (s) => s.session.state === "empty" && s.supplies.garden.farm.connected,
     "empty server before shift",
@@ -171,6 +175,11 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
   await delay(Math.max(0, open - Date.now() - 1000));
   const noLease = (await f.send("presence", {})) as Presence;
   assert(!noLease.worker && !noLease.farm?.occupied && !noLease.farm?.active);
+  if (retreat) {
+    await observeRetreat(f, open, h.enter);
+    check();
+    return;
+  }
   const ready = await wait(
     (s) => s.session.state === "farming" && s.world.online,
     "solo login",

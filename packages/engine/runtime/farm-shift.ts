@@ -1,45 +1,33 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  farmRecord,
+  farmView,
+  type FarmRecord,
+  type FarmReport,
+} from "../cognition/farm-report.ts";
 import {
   farmAttempt,
-  farmStamp,
-  farmTime,
   farmWindow,
   type FarmPolicy,
 } from "../cognition/farm-time.ts";
 import { matchesStock, type GardenTerms } from "../cognition/garden.ts";
 import { wheatAction } from "../cognition/grain.ts";
 import { assess, careLimits } from "../cognition/survival.ts";
-import { inside, same, type World } from "../contracts.ts";
+import {
+  Retreat,
+  loneCreeper,
+  verifyCorridor,
+  sameRetreat,
+  type RetreatSample,
+} from "../cognition/farm-retreat.ts";
+import { distance, inside, same, type Pos, type World } from "../contracts.ts";
 import { bridge } from "./orders.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { Presence } from "./session.ts";
 
-const total = z.int().nonnegative();
-const report = farmStamp.extend({
-  until: z.int().positive(),
-  finished: z.int().positive().optional(),
-  steps: total,
-  meals: total,
-  cleared: total,
-  planted: total,
-  harvested: total,
-  bread: total,
-  recovered: total.optional(),
-  reason: z.string().max(160),
-});
-type Report = z.infer<typeof report>;
-const skip = z.strictObject({
-  start: farmStamp.shape.start,
-  reason: z.string().max(80),
-});
-const saved = z.strictObject({
-  paused: z.boolean(),
-  last: report.optional(),
-  skipped: skip.optional(),
-});
 type Run = {
   id: string;
   cancel: AbortController;
@@ -51,8 +39,12 @@ type Run = {
   travel: { spent: number; since: number };
   progress: number;
   errors: number;
-  record: Report;
+  record: FarmReport;
   timer?: NodeJS.Timeout;
+  flightTimer?: NodeJS.Timeout;
+  flight?: Retreat;
+  warning?: number;
+  initialSight?: RetreatSample;
 };
 
 const clockReady = (p: FarmPolicy) =>
@@ -66,7 +58,7 @@ export class FarmShift {
   private readonly h: Scheduler;
   private readonly key: string;
   private readonly policy?: FarmPolicy;
-  private state: z.infer<typeof saved>;
+  private state: FarmRecord;
   private invalid = false;
   private previous?: { time: number; mono: number };
   private current?: Run;
@@ -85,7 +77,7 @@ export class FarmShift {
       this.invalid = true;
       return;
     }
-    const read = saved.safeParse(stored);
+    const read = farmRecord.safeParse(stored);
     if (!read.success) {
       this.invalid = true;
       return;
@@ -94,6 +86,8 @@ export class FarmShift {
     if (this.state.last && !this.state.last.finished) {
       this.state.last.finished = Date.now();
       this.state.last.reason = restart;
+      if (this.state.last.retreat && this.state.last.retreat.status !== "clear")
+        this.state.last.retreat.status = "stopped";
       this.save("farm.interrupted");
     }
   }
@@ -245,20 +239,267 @@ export class FarmShift {
     );
   }
 
-  accepts(s: Presence) {
+  private sessionValid(s: Presence) {
     const r = this.current;
     return !!(
       r &&
       this.allowed() &&
       s.worker &&
       s.workerSession === r.worker &&
+      s.workerDimension === "overworld" &&
       s.farm?.busy &&
       s.farm.account &&
       s.farm.active === r.id &&
       this.paired(s) &&
-      this.ready(s) &&
-      this.safe(this.h.adapter.snapshot())
+      this.ready(s)
     );
+  }
+
+  accepts(s: Presence) {
+    const flight = this.current?.flight,
+      plan = s.farm?.retreat;
+    const ordinary = flight
+      ? flight.report.status === "clear" &&
+        plan?.phase === "clear" &&
+        flight.matches(plan)
+      : !plan;
+    return (
+      ordinary && this.sessionValid(s) && this.safe(this.h.adapter.snapshot())
+    );
+  }
+
+  private retreatReady(s: Presence, w: World, observed = w.at) {
+    const h = this.h,
+      r = this.current,
+      plan = s.farm?.retreat;
+    return !!(
+      r &&
+      plan &&
+      this.policy?.retreat &&
+      plan.since >= r.record.start &&
+      plan.since <= s.farm!.time &&
+      this.sessionValid(s) &&
+      s.workerAt &&
+      same(s.workerAt, observed) &&
+      !s.garden?.blocked &&
+      s.garden?.stock?.grain &&
+      matchesStock(w, s.garden) &&
+      w.health >= (r.health ?? 0) &&
+      !h.store.get<string[]>("disabled", []).includes("moveTo")
+    );
+  }
+
+  private retreatValid(s: Presence, w: World) {
+    const plan = s.farm?.retreat;
+    return (
+      !!plan &&
+      this.retreatReady(s, w) &&
+      verifyCorridor(this.h.cfg, this.h.adapter, w, plan)
+    );
+  }
+
+  // A poll may span the landing of the one dispatched step. The game stream
+  // and bridge can also straddle the tracked creeper's next block boundary.
+  // Never credit or act on either mismatch. Only request fresh observations
+  // from a stationary cell while both parties still see the same entity.
+  private async align(r: Run, s: Presence, w: World, signal: AbortSignal) {
+    const first = s.farm?.retreat;
+    if (!first) throw Error("服务端未确认退路");
+    const limit = performance.now() + 350;
+    const stop = AbortSignal.any([signal, AbortSignal.timeout(350)]);
+    const expected = r.flight?.expectedIndex ?? 0;
+    for (let check = 0; check < 3; check++) {
+      const plan = s.farm?.retreat,
+        mob = loneCreeper(w, !!r.flight);
+      if (!plan || !mob || (same(mob, plan.mob) && plan.index === expected))
+        break;
+      const lagging =
+        plan.index + 1 === expected &&
+        plan.index === r.flight?.report.moved &&
+        plan.phase === "moving";
+      if (
+        !sameRetreat(first, plan) ||
+        (r.flight && !r.flight.matches(plan)) ||
+        (plan.index !== expected && !lagging) ||
+        expected >= plan.path.length ||
+        !same(w.at, plan.path[expected]) ||
+        distance(mob, plan.mob) > Math.sqrt(3) ||
+        !this.retreatReady(s, w, plan.path[plan.index]) ||
+        !verifyCorridor(this.h.cfg, this.h.adapter, w, {
+          ...plan,
+          index: expected,
+          mob,
+        })
+      )
+        throw Error("无法持续确认同一目标或退路");
+      // Back-to-back HTTP reads can all finish before even one game tick.
+      // Let entity packets catch up without moving or extending the lease.
+      await delay(60, undefined, { signal: stop });
+      s = await this.h.session.farmPresence(r.id, stop);
+      stop.throwIfAborted();
+      if (performance.now() >= limit) throw Error("重观测已超时");
+      w = this.h.adapter.snapshot();
+      if (
+        !s.farm?.retreat ||
+        !sameRetreat(first, s.farm.retreat) ||
+        s.farm.retreat.index < plan.index ||
+        s.farm.retreat.index > expected
+      )
+        throw Error("重观测时撤离许可发生变化");
+    }
+    return s;
+  }
+
+  // A fresh read for this one internal movement, never for food or cultivation.
+  async confirmRetreat(signal: AbortSignal) {
+    const r = this.current;
+    if (!r?.flight || !this.allowed()) throw Error("没有有效撤离许可");
+    const s = await this.h.session.farmPresence(r.id, signal);
+    return this.align(r, s, this.h.adapter.snapshot(), signal);
+  }
+
+  authorizeRetreat(at: Pos, w: World, s?: Presence) {
+    const r = this.current;
+    if (
+      !r?.flight ||
+      !s?.farm?.retreat ||
+      !this.retreatValid(s, w) ||
+      r.record.steps >= this.h.cfg.MAX_STEPS ||
+      Date.now() + careLimits.clearMs >= r.record.until
+    )
+      throw Error("短撤条件已变化");
+    r.flight.dispatch(s.farm.retreat, at, Date.now(), performance.now());
+    r.record.steps++;
+    if (!this.save("farm.retreatStep")) throw Error("无法记录撤离步数");
+  }
+
+  private async withdraw(r: Run, s: Presence, w: World) {
+    const h = this.h;
+    let plan = s.farm?.retreat,
+      now = Date.now(),
+      mono = performance.now();
+    // The spawn chunk can arrive before the first entity packet. Only wait
+    // at the exact login point while the server still tracks the same threat.
+    // There is no grace period after a sighting, step, or loss of observation.
+    if (r.initialSight && !sameRetreat(r.initialSight, plan))
+      return this.stop("登录点的撤离许可已变化，已收工");
+    if (
+      plan &&
+      !r.flight &&
+      r.record.steps === 0 &&
+      this.policy?.retreat &&
+      r.warning === undefined &&
+      !plan.index &&
+      plan.phase === "moving" &&
+      plan.since >= r.record.start &&
+      plan.since <= s.farm!.time &&
+      s.farm!.time - plan.since < 2000 &&
+      now - plan.since < 2000 &&
+      mono - r.monotonic < 5000 &&
+      this.sessionValid(s) &&
+      w.online &&
+      w.world === h.cfg.world &&
+      w.dimension === "overworld" &&
+      inside(w.at, h.cfg.patrol?.supplyZone, w.dimension) &&
+      s.workerAt &&
+      same(w.at, s.workerAt) &&
+      same(w.at, plan.path[0]) &&
+      w.health >= 18 &&
+      w.food >= 14 &&
+      !w.danger &&
+      !w.hazards.length &&
+      !w.hostiles?.length &&
+      !w.entities.length
+    ) {
+      r.initialSight = plan;
+      r.record.reason = "等待登录点的首份生物观测";
+      return;
+    }
+    if (plan) {
+      const mob = loneCreeper(w, !!r.flight);
+      if (
+        mob &&
+        (!same(mob, plan.mob) ||
+          (r.flight && plan.index !== r.flight.expectedIndex))
+      ) {
+        try {
+          s = await this.align(r, s, w, r.cancel.signal);
+        } catch {
+          if (this.current === r)
+            this.stop("无法持续确认同一目标或退路，已收工");
+          return;
+        }
+        if (this.current !== r) return;
+        plan = s.farm?.retreat;
+        w = h.adapter.snapshot();
+        now = Date.now();
+        mono = performance.now();
+      }
+    }
+    if (!plan || !this.retreatValid(s, w))
+      return this.stop("无法确认整条退路或现场，已收工");
+    if (!r.flight) {
+      if (
+        plan.index ||
+        plan.phase !== "moving" ||
+        r.record.steps + plan.path.length - 1 > h.cfg.MAX_STEPS ||
+        now + careLimits.clearMs >= r.record.until
+      )
+        return this.stop("撤离起点、步数或时间不足，已收工");
+      r.initialSight = undefined;
+      r.flight = new Retreat(plan, now, mono);
+      r.record.retreat = r.flight.report;
+      r.record.reason = "正在远离苦力怕";
+      r.flightTimer = setTimeout(
+        () => {
+          if (this.current === r && r.flight?.report.status !== "clear")
+            this.stop("短撤与复查超时，已收工");
+        },
+        Math.max(0, r.flight.deadline - mono),
+      );
+      if (!this.save("farm.retreat")) return this.stop("无法记录撤离，已收工");
+    }
+    r.health = w.health;
+    const flight = r.flight;
+    const prior = flight.report.status;
+    const next = flight.next(plan, h.adapter.settled?.() ?? true, now, mono);
+    if (next === "stop") return this.stop("短撤未能按时核实落点或路线，已收工");
+    if (next === "wait" || next === "clear") {
+      if (!this.safe(w)) return this.stop("复查期间再次遇险，已收工");
+      if (next === "clear") {
+        clearTimeout(r.flightTimer);
+        r.progress = now;
+        r.record.reason = "短撤后已连续安全至少 4 秒，重新核实农务";
+      } else r.record.reason = "已离开警戒范围，等待现场持续安全";
+      if (
+        prior !== flight.report.status &&
+        !this.save(next === "clear" ? "farm.retreatClear" : "farm.retreatCheck")
+      )
+        this.stop("无法保存撤离结果，已收工");
+      return;
+    }
+    try {
+      await h.skills.retreatStep(this, next, r.cancel.signal);
+    } catch {
+      if (this.current === r) this.stop("撤离途中条件变化，已收工");
+    }
+  }
+
+  hazard() {
+    const r = this.current;
+    if (
+      r?.opened &&
+      this.policy?.retreat &&
+      r.flight?.report.status !== "clear" &&
+      (!r.worker || !this.pending || r.flight) &&
+      loneCreeper(this.h.adapter.snapshot())
+    ) {
+      // A local warning can precede the next server observation. Do not
+      // grant an action here. A matching server corridor is still mandatory.
+      r.warning ??= performance.now();
+      return;
+    }
+    this.stop("遇险，已结束空服农务");
   }
 
   async confirm(signal: AbortSignal) {
@@ -283,8 +524,33 @@ export class FarmShift {
       return this.stop("失去有效观察或农务授权");
     if (!r.worker && Date.now() - r.started >= 30_000)
       return this.stop("未及时核实角色身份");
-    if (r.worker && !this.safe(this.h.adapter.snapshot()))
+    if (!r.worker) return;
+    const w = this.h.adapter.snapshot();
+    if (r.flight && r.flight.report.status !== "clear") {
+      const sight = loneCreeper(w, true);
+      if (
+        !r.flight.live(Date.now(), performance.now()) ||
+        !sight ||
+        !this.h.adapter.tracksCreeper?.(r.flight.sample.entity, sight) ||
+        w.health < (r.health ?? 0) ||
+        !inside(w.at, this.h.cfg.patrol?.supplyZone, w.dimension)
+      )
+        this.stop("撤离时失去观察或现场条件已变化");
+      return;
+    }
+    if (!this.safe(w)) {
+      if (
+        this.policy?.retreat &&
+        !r.flight &&
+        loneCreeper(w) &&
+        w.health >= (r.health ?? 0) &&
+        w.world === this.h.cfg.world &&
+        inside(w.at, this.h.cfg.patrol?.supplyZone, w.dimension) &&
+        (r.warning === undefined || performance.now() - r.warning < 1500)
+      )
+        return this.hazard();
       this.stop("身体、区域或安全条件已变化");
+    }
   }
 
   stop(reason: string) {
@@ -293,6 +559,9 @@ export class FarmShift {
     if (!r) return;
     this.current = undefined;
     clearTimeout(r.timer);
+    clearTimeout(r.flightTimer);
+    if (r.record.retreat && r.record.retreat.status !== "clear")
+      r.record.retreat.status = "stopped";
     r.cancel.abort();
     if (r.opened) this.h.session.releaseFarm();
     r.record.reason = reason;
@@ -329,8 +598,19 @@ export class FarmShift {
       s.farm.last?.start === last.start &&
       isDeepStrictEqual(p, s.farm.policy)
     ) {
-      const reason =
-        s.farm.ended === "arrival" ? arrival : "受伤或现场不安全，已收工";
+      const reason = (
+        {
+          arrival,
+          unsafe: "受伤或现场不安全，已收工",
+          noRoute: "当前威胁或退路不符合短撤条件，已收工",
+          interrupted: "短撤观察中断或超时，已收工",
+          targetLost: "无法继续确认原先的普通苦力怕，已收工",
+          additional: "短撤途中出现其他敌对生物，已收工",
+          deviation: "短撤落点、距离或耗时不再安全，已收工",
+          corridor: "短撤路上或落点附近出现障碍或危险，已收工",
+          again: "短撤后再次遇险，已收工",
+        } as const
+      )[s.farm.ended];
       if (current) {
         this.stop(reason);
         return true;
@@ -369,7 +649,12 @@ export class FarmShift {
           this.stop("农务许可或角色会话已结束");
         else if (worldReady && s.worker && s.workerSession) {
           current.worker = s.workerSession;
-          if (!this.pending && s.garden)
+          if (
+            !s.garden &&
+            (current.flight || current.initialSight || s.farm?.retreat)
+          )
+            this.stop("撤离期间无法确认菜圃状态，已收工");
+          else if (!this.pending && s.garden)
             this.run(current, () => this.step(current, s));
         }
       }
@@ -429,7 +714,7 @@ export class FarmShift {
       at.start + p.duration * 60000,
       now + this.h.cfg.GOAL_TIMEOUT_MS,
     );
-    const record: Report = {
+    const record: FarmReport = {
       ...at,
       until,
       reason: "正在核实服务器许可",
@@ -507,6 +792,11 @@ export class FarmShift {
       w = h.adapter.snapshot(),
       g = s.garden,
       now = Date.now();
+    if (
+      (s.farm?.retreat || r.flight || r.initialSight) &&
+      r.flight?.report.status !== "clear"
+    )
+      return this.withdraw(r, s, w);
     if (!this.accepts(s) || !g || g.blocked || !g.stock?.grain)
       return this.stop("安全、库存或授权条件不足");
     r.health = w.health;
@@ -608,77 +898,16 @@ export class FarmShift {
 
   view() {
     const s = this.h.session.farmSample(),
-      p = this.policy,
-      now = Date.now();
-    const enabled = !!p,
-      active = !!this.current,
-      last = this.state.last;
-    const mismatch = !!(s && !isDeepStrictEqual(p, s.farm?.policy));
-    const { paused, skipped } = this.state;
-    const missed = skipped
-      ? "北京时间 " +
-        farmTime(skipped.start) +
-        " 跳过，" +
-        skipped.reason +
-        "。"
-      : "";
-    const blocked = !!(
-      this.invalid ||
-      s?.farm?.blocked ||
-      mismatch ||
-      (p && !clockReady(p))
-    );
-    const slot = p ? farmWindow(p, now) : undefined;
-    const next = slot?.next;
-    const summary = !enabled
-      ? "未启用空服农务。"
-      : paused
-        ? "空服农务已暂停。"
-        : this.invalid
-          ? "空服农务记录待核。"
-          : mismatch
-            ? "空服农务时间表不一致，暂停上线。"
-            : blocked
-              ? "空服农务等待核对时钟或服务端记录。"
-              : !s
-                ? "空服农务等待确认服务器状态。"
-                : !this.configured()
-                  ? "空服农务等待恢复值守授权。"
-                  : active
-                    ? "空服农务进行中，" +
-                      last!.reason +
-                      "，最晚北京时间 " +
-                      farmTime(last!.until) +
-                      " 收工。"
-                    : "下次空服农务窗口为北京时间 " + farmTime(next!) + "。";
-    const past = last?.finished
-      ? "上次打草 " +
-        last.cleared +
-        " 次，播种 " +
-        last.planted +
-        " 格，收麦 " +
-        last.harvested +
-        " 株，做了 " +
-        last.bread +
-        " 个面包。" +
-        last.reason +
-        "。" +
-        (last.recovered ? "收工后已核实原回执。" : "")
-      : "";
-    return {
-      enabled,
-      paused,
-      active,
-      blocked,
-      mismatch,
-      connected: !!s?.farm,
-      serverBusy: s?.farm?.busy,
-      windowEnds: slot?.end,
-      policy: p,
-      next,
-      skipped: skipped && { ...skipped },
-      last: last && { ...last },
-      summary: summary + missed + past,
-    };
+      policy = this.policy;
+    return farmView(this.state, {
+      policy,
+      server: s?.farm,
+      now: Date.now(),
+      active: !!this.current,
+      invalid: this.invalid,
+      mismatch: !!(s && !isDeepStrictEqual(policy, s.farm?.policy)),
+      clockReady: !policy || clockReady(policy),
+      configured: this.configured(),
+    });
   }
 }

@@ -5,11 +5,16 @@ import {
   farmAttempt,
   farmPolicy,
   farmWindow,
+  lastClosedWindow,
 } from "../../packages/engine/cognition/farm-time.ts";
 import type {
   GardenSample,
   GardenTerms,
 } from "../../packages/engine/cognition/garden.ts";
+import {
+  loneCreeper,
+  verifyCorridor,
+} from "../../packages/engine/cognition/farm-retreat.ts";
 import { config } from "../../packages/engine/config.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import { beijingDay } from "../../packages/engine/memory/action-ledger.ts";
@@ -135,13 +140,16 @@ test("only an explicit bounded schedule with all prerequisites can opt in", () =
     { duration: 0 },
     { requireSync: "true" },
     { always: true },
+    { retreat: "true" },
+    { retreat: null },
+    { retreat: { enabled: true } },
   ])
     expect(farmPolicy.safeParse({ ...policy, ...change }).success).toBe(false);
 });
 
 function fixture(
   db = new Store(":memory:"),
-  schedule: typeof policy | undefined = policy,
+  schedule: (typeof policy & { retreat?: boolean }) | undefined = policy,
 ) {
   const a = new MockAdapter();
   const s = new Scheduler(
@@ -553,9 +561,19 @@ test.each(Object.entries(halt))(
   },
 );
 
-test.each(["arrival", "unsafe"] as const)(
+test.each([
+  ["arrival", "玩家"],
+  ["unsafe", "安全"],
+  ["noRoute", "短撤条件"],
+  ["interrupted", "观察中断"],
+  ["targetLost", "原先的普通苦力怕"],
+  ["additional", "其他敌对生物"],
+  ["deviation", "落点、距离"],
+  ["corridor", "障碍或危险"],
+  ["again", "再次遇险"],
+] as const)(
   "a disconnect can precede the matching server report for %s",
-  async (ended) => {
+  async (ended, expected) => {
     const f = fixture();
     try {
       f.bed();
@@ -570,9 +588,7 @@ test.each(["arrival", "unsafe"] as const)(
       expect(f.s.farm.view().last?.reason).toContain("断线");
       f.farm.last.start = start;
       await tick(1000);
-      expect(f.s.farm.view().last?.reason).toContain(
-        ended === "arrival" ? "玩家" : "安全",
-      );
+      expect(f.s.farm.view().last?.reason).toContain(expected);
       expect(f.login).toHaveBeenCalledTimes(1);
       expect(f.s.farm.exclusive).toBe(false);
     } finally {
@@ -784,6 +800,68 @@ test("a cold server can finish the login without granting work on a stale observ
   }
 });
 
+test("the most recently closed window is a Beijing wall-clock projection", () => {
+  const minute = 60000,
+    day = 86400000;
+  expect(lastClosedWindow(policy, start + 20 * minute - 1)).toBe(
+    start - 12 * 3600000,
+  );
+  expect(lastClosedWindow(policy, start + 20 * minute)).toBe(start);
+  expect(lastClosedWindow(policy, start + day + 20 * minute)).toBe(start + day);
+  const one = { ...policy, hours: [23], minute: 40 };
+  const midnight = Date.parse("2028-03-01T00:00:00+08:00");
+  expect(lastClosedWindow(one, midnight - 1)).toBe(
+    midnight - day - 20 * minute,
+  );
+  expect(lastClosedWindow(one, midnight)).toBe(midnight - 20 * minute);
+});
+test("a power gap is visible only against matching records, with no synthetic skip or charge", async () => {
+  const key = JSON.stringify(["camp.farm", pilot.world, "MCAgentT"]);
+  const db = new Store(":memory:");
+  const prior = { start: start - 12 * 3600000, count: 2 };
+  const original = {
+    paused: false,
+    last: {
+      ...prior,
+      until: prior.start + 1200000,
+      finished: prior.start + 500,
+      steps: 0,
+      meals: 0,
+      cleared: 0,
+      planted: 0,
+      harvested: 0,
+      bread: 0,
+      reason: "上次正常收工",
+    },
+  };
+  db.set(key, original);
+  vi.setSystemTime(start + 21 * 60000);
+  const f = fixture(db);
+  try {
+    expect(f.s.farm.view().unrecorded).toBeUndefined();
+    f.farm.last = prior;
+    f.s.start();
+    await tick(1200);
+    const v = f.s.farm.view();
+    expect(v.unrecorded).toBe(start);
+    expect(v.summary).toContain("02-29 09:15 未见尝试记录");
+    expect(v.summary).toContain("上次正常收工");
+    expect(v.skipped).toBeUndefined();
+    f.farm.last = { start, count: 1 };
+    await tick(1400);
+    expect(f.s.farm.view().unrecorded).toBeUndefined();
+    expect(db.get(key, null)).toEqual(original);
+    expect(f.login).not.toHaveBeenCalled();
+    expect(
+      db
+        .history()
+        .some((e) => e.kind === "farm.skipped" || e.kind === "farm.attempt"),
+    ).toBe(false);
+  } finally {
+    await f.close();
+  }
+});
+
 test("skipping a window documents the reason but cannot authorize a retry", async () => {
   const f = fixture();
   try {
@@ -847,3 +925,577 @@ test("a real queued assignment takes precedence over a new empty-server login", 
     await f.close();
   }
 });
+
+function retreatFixture(enabled = true) {
+  const f = fixture(undefined, { ...policy, retreat: enabled });
+  // A flat escape towards positive Z, no grass or workstations on the route.
+  const path = Array.from({ length: 5 }, (_, i) => at(0, i));
+  const mob = at(0, -8);
+  f.a.world.entities = [{ name: "creeper", kind: "hostile", at: mob }];
+  f.a.world.hazards = [mob];
+  f.a.world.hostiles = [mob];
+  const plan: NonNullable<typeof f.farm.retreat> = {
+    since: start,
+    origin: { x: 0.5, y: 64, z: -7.5 },
+    entity: 78,
+    mob,
+    path,
+    index: 0,
+    phase: "moving",
+  };
+  f.s.adapter.tracksCreeper = (id) => id === 78;
+  f.farm.retreat = plan;
+  return { ...f, plan };
+}
+
+test("one retreat spends steps but no supplies, requires both clocks, then hands back to this window", async () => {
+  const f = retreatFixture();
+  try {
+    f.s.start();
+    await tick(2001);
+    f.a.events.emit("hazard");
+    for (let i = 1; i <= 4; i++) {
+      await tick();
+      await f.s.farm.settled();
+      expect(f.s.farm.view().last?.reason).toMatch(/远离/);
+      expect(f.s.farm.view().active).toBe(true);
+      expect(f.s.farm.view().last?.steps).toBe(i);
+      expect(f.a.world.at).toEqual(at(0, i));
+      f.plan.index = i;
+      if (i === 4) f.plan.phase = "checking";
+      expect(f.actions).toHaveLength(0);
+      expect(f.db.ledger.usage("clearing").total).toBe(0);
+      expect(f.s.session.allowed()).toBe(false);
+    }
+    await tick();
+    expect(f.s.farm.view().last?.retreat).toMatchObject({
+      moved: 4,
+      status: "checking",
+    });
+    f.plan.phase = "clear";
+    await tick(3990);
+    expect(f.s.farm.view().last?.retreat?.status).toBe("checking");
+    expect(f.s.farm.view().last?.steps).toBe(4);
+    await tick(10);
+    expect(f.s.farm.view().last?.retreat?.status).toBe("clear");
+    expect(f.actions).toHaveLength(0);
+    // The grass is inside the original warning radius. No supply trip may return there until the threat is gone.
+    f.a.world.entities = [];
+    f.a.world.hostiles = [];
+    f.a.world.hazards = [];
+    for (let i = 0; i < 12 && !f.actions.length; i++) {
+      await tick();
+      await f.s.farm.settled();
+    }
+    expect(f.actions[0]?.action).toBe("seed");
+    expect(f.db.ledger.usage("clearing").total).toBe(1);
+    expect(f.login).toHaveBeenCalledTimes(1);
+    expect(f.s.farm.view().last?.steps).toBeGreaterThan(4);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a tracked creeper can leave the local scan without disappearing from observation", async () => {
+  const f = retreatFixture();
+  try {
+    const w = f.a.world,
+      p = f.plan;
+    p.index = 4;
+    p.phase = "checking";
+    w.online = true;
+    w.at = p.path.at(-1)!;
+    function locate(z: number) {
+      p.mob = at(0, z);
+      w.entities[0].at = p.mob;
+      w.hazards = w.hostiles = [p.mob];
+    }
+    locate(-14);
+    const confirmed = () => verifyCorridor(f.s.cfg, f.s.adapter, w, p);
+    expect(loneCreeper(w)).toBeUndefined();
+    expect(confirmed()).toBe(true);
+    p.entity++;
+    expect(confirmed()).toBe(false);
+    p.entity--;
+    locate(-28);
+    expect(confirmed()).toBe(true);
+    locate(-29);
+    expect(confirmed()).toBe(false);
+    locate(-14);
+    w.hostiles!.push(at(0, -8));
+    expect(confirmed()).toBe(false);
+    locate(-14);
+    w.hostiles = [];
+    expect(confirmed()).toBe(false);
+    locate(-14);
+    w.entities = [];
+    expect(confirmed()).toBe(false);
+  } finally {
+    await f.close();
+  }
+});
+
+type EscapeScene = ReturnType<typeof retreatFixture>;
+const badRoutes: Record<string, (f: EscapeScene) => void> = {
+  "missing server plan": (f) => {
+    delete f.farm.retreat;
+  },
+  "other world": (f) => {
+    f.a.world.world = "different";
+  },
+  "client threat lost": (f) => {
+    f.a.world.entities = [];
+  },
+  "client sees an extra enemy": (f) => {
+    f.a.world.hostiles!.push(at(-3));
+  },
+  "player named creeper": (f) => {
+    f.a.world.entities[0].kind = "player";
+  },
+  "closer than allowed": (f) => {
+    f.a.world.danger = true;
+  },
+  "flames near the landing": (f) => {
+    f.a.world.hazards.push(at(0, 5));
+  },
+  "hidden landing": (f) => {
+    f.a.set(at(0, 4, 65), "oak_leaves");
+  },
+  "wheat on the last cell": (f) => {
+    f.a.set(at(0, 4), "wheat");
+  },
+  "unsuitable floor in a cached corridor": (f) => {
+    f.a.set(at(0, 4, 63), "oak_planks");
+  },
+  "missing floor": (f) => {
+    f.a.set(at(0, 4, 63), "air");
+  },
+  "occupied landing": (f) => {
+    f.a.world.entities.push({ name: "cow", kind: "passive", at: at(0, 4) });
+  },
+  "off duty": (f) => {
+    f.s.farm.pause(true);
+  },
+  "not enough health": (f) => {
+    f.a.world.health = 17;
+  },
+  "not enough food": (f) => {
+    f.a.world.food = 13;
+  },
+  "stale inventory": (f) => {
+    f.grain.sticks = 1;
+  },
+  "insufficient steps": (f) => {
+    f.s.cfg.MAX_STEPS = 3;
+  },
+  "disabled walking": (f) => {
+    f.s.skills.enable("moveTo", false);
+  },
+  "unauthenticated visitor": (f) => {
+    f.farm.occupied = true;
+  },
+  "mismatched policy": (f) => {
+    f.farm.policy.retreat = false;
+  },
+  "other creature": (f) => {
+    f.a.world.entities[0].name = "zombie";
+  },
+  "wrong threat identity": (f) => {
+    f.plan.entity = 79;
+  },
+  "client cannot track this entity": (f) => {
+    delete f.s.adapter.tracksCreeper;
+  },
+  "changed threat position": (f) => {
+    f.plan.mob = at(1, -8);
+  },
+  "shifted origin": (f) => {
+    f.plan.path[0] = at(-1);
+  },
+  "unsafe endpoint": (f) => {
+    f.plan.path.pop();
+  },
+  "jump or diagonal": (f) => {
+    f.plan.path[1] = at(1, 1);
+  },
+  "outside supply claim": (f) => {
+    f.s.cfg.patrol!.supplyZone!.max.z = 3;
+  },
+  "protected last cell": (f) => {
+    f.s.cfg.pilot!.protected.push({ ...zone, min: at(0, 4), max: at(0, 4) });
+  },
+};
+test.each(Object.entries(badRoutes))("no first step if %s", async (_, bad) => {
+  const f = retreatFixture();
+  try {
+    f.s.start();
+    await tick(2001);
+    bad(f);
+    await tick(2000);
+    await f.s.farm.settled();
+    expect(f.s.farm.view().active).toBe(false);
+    expect(f.s.farm.view().last?.steps).toBe(0);
+    expect(f.a.world.at).toEqual(at(0));
+    expect(f.actions).toHaveLength(0);
+    expect(f.login).toHaveBeenCalledTimes(1);
+  } finally {
+    await f.close();
+  }
+});
+
+test("an enabled server cannot grant a client a retreat while locally disabled", async () => {
+  const f = retreatFixture(false);
+  try {
+    f.s.start();
+    await tick(2001);
+    f.a.events.emit("hazard");
+    await tick(3000);
+    expect(f.s.farm.view().last).toMatchObject({ steps: 0 });
+    expect(f.a.world.online).toBe(false);
+    expect(f.actions).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
+
+const changes: Record<string, (f: EscapeScene) => void> = {
+  "new visitor": (f) => {
+    f.farm.occupied = true;
+  },
+  "danger closing in": (f) => {
+    f.a.world.danger = true;
+    f.a.events.emit("hazard");
+  },
+  "loss of sight": (f) => {
+    f.a.world.entities = [];
+  },
+  "new injury": (f) => {
+    f.a.world.health = 19;
+  },
+  "unavailable permit": (f) => {
+    delete f.farm.active;
+  },
+  "server disconnect": (f) => {
+    f.effect.offline = true;
+  },
+  "changed worker": (f) => {
+    f.sample.workerSession = randomUUID();
+  },
+  "plan withheld": (f) => {
+    delete f.farm.retreat;
+  },
+  "position not acknowledged": (f) => {
+    f.plan.index = 0;
+  },
+  "holding movement too long": (f) => {
+    f.plan.since -= 16000;
+  },
+  "route changed": (f) => {
+    f.plan.path.push(at(0, 5));
+  },
+  "path blocked": (f) => {
+    f.a.set(at(0, 3), "oak_log");
+  },
+  "cannot account": (f) => {
+    f.garden.grainMismatch = true;
+  },
+  "time adjusted": () => {
+    vi.setSystemTime(start + 25000);
+  },
+  "manual stop": (f) => {
+    f.s.farm.pause(true);
+  },
+};
+test.each(Object.entries(changes))(
+  "withdrawal stops without spending or relogging on %s",
+  async (_, change) => {
+    const f = retreatFixture();
+    try {
+      f.s.start();
+      await tick(2501);
+      await f.s.farm.settled();
+      expect(f.a.world.at).toEqual(at(0, 1));
+      f.plan.index = 1;
+      change(f);
+      await tick(3000);
+      await f.s.farm.settled();
+      expect(f.a.world.online).toBe(false);
+      expect(f.s.farm.view().last).toMatchObject({
+        steps: 1,
+        retreat: { status: "stopped" },
+      });
+      expect(f.a.world.at).toEqual(at(0, 1));
+      expect(f.actions).toHaveLength(0);
+      expect(f.db.ledger.pending()).toHaveLength(0);
+      expect(f.login).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+test("a last-moment barrier at the exit prevents dispatch after the async identity check", async () => {
+  const f = retreatFixture();
+  try {
+    f.s.start();
+    await tick(2501);
+    await f.s.farm.settled();
+    f.plan.index = 1;
+    let reads = 0;
+    f.effect.confirm = () => {
+      if (++reads === 2) f.a.set(at(0, 4), "water");
+    };
+    await tick();
+    await f.s.farm.settled();
+    expect(reads).toBe(2);
+    expect(f.s.farm.view().last).toMatchObject({
+      steps: 1,
+      retreat: { moved: 1, status: "stopped" },
+    });
+    expect(f.a.world.at).toEqual(at(0, 1));
+    expect(f.actions).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("an interrupted retreat never persists a route or relogs after restart", async () => {
+  const f = retreatFixture();
+  f.s.start();
+  await tick(2501);
+  await f.s.farm.settled();
+  const row = f.db.db
+    .prepare("select key,json from settings where key like '%camp.farm%'")
+    .get()!;
+  const saved = JSON.parse(String(row.json));
+  expect(saved.last.retreat.status).toBe("moving");
+  expect(Object.keys(saved.last.retreat).sort()).toEqual([
+    "moved",
+    "since",
+    "status",
+  ]);
+  await f.close();
+  const db = new Store(":memory:");
+  db.set(String(row.key), saved);
+  vi.setSystemTime(start - 900);
+  const restored = fixture(db, { ...policy, retreat: true });
+  try {
+    restored.s.start();
+    await tick(3000);
+    expect(restored.s.farm.view().last?.retreat?.status).toBe("stopped");
+    expect(restored.s.farm.view().last?.reason).toContain("中断");
+    expect(restored.login).not.toHaveBeenCalled();
+    expect(restored.log).not.toContain("/farm/start");
+  } finally {
+    await restored.close();
+  }
+});
+
+test.each(["absent", "appears", "server retracts", "new route"])(
+  "first entity update %s after the terrain, never move on the terrain alone",
+  async (mode) => {
+    const f = retreatFixture(),
+      w = f.a.world;
+    const threat = {
+      entities: w.entities,
+      hostiles: w.hostiles,
+      hazards: w.hazards,
+    };
+    w.entities = [];
+    w.hostiles = [];
+    w.hazards = [];
+    try {
+      f.s.start();
+      await tick(2501);
+      expect(f.s.farm.view().last?.reason).toContain("首份生物观测");
+      expect(f.s.farm.view().last?.steps).toBe(0);
+      if (mode === "appears") {
+        Object.assign(w, threat);
+        f.a.events.emit("hazard");
+      } else if (mode === "server retracts") delete f.farm.retreat;
+      else if (mode === "new route") {
+        Object.assign(w, threat);
+        f.plan.since++;
+      }
+      await tick(mode === "appears" ? 500 : 2000);
+      await f.s.farm.settled();
+      expect(f.s.farm.view().active).toBe(mode === "appears");
+      expect(f.s.farm.view().last?.steps).toBe(mode === "appears" ? 1 : 0);
+      expect(f.actions).toHaveLength(0);
+      expect(f.login).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test.each([
+  "align",
+  "different id",
+  "missing",
+  "injured",
+  "persistent",
+  "occupied",
+  "blocked",
+])(
+  "a descending creeper crosses a packet boundary during retreat: %s",
+  async (mode) => {
+    const f = retreatFixture();
+    try {
+      f.s.start();
+      await tick(2501);
+      await f.s.farm.settled();
+      expect(f.a.world.at).toEqual(at(0, 1));
+      f.plan.index = 1;
+      f.plan.mob = at(0, -8, 63);
+      let reads = 0;
+      f.effect.confirm = () => {
+        ++reads;
+        if (reads !== 2) return;
+        expect(f.s.farm.view().last?.steps).toBe(1);
+        expect(f.a.world.at).toEqual(at(0, 1));
+        if (mode !== "persistent") {
+          f.a.world.entities[0].at = f.plan.mob;
+          f.a.world.hostiles = [f.plan.mob];
+          f.a.world.hazards = [f.plan.mob];
+        }
+        if (mode === "different id") {
+          f.plan.entity = 79;
+          f.s.adapter.tracksCreeper = () => true;
+        }
+        if (mode === "missing") f.a.world.entities = [];
+        if (mode === "injured") f.a.world.health = 18;
+        if (mode === "occupied") f.farm.occupied = true;
+        if (mode === "blocked") f.a.set(at(0, 4), "stone");
+      };
+      await tick(800);
+      await f.s.farm.settled();
+      const ok = mode === "align";
+      expect(reads).toBeGreaterThanOrEqual(2);
+      expect(reads).toBeLessThanOrEqual(4);
+      expect(f.a.world.at).toEqual(at(0, ok ? 2 : 1));
+      expect(f.s.farm.view().active).toBe(ok);
+      expect(f.actions).toEqual([]);
+      expect(f.login).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("no retreat identity, permit or route is included in the operational view", async () => {
+  const f = retreatFixture();
+  try {
+    f.s.start();
+    await tick(2501);
+    await f.s.farm.settled();
+    const state = f.s.farm.view();
+    expect(state.active).toBe(true);
+    expect(state.last?.retreat).toEqual({
+      status: "moving",
+      since: start,
+      moved: 0,
+    });
+    expect(JSON.stringify(state)).not.toMatch(
+      /"(path|mob|entity|origin)"|creeper/,
+    );
+    expect(JSON.stringify(state)).not.toContain(f.farm.active!);
+    state.last!.retreat!.moved = 9;
+    expect(f.s.farm.view().last?.retreat?.moved).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each([
+  "caught up",
+  "never caught up",
+  "skip ahead",
+  "visitor",
+  "wrong id",
+  "lost position",
+  "new threat",
+])(
+  "a bridge poll started before the landing can only trigger fresh observations: %s",
+  async (mode) => {
+    const f = retreatFixture();
+    try {
+      f.s.start();
+      await tick(2501);
+      await f.s.farm.settled();
+      expect(f.a.world.at).toEqual(at(0, 1));
+      let reads = 0;
+      f.effect.confirm = () => {
+        ++reads;
+        if (reads === 1 || mode === "never caught up") {
+          f.plan.index = 0;
+          f.sample.workerAt = at(0);
+          return;
+        }
+        if (reads !== 2) return;
+        expect(f.s.farm.view().last?.steps).toBe(1);
+        expect(f.s.farm.view().last?.retreat?.moved).toBe(0);
+        expect(f.a.world.at).toEqual(at(0, 1));
+        f.plan.index = mode === "skip ahead" ? 2 : 1;
+        if (mode === "visitor") f.farm.occupied = true;
+        if (mode === "wrong id") f.plan.entity = 79;
+        if (mode === "lost position") delete f.sample.workerAt;
+        if (mode === "new threat") f.a.world.hostiles!.push(at(4));
+      };
+      await tick(800);
+      await f.s.farm.settled();
+      const ok = mode === "caught up";
+      expect(reads).toBeGreaterThanOrEqual(2);
+      expect(reads).toBeLessThanOrEqual(4);
+      expect(f.a.world.at).toEqual(at(0, ok ? 2 : 1));
+      expect(f.s.farm.view().active).toBe(ok);
+      expect(f.s.farm.view().last?.retreat?.moved).toBe(ok ? 1 : 0);
+      expect(f.actions).toEqual([]);
+      expect(f.login).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test.each([
+  { moved: 1, since: start, status: "moving" },
+  { moved: 1, since: start, status: "checking" },
+  { moved: 0, since: start, status: "clear" },
+  { moved: 1, since: start - 1, status: "clear" },
+  { moved: 2, since: start, status: "clear" },
+  { moved: 1, since: start + 1200000, status: "clear" },
+  { moved: 1, since: start, status: "stopped", path: [at(0)] },
+])(
+  "inconsistent or over-disclosing persisted record is held for review %#",
+  async (retreat) => {
+    const db = new Store(":memory:");
+    const key = JSON.stringify(["camp.farm", pilot.world, "MCAgentT"]);
+    const last = {
+      start,
+      count: 1,
+      until: start + 1200000,
+      finished: start + 6000,
+      steps: 1,
+      meals: 0,
+      cleared: 0,
+      planted: 0,
+      harvested: 0,
+      bread: 0,
+      reason: "",
+      retreat,
+    };
+    db.set(key, { paused: false, last });
+    const f = fixture(db, { ...policy, retreat: true });
+    try {
+      vi.setSystemTime(start + 4 * 3600000 - 2000);
+      f.s.start();
+      await tick(4000);
+      expect(f.s.farm.view().blocked).toBe(true);
+      expect(f.s.farm.view().last).toBeUndefined();
+      expect(f.login).not.toHaveBeenCalled();
+      expect(db.get(key, null)).toEqual({ paused: false, last });
+    } finally {
+      await f.close();
+    }
+  },
+);

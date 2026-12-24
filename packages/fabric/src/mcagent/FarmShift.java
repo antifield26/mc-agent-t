@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.GameType;
 
@@ -29,6 +30,7 @@ final class FarmShift {
     private long began, started, pulse;
     private ServerPlayer bound;
     private float health;
+    private FarmRetreat retreat;
 
     FarmShift(MinecraftServer server, OrdersMod.Settings config) {
         this.server = server;
@@ -82,6 +84,7 @@ final class FarmShift {
             began = pulse = System.nanoTime();
             bound = null;
             ended = null;
+            retreat = null;
             open = true;
             var reply = status("reserved");
             reply.addProperty("id", a.id().toString());
@@ -103,6 +106,7 @@ final class FarmShift {
         var w = bound;
         open = false;
         bound = null;
+        retreat = null;
         // A revoked login must also leave if the client has stopped responding.
         // Never disconnect a replacement connection with the same name.
         if (w != null && server.getPlayerList().getPlayerByName(config.agent()) == w)
@@ -115,7 +119,7 @@ final class FarmShift {
         long now = System.currentTimeMillis(), nano = System.nanoTime();
         long elapsed = (nano - began) / 1000000L;
         long until = config.farmShift().end(last.stamp());
-        if (now < started || now >= until || elapsed >= until - started ||
+        if (blocked() || now < started || now >= until || elapsed >= until - started ||
             Math.abs(now - started - elapsed) > 2000 ||
             nano - pulse >= (bound == null ? 15000000000L : 4000000000L) ||
             bound == null && elapsed >= 30000) { end(null); return; }
@@ -127,12 +131,23 @@ final class FarmShift {
         if (!w.isAlive() || w.getHealth() < 16 || w.getHealth() < health || w.hurtTime > 0 ||
             w.isOnFire() || w.isInLava() || w.isInWater() || w.isPassenger() ||
             w.level() != server.overworld() || w.gameMode() != GameType.SURVIVAL ||
-            !PilotActions.inside(server, w.blockPosition()) ||
-            !server.overworld().getEntities((Entity)null, w.getBoundingBox().inflate(9),
-                e -> e instanceof Enemy && e.isAlive() && e.distanceToSqr(w) <= 81).isEmpty()) {
+            !PilotActions.inside(server, w.blockPosition())) {
             end("unsafe"); return;
         }
         health = w.getHealth();
+        if (retreat == null || retreat.clear()) {
+            var near = server.overworld().getEntities((Entity)null, w.getBoundingBox().inflate(9),
+                e -> e instanceof Enemy && e.isAlive() && e.distanceToSqr(w) <= 81);
+            if (near.isEmpty()) return;
+            if (!config.farmShift().allowRetreat() || retreat != null || near.size() != 1 ||
+                !(near.getFirst() instanceof Creeper c) || until - now <= RetreatPath.HOLD) {
+                end(retreat == null ? "unsafe" : "again"); return;
+            }
+            retreat = FarmRetreat.begin(server, w, c, now, nano);
+            if (retreat == null) { end("noRoute"); return; }
+        }
+        String cause = retreat.interruption(server, w, nano, now);
+        if (cause != null) end(cause);
     }
     JsonObject view(ServerPlayer w, String id) {
         tick();
@@ -148,6 +163,7 @@ final class FarmShift {
         if (open && last.id().toString().equals(id)) {
             pulse = System.nanoTime();
             data.addProperty("active", id);
+            if (retreat != null) data.add("retreat", JSON.toJsonTree(retreat.view()));
         }
         return data;
     }
@@ -155,6 +171,7 @@ final class FarmShift {
     boolean permits(String id, ServerPlayer w, long issuedAt) {
         tick();
         return open && !blocked() && w != null && bound == w && last.id().toString().equals(id) &&
+            (retreat == null || retreat.allows(issuedAt)) &&
             issuedAt >= started && issuedAt < config.farmShift().end(last.stamp());
     }
 }

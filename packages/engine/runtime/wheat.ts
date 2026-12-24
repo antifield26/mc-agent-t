@@ -200,7 +200,19 @@ export class WheatDuty {
     const avoid = g.plots.map((p) => p.at);
     for (const [key, expires] of this.rejected)
       if (expires <= now || expires - now > 60_000) this.rejected.delete(key);
-    const skipped = (at: Pos) => this.rejected.has(guideKey(at));
+    // Harvest, gathering and table use check a box around the *target*
+    // on the server. A safe walk to its neighbour is insufficient. Cell
+    // positions are rounded down, so allow extra room for the hitbox.
+    const enemies = risk.hazards.filter((h) => h.cause === "敌对生物");
+    const skipped = (at: Pos) =>
+      this.rejected.has(guideKey(at)) ||
+      enemies.some(
+        ({ at: mob }) =>
+          Math.abs(at.x - mob.x) <= careLimits.warning + 1 &&
+          Math.abs(at.z - mob.z) <= careLimits.warning + 1 &&
+          at.y - mob.y <= careLimits.warning + 3 &&
+          mob.y - at.y <= careLimits.warning,
+      );
     const route = (at: Pos, origin = w.at, budget = room) => {
       if (skipped(at)) return;
       const path = gardenRoute(

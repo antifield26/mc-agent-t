@@ -377,7 +377,7 @@ export class Scheduler {
       store.log("connection.authentication", { state }),
     );
     adapter.events.on("hazard", () => {
-      if (this.farm.exclusive) return this.farm.stop("遇险，已结束空服农务");
+      if (this.farm.exclusive) return this.farm.hazard();
       this.patrol.invalidate();
       const w = adapter.snapshot();
       if (

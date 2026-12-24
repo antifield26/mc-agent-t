@@ -51,6 +51,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
+| 空服短撤 | `pnpm e2e:farm-retreat` 在临时地图验证逐格远离、复查后采种与二次威胁。用 `pnpm e2e:farm-retreat --retreat-case=near` 验证近敌退出。将 `near` 换成 `powered`、`lit`、`blast`、`pickup`、`two`、`blocked`、`obstacle`、`join`、`hurt`、`closing`、`lost`、`second` 逐项复验。`further` 检查原目标走远但仍可观测时继续复查。 |
 | 空服农务 | `pnpm e2e:farm` 验证空背包到面包。另跑 `pnpm e2e:farm-join`、`pnpm e2e:farm-danger`、`pnpm e2e:farm-deadline`、`pnpm e2e:farm-loss`、`pnpm e2e:farm-watchdog`、`pnpm e2e:farm-logout`，分别验证玩家进入、受伤、进食与到点退服、提交后断线、服务端心跳保护和角色主动注销。夹具只在独立服设置时间表、地形、掉落序列与作物年龄。使用真实时钟，接近整点时可能等到下一个小时。 |
 | 小麦自给与木屋续办 | `pnpm e2e:wheat` 用隔离服固定的掉落序列与作物年龄检查空背包、两格共用、复种、回执恢复、做面包、撤销和重启。`pnpm e2e:wheat-duty` 在测试专用的 13 株日限内调高随机刻，验证 12 次实际成熟、四个面包和同单复勘。追加 `--natural-first` 可等首个面包按正常随机刻产出，再加速其余作物，耗时可能数小时。`pnpm e2e:camp-coal` 用真实模型和五分钟等待期验证照明暂停后发现可达煤并按原单完工。`pnpm e2e:garden-upgrade` 在上一版种收胡萝卜，升级后混种小麦、核对共用额度，再恢复旧版快照并重查回执。它和 `pnpm e2e:upgrade-v0170` 需要上一版标签及配套 JAR。 |
 | 额度与恢复 | `pnpm e2e:limits` 在同一隔离菜圃验证 4 株停手、单端改额拒绝、配对调额至 8 株、原收据与降额重启。`pnpm e2e:restock` 核对真实入箱、回包丢失、同规则配对增额、历史收据不一致和后继规则。运行 `pnpm e2e:upgrade-v0160` 需要 v0.16.0 标签与配套 JAR。 |

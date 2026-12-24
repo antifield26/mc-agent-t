@@ -294,6 +294,22 @@ export class Registry {
       farm,
     );
   }
+  // Only the controller can request this one observed edge. The second
+  // check runs inside the skill lock after a fresh server observation.
+  async retreatStep(farm: FarmShift, at: Pos, signal: AbortSignal) {
+    return this.perform(
+      { id: "moveTo", args: { at, exact: true, adjacentOnly: true } },
+      signal,
+      true,
+      "",
+      undefined,
+      undefined,
+      undefined,
+      (w, s) => farm.authorizeRetreat(at, w, s),
+      farm,
+      true,
+    );
+  }
   private async perform(
     raw: Action,
     parent: AbortSignal,
@@ -304,6 +320,7 @@ export class Registry {
     step?: PlannedStep,
     care?: (w: World, sample?: import("./session.ts").Presence) => void,
     farm?: FarmShift,
+    retreat = false,
   ) {
     const allowed = () => (farm ? farm.allowed() : this.mayDispatch());
     const a = parseAction(raw.id, raw.args);
@@ -331,7 +348,9 @@ export class Registry {
     let delivery: ReturnType<Spatial["trackDelivery"]>;
     try {
       const presence = farm
-        ? await farm.confirm(signal)
+        ? retreat
+          ? await farm.confirmRetreat(signal)
+          : await farm.confirm(signal)
         : await this.confirmSession?.(signal, goal, a);
       signal.throwIfAborted();
       const w = this.adapter.snapshot();

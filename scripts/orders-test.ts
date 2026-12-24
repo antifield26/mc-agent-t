@@ -83,6 +83,7 @@ const upgradeV7 = process.argv.includes("--upgrade-v070");
 const upgradeV8 = process.argv.includes("--upgrade-v080");
 const cooperativeUpgrade = (
   [
+    { version: "0.19.0", revision: 12 },
     { version: "0.18.0", revision: 12 },
     { version: "0.17.0", revision: 12 },
     { version: "0.16.0", revision: 12 },

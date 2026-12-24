@@ -2,9 +2,11 @@
 
 MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mineflayer controls the player. A server-side Fabric mod verifies identity, inventory transfers and other world observations. DeepSeek can interpret player requests and suggest plans. The local runtime checks permissions and budgets before acting.
 
-## Scheduled wheat care in v0.19.0
+## Scheduled wheat care in v0.20.0
 
-Empty servers stay idle by default. To opt in after configuring wheat, set `AUTONOMY=true` and use the same [Beijing schedule](reference/configuration.md#空服农务) for `CAMP_FARM_SHIFT` and Fabric's `farmShift`. Up to four periods of at most 20 minutes are allowed per day. The worker may move safely, eat ordinary carried food and tend its own wheat. Each period has one opening opportunity. A restart, danger, a lost heartbeat or any player joining ends the session. Normal duties still require an authenticated player. Solo sessions advance the world clock and expose the character to hazards. No chest access, other jobs or model calls are permitted during these sessions.
+Empty servers stay idle by default. To opt in after configuring wheat, set `AUTONOMY=true` and use the same [Beijing schedule](reference/configuration.md#空服农务) for `CAMP_FARM_SHIFT` and Fabric's `farmShift`. Up to four periods of at most 20 minutes are allowed per day. The worker may move safely, eat ordinary carried food and tend its own wheat. Each period has one opening opportunity. A restart, a lost heartbeat or any player joining ends the session. Normal duties still require an authenticated player. Solo sessions advance the world clock and expose the character to hazards. No chest access, other jobs or model calls are permitted during these sessions.
+
+Danger normally ends a solo session. With separate permission, add `"retreat":true` to both schedules. A healthy worker facing one ordinary, unlit creeper 7–9 blocks away can walk along a verified level path in the supply area. It can try once per window, with at most 12 steps and 15 seconds including at least 4 continuous seconds of safety before reconsidering farm work. Damage, a blocked path, a new threat or lost observations end the session. The worker never attacks or clears a route.
 
 Use `pnpm cli farm` to inspect the outcome, `pnpm cli farm-pause` to stop and `pnpm cli farm-resume` to allow future scheduled attempts. Players can ask privately with `/lofii 空服农务`.
 

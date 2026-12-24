@@ -1,4 +1,5 @@
 """Linux operator regression checks, using simulated services and a temporary DB."""
+from contextlib import closing
 import hashlib
 import io
 import json
@@ -58,12 +59,22 @@ class BackupGuards(unittest.TestCase):
                 secret = home / "outside-shared-fixture"
                 secret.touch()
                 (root / "shared/credentials.env").symlink_to(secret)
-            with sqlite3.connect(data / "agent.sqlite") as db:
+            with closing(sqlite3.connect(data / "agent.sqlite")) as db, db:
                 db.execute("create table goals (json text not null)")
                 if scenario in ("handoff", "garden"):
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
                         json.dumps(["camp." + ("handoffs" if scenario == "handoff" else "garden"), "fixture", "worker"]), '{"pending":{"terms":{}}}'))
+                if scenario in ("interrupted retreat", "contradictory retreat", "wrong window retreat", "complete retreat"):
+                    db.execute("create table settings (key text primary key, json text not null)")
+                    retreat = {"since": 1800062100100, "moved": 4,
+                               "status": "checking" if scenario == "interrupted retreat" else "clear"}
+                    if scenario == "wrong window retreat":
+                        retreat["since"] = 1800062099999
+                    last = {"start": 1800062100000, "until": 1800063300000, "finished": 1800062110000,
+                            "steps": 3 if scenario == "contradictory retreat" else 4, "retreat": retreat}
+                    db.execute("insert into settings values (?,?)", (
+                        '["camp.farm","fixture","worker"]', json.dumps({"last": last})))
                 if scenario == "unfinished farm":
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
@@ -92,6 +103,16 @@ class BackupGuards(unittest.TestCase):
             journals.mkdir(exist_ok=True)
             if scenario == "fabric farm":
                 (journals / "farm-shift.json").write_text('{"stamp":{"count":5,"start":1800000000000}}')
+            if scenario in ("fabric farm flag", "fabric farm slot", "fabric farm id", "complete", "complete retreat"):
+                policy = {"hours": [9, 13], "minute": 15, "duration": 20, "requireSync": True}
+                if scenario != "complete":
+                    policy["retreat"] = "true" if scenario == "fabric farm flag" else True
+                stamp = {"count": 1, "start": 1800062100000 + (60000 if scenario == "fabric farm slot" else 0)}
+                marker = {"id": "a52037b1-c152-4438-8b1d-abbcd744cc21", "world": "fixture",
+                          "agent": "worker", "version": "garden", "policy": policy, "stamp": stamp}
+                if scenario == "fabric farm id":
+                    marker["id"] = "broken"
+                (journals / "farm-shift.json").write_text(json.dumps(marker))
             if scenario == "fabric ration":
                 (journals / "rations.json").write_text('{"claims":{"id":{"status":"prepared"}}}')
             if scenario in ("fabric restock", "fabric usage"):
@@ -182,8 +203,9 @@ fi""",
                 return
             self.assertIn("systemctl --user stop mc-agent-t", calls)
             self.assertEqual("execute unless entity @a run stop" in calls, scenario not in (
-                "unconfirmed", "ration", "handoff", "garden", "orphan hold", "pending restock", "unfinished farm"))
-            if scenario == "complete":
+                "unconfirmed", "ration", "handoff", "garden", "orphan hold", "pending restock",
+                "unfinished farm", "interrupted retreat", "contradictory retreat", "wrong window retreat"))
+            if scenario in ("complete", "complete retreat"):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("systemctl --user start mc-agent-t", calls)
                 backup = Path(result.stdout.strip())
@@ -195,7 +217,7 @@ fi""",
             self.assertIn("systemctl --user start mc-agent-t", calls)
             if scenario in ("late login", "unconfirmed", "ration", "handoff", "garden"):
                 self.assertNotIn("tar -czf", calls)
-            if scenario == "unfinished farm":
+            if scenario in ("unfinished farm", "interrupted retreat", "contradictory retreat", "wrong window retreat"):
                 self.assertIn("unsettled farm shift", result.stderr)
             if scenario == "garden":
                 self.assertIn("unsettled garden action", result.stderr)
@@ -231,6 +253,16 @@ fi""",
 
     def test_farm_lease_without_online_agent(self):
         self.run_backup("farm bridge")
+
+    def test_retreat_checks_before_game_shutdown(self):
+        for case in ("interrupted retreat", "contradictory retreat", "wrong window retreat", "complete retreat"):
+            with self.subTest(case=case):
+                self.run_backup(case)
+
+    def test_bad_saved_retreat_policy_or_slot_prevents_interruption(self):
+        for case in ("fabric farm flag", "fabric farm slot", "fabric farm id"):
+            with self.subTest(case=case):
+                self.run_backup(case)
 
     def test_unfinished_farm_report(self):
         self.run_backup("unfinished farm")

@@ -335,7 +335,18 @@ function Garden({
             />
           )}
           {g.farm.policy && (
-            <Field title="单次上限" value={g.farm.policy.duration + " 分钟"} />
+            <>
+              <Field
+                title="单次上限"
+                value={g.farm.policy.duration + " 分钟"}
+              />
+              <Field
+                title="遇到苦力怕"
+                value={
+                  g.farm.policy.retreat ? "符合条件时短撤一次" : "立即收工"
+                }
+              />
+            </>
           )}
           <p role="status">{g.farm.summary}</p>
           {g.farm.enabled && (

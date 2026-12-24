@@ -389,11 +389,31 @@ test("newly freed ground invalidates a cached bed at the final authorization che
   }
 });
 
+test("candidates and cached hints recheck the work area after a safe walk", async () => {
+  const f = fixture();
+  try {
+    const next = p(1, -3);
+    f.a.set(next, "short_grass");
+    const previous = f.s.adapter.gardenSources!;
+    f.s.adapter.gardenSources = (n, z) =>
+      n === "short_grass" ? [grass, next] : previous(n, z);
+    expect(f.plan()?.at).toEqual(grass);
+    f.a.world.hostiles = [p(10, 9)];
+    expect(f.plan()?.at).toEqual(next);
+    f.a.world.hostiles = [p(-14, 9)];
+    expect(f.plan()).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
 const deny: Record<string, (f: Scene) => unknown> = {
   "no client opt-in": (f) => (f.s.cfg.CAMP_WHEAT = false),
   "server opt-out": (f) => delete f.g.wheatTable,
   "unregistered table": (f) => (f.g.wheatTable = p(-5)),
   "missing table": (f) => f.a.set(table, "air"),
+  "enemy in table safety box": (f) => (f.a.world.hostiles = [p(-14, 9)]),
+  "enemy diagonally beside grass": (f) => (f.a.world.hostiles = [p(10, 9)]),
+  "hitbox at grass safety margin": (f) => (f.a.world.hostiles = [p(11, 10)]),
   "unknown supply": (f) => (f.s.adapter.gardenSources = undefined),
   "no water": (f) => f.a.set(water, "dirt"),
   unauthenticated: (f) => (f.sample.players = []),

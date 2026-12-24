@@ -113,7 +113,9 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 
 - `enabled` 表示本端有配置，`connected` 表示可见服务端农务观察。再检查 `mismatch`、`blocked`、`paused` 和 `summary`。时间表见[配置](configuration.md#空服农务)。
 - `active` 包含申请许可和登录过程。服务端可能尚在释放许可，见 `serverBusy`。时间戳为 Unix 毫秒。当前窗口内有 `windowEnds`，`next` 是下次计划开始，`skipped` 记录上次未尝试的时间与原因。
-- `last` 记录最近的尝试。含 `start`、当日尝试序号 `count`、最晚结束 `until`、实际结束 `finished`、步数 `steps`、进食 `meals`、清障 `cleared`、播种 `planted`、收麦 `harvested`、面包 `bread` 和 `reason`。补查成功时 `recovered` 给出补查回执数。进行中的步数在进食、凭证结算或收工时落盘。
+- 双端最近一次尝试吻合、时钟及观察有效时，`unrecorded` 可标出按当前时间表最近一个已结束但没有尝试或跳过记录的窗口起点。它不写账、不归因，也不触发重试。
+- `last` 记录最近的尝试。含 `start`、当日尝试序号 `count`、最晚结束 `until`、实际结束 `finished`、步数 `steps`、进食 `meals`、清障 `cleared`、播种 `planted`、收麦 `harvested`、面包 `bread` 和 `reason`。补查成功时 `recovered` 给出补查回执数。进行中的短撤在派发每步前记录，其余步数在进食、凭证结算或收工时落盘。
+- `policy.retreat` 为真仅表示本端允许尝试。实际开始后可见 `last.retreat`，含首次警报时间 `since`、双端已核实格数 `moved` 和 `status`。状态依次为 `moving`、`checking`、`clear`，中途退出为 `stopped`。复查通过后仍看 `last.reason` 和实际成果。路线与生物位置不会写入这份报告。
 - `session.state=farming` 表示控制权仅用于空服农务，即使 `world.online=true` 也不会开放普通任务。认证人数只计算真实玩家。没有即时强制上线接口。
 
 ## 补给与交接

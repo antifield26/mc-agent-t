@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { retreatSample } from "./farm-retreat.ts";
 
 // Beijing uses UTC+8 throughout the supported operating dates. Epoch times
 // also make a wall-clock reversal or a changed schedule easy to detect.
@@ -11,6 +12,7 @@ export const farmPolicy = z
     minute: z.int().min(0).max(59),
     duration: z.int().min(1).max(20),
     requireSync: z.boolean(),
+    retreat: z.boolean().optional(),
   })
   .refine(
     (p) =>
@@ -33,7 +35,20 @@ export const farmPresence = z.strictObject({
   account: z.boolean(),
   blocked: z.boolean(),
   last: farmStamp.optional(),
-  ended: z.enum(["arrival", "unsafe"]).optional(),
+  ended: z
+    .enum([
+      "arrival",
+      "unsafe",
+      "noRoute",
+      "interrupted",
+      "targetLost",
+      "additional",
+      "deviation",
+      "corridor",
+      "again",
+    ])
+    .optional(),
+  retreat: retreatSample.optional(),
   active: z.uuid().optional(),
 });
 
@@ -46,6 +61,15 @@ export function farmWindow(p: FarmPolicy, now: number) {
     end: start === undefined ? undefined : start + p.duration * 60_000,
     next: slots.find((t) => t > now) ?? slots[0] + day,
   };
+}
+
+// A powered-off host cannot record a skip. This projection is for display
+// only. Never synthesize a persisted attempt or guess why a slot is missing.
+export function lastClosedWindow(p: FarmPolicy, now: number) {
+  const cutoff = now - p.duration * 60_000;
+  const midnight = Math.floor((cutoff + offset) / day) * day - offset;
+  const slots = p.hours.map((h) => midnight + h * hour + p.minute * 60_000);
+  return slots.findLast((t) => t <= cutoff) ?? slots.at(-1)! - day;
 }
 
 // Even a changed timetable cannot reopen the same hour or grant a fifth

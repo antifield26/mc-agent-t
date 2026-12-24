@@ -53,7 +53,7 @@ check_idle
 # game's actual archive. A receipt can be outstanding on only one side.
 check_world() {
   python3 -c '
-import hashlib, json, sys, tarfile
+import hashlib, json, sys, tarfile, uuid
 from pathlib import Path, PurePosixPath
 jar = sys.argv[1] if len(sys.argv) > 1 else None
 required = {"world/level.dat", "mods/" + jar} if jar else set()
@@ -62,18 +62,41 @@ seen = set()
 found = False
 
 
+def valid_farm(data):
+    if not isinstance(data, dict) or set(data) != {"id", "world", "agent", "version", "policy", "stamp"}:
+        return False
+    if not all(isinstance(data[k], str) and data[k] for k in ("id", "world", "agent", "version")):
+        return False
+    try:
+        if str(uuid.UUID(data["id"])) != data["id"]:
+            return False
+    except ValueError:
+        return False
+    policy, stamp = data["policy"], data["stamp"]
+    fields = {"hours", "minute", "duration", "requireSync"}
+    if (not isinstance(policy, dict) or set(policy) not in (fields, fields | {"retreat"})
+            or not isinstance(stamp, dict) or set(stamp) != {"start", "count"}):
+        return False
+    hours, minute, duration = policy["hours"], policy["minute"], policy["duration"]
+    start, count = stamp["start"], stamp["count"]
+    # Check the saved schedule, which may predate the current configuration.
+    return (type(policy["requireSync"]) is bool and type(policy.get("retreat", False)) is bool
+            and isinstance(hours, list) and 1 <= len(hours) <= 4
+            and all(type(h) is int and 0 <= h < 24 for h in hours) and sorted(set(hours)) == hours
+            and type(minute) is int and type(duration) is int and 1 <= duration <= 20
+            and 0 <= minute <= 60 - duration and type(count) is int and 1 <= count <= len(hours)
+            and type(start) is int and start > 0 and start % 60000 == 0
+            and (start // 3600000 + 8) % 24 in hours and start // 60000 % 60 == minute)
+
+
 def check_record(path, raw):
     if path == "garden/pending.json":
         sys.exit("unsettled Fabric garden action")
     if path == "handoffs/pending.json":
         sys.exit("unsettled Fabric handoff")
     data = json.loads(raw)
-    if path == "farm-shift.json":
-        stamp = data.get("stamp", {})
-        n, start = stamp.get("count"), stamp.get("start")
-        if (type(n) is not int or not 1 <= n <= 4 or type(start) is not int or start <= 0 or start % 60000
-                or not all(data.get(key) for key in ("id", "world", "agent", "version", "policy"))):
-            sys.exit("invalid Fabric farm shift marker")
+    if path == "farm-shift.json" and not valid_farm(data):
+        sys.exit("invalid Fabric farm shift marker")
     category = path.split("/")[0]
     expected = {"receipts": "delivered", "gifts": "delivered", "handoffs": "received"}
     if category in expected and data.get("status") != expected[category]:
@@ -152,12 +175,25 @@ test "$(systemctl --user show mc-agent-t -p MainPID --value)" = 0
 # the writer exits so a late submission cannot race the final check.
 python3 - "$db" <<'PY'
 import json, sqlite3, sys
-with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
+from contextlib import closing
+with closing(sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)) as db:
     if db.execute("select 1 from sqlite_master where type='table' and name='settings'").fetchone():
         for key, value in db.execute("select key, json from settings where key like ?", ('["camp.farm",%',)):
             last = json.loads(value).get("last")
-            if last is not None and not last.get("finished"):
+            if last is None:
+                continue
+            if not last.get("finished"):
                 sys.exit("unsettled farm shift")
+            if "retreat" in last:
+                r = last["retreat"]
+                if (not isinstance(r, dict) or set(r) != {"since", "status", "moved"}
+                        or r["status"] not in ("stopped", "clear")
+                        or any(type(last.get(k)) is not int for k in ("start", "until", "finished"))
+                        or type(r["since"]) is not int or not 0 < last["start"] <= r["since"] < last["until"]
+                        or type(r.get("moved")) is not int or type(last.get("steps")) is not int
+                        or not 0 <= r["moved"] <= min(12, last["steps"])
+                        or (r["status"] == "clear" and not r["moved"])):
+                    sys.exit("unsettled farm shift retreat")
         for key, value in db.execute("select key, json from settings where key like ?", ('["camp.garden",%',)):
             if json.loads(value).get("pending"):
                 sys.exit("unsettled garden action")
@@ -196,7 +232,8 @@ test "$(systemctl show minecraft -p MainPID --value)" = 0
 date -Is > "$backup/stopped-at"
 python3 - "$db" <<'PY'
 import sqlite3, sys
-with sqlite3.connect("file:" + sys.argv[1] + "?mode=rw", uri=True) as db:
+from contextlib import closing
+with closing(sqlite3.connect("file:" + sys.argv[1] + "?mode=rw", uri=True)) as db:
     if db.execute("pragma wal_checkpoint(truncate)").fetchone()[0] != 0:
         sys.exit("SQLite checkpoint busy")
 PY
@@ -219,7 +256,8 @@ shared = Path.cwd() / "shared"
 for path in chain((shared,), shared.rglob("*")):
     if path.is_symlink():
         sys.exit("shared backup contains an unverified symlink: " + str(path.relative_to(Path.cwd())))
-with sqlite3.connect(Path(dbpath).as_uri() + "?mode=ro", uri=True) as db:
+from contextlib import closing
+with closing(sqlite3.connect(Path(dbpath).as_uri() + "?mode=ro", uri=True)) as db:
     if db.execute("pragma integrity_check").fetchall() != [("ok",)]:
         sys.exit("backup database damaged")
 m = json.loads(Path(manifest).read_text())

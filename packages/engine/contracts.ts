@@ -215,6 +215,8 @@ export interface MinecraftAdapter {
   close(): void;
   stop(): void;
   settled?(): boolean;
+  // Live network entity identity for solo withdrawal only. Never persist it as a landmark.
+  tracksCreeper?(id: number, at: Pos): boolean;
   reconcileInventory?(): void;
   snapshot(): World;
   blockAt(at: Pos): string | null;

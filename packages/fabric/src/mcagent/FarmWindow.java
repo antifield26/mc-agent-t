@@ -5,7 +5,7 @@ import java.time.ZoneId;
 import java.util.List;
 
 /** Only one login attempt per selected Beijing hour, up to four per day. */
-record FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync) {
+record FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync, Boolean retreat) {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     record Stamp(long start, int count) {
         Stamp {
@@ -13,6 +13,11 @@ record FarmWindow(List<Integer> hours, int minute, int duration, boolean require
                 throw new IllegalArgumentException("Invalid farm shift marker");
         }
     }
+    // Omit the optional flag when re-reading a marker issued by v0.19.
+    FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync) {
+        this(hours, minute, duration, requireSync, null);
+    }
+    boolean allowRetreat() { return Boolean.TRUE.equals(retreat); }
     FarmWindow {
         hours = List.copyOf(hours);
         if (hours.isEmpty() || hours.size() > 4 || minute < 0 || minute >= 60 || duration < 1 ||

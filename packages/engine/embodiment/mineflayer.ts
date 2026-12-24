@@ -335,6 +335,17 @@ export class MineflayerAdapter implements MinecraftAdapter {
     if (b.targetDigBlock) b.stopDigging();
     if (b.usingHeldItem) b.deactivateItem();
   }
+  tracksCreeper(id: number, at: Pos) {
+    const e = this.bot?.entities[id];
+    return !!(
+      this.live &&
+      e &&
+      e.id === id &&
+      e.type !== "player" &&
+      e.name === "creeper" &&
+      distance(pos(e.position), at) === 0
+    );
+  }
   settled() {
     const entity = this.bot?.entity;
     return (
