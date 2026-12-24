@@ -1429,5 +1429,50 @@
     "agents": 0,
     "originalPlotAndClockUnchanged": true,
     "simulationOnly": true
+  },
+  "productionCutover": {
+    "previousVersion": "0.19.0",
+    "fromEmptyServer": true,
+    "stoppedAt": "2026-12-24T16:21:56+08:00",
+    "startedAt": "2026-12-24T16:22:21+08:00",
+    "checkedAt": "2026-12-24T16:22:40+08:00",
+    "secondsBetweenServiceStopsAndStarts": 25,
+    "retreatEnabledAtBothEnds": true,
+    "farmSchedule": {
+      "hours": [
+        9,
+        13,
+        17,
+        21
+      ],
+      "minute": 15,
+      "duration": 20,
+      "requireSync": true,
+      "retreat": true
+    },
+    "resourcePoliciesUnchanged": 11,
+    "modelBudgetUnchanged": true,
+    "taskBudgetUnchanged": true,
+    "pending": 0,
+    "schema": 12,
+    "businessTablesCompared": 16,
+    "settingsPreserved": 14,
+    "unchangedFabricFiles": 8,
+    "retainedPlots": 1,
+    "storedGrowthStage": 2,
+    "verifiedGardenReceipts": 7,
+    "pairedRecovery": {
+      "offlineScheduler": true,
+      "gameFilesRead": 71,
+      "workerAndPlotMatched": true
+    },
+    "sourceFilesCompared": 268,
+    "loadedModSha256": "82d39ee832da5175e8bf66654c10b97c3dc00b4ebb2915e37b4c402e66e188f1",
+    "publicGameProtocol": 775,
+    "anonymousManagementChecks": 7,
+    "publicAssetsVerified": 5,
+    "acceptanceCommit": "296b3cb17bc493c93ebbb507f73acf1de5e16541",
+    "annotatedTagObject": "fac8700bc800610f1d762591b16fdc4372e4a2d5",
+    "ci": "https://github.com/antifield26/mc-agent-t/actions/runs/51543857612"
   }
 }
