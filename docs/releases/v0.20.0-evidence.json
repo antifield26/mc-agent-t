@@ -1,0 +1,1433 @@
+{
+  "version": "0.20.0",
+  "candidate": "0d2690508a22026df6905ff955c5aa1db2a7ca53",
+  "manifestSha256": "7128a14437a7f2055566fb15621fd69ef4dfc7a484808c225d237c3858c3c724",
+  "platform": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25
+  },
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.20.0.tar.gz",
+      "sha256": "11f11b2de74d24fb1bb4a2841296fc63bd43d22f1b6b3f605371e291623de804"
+    },
+    {
+      "file": "mc-agent-orders-0.20.0.jar",
+      "sha256": "82d39ee832da5175e8bf66654c10b97c3dc00b4ebb2915e37b4c402e66e188f1"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "node": "v26.15.1",
+      "python": "3.15.3",
+      "jdk": "25.0.4",
+      "testFiles": 35,
+      "unitPassed": 918,
+      "opsPassed": 5,
+      "opsSkipped": 31
+    },
+    "linuxArm64": {
+      "node": "v26.14.0",
+      "python": "3.13.5",
+      "jdk": "25.0.5.1",
+      "unitPassed": 918,
+      "opsPassed": 36
+    },
+    "pnpm": "10.34.9",
+    "candidateMarkdownFiles": 45,
+    "localLinks": 403,
+    "routeAndQuotaChecks": [
+      {
+        "seed": 130014,
+        "cases": 6000,
+        "fullyEscaped": 2344,
+        "partialOnly": 2752,
+        "noExit": 904,
+        "knownFirst": 2447,
+        "hotOrigin": 1096,
+        "secondThreat": 1988
+      },
+      {
+        "seed": 150014,
+        "samples": 3000,
+        "reachable": 2048,
+        "reused": 1068,
+        "detours": 697
+      },
+      {
+        "seed": 160017,
+        "samples": 4000,
+        "reachable": 689,
+        "visits": 301,
+        "detours": 420
+      },
+      {
+        "seed": 170019,
+        "resources": 11,
+        "transitions": 6000,
+        "denied": 1900,
+        "rolledBack": 257,
+        "settled": 1286,
+        "withPriorDayHolds": 927
+      }
+    ],
+    "crossLanguageClockCases": 93708,
+    "javaRetreatTerrainCases": 6000,
+    "additionalQuotaStressWindows": {
+      "transitions": 144000,
+      "denied": 44743,
+      "rolledBack": 6456,
+      "settled": 31096,
+      "withPriorDayHolds": 25679
+    },
+    "priorReleaseRecordsVerified": 17,
+    "dashboardMock": {
+      "viewer": "in-app browser",
+      "fixture": "mock",
+      "desktopClientWidth": 1265,
+      "narrowViewport": 390,
+      "narrowClientWidth": 375,
+      "overflow": false,
+      "progressShown": true,
+      "pauseResume": true,
+      "retainedResult": true,
+      "missingWindowWhenFresh": true,
+      "omittedWhenPaused": true,
+      "errors": 0
+    },
+    "readmeMockLogs": 8,
+    "anonymousFarmHttp": 401
+  },
+  "reproducibility": {
+    "independentMatchingAssets": 5,
+    "archivedFiles": 268,
+    "archivedBytes": 2817530,
+    "byteIdenticalAcrossPlatforms": {
+      "dist": 77,
+      "apps/dashboard/dist": 3
+    },
+    "immutableArchiveDriftRefused": true
+  },
+  "pairedUpgrade": {
+    "fromVersion": "0.19.0",
+    "schema": [
+      12,
+      12,
+      12,
+      12
+    ],
+    "preservedPrivateRoutes": 1,
+    "preservedPlaces": 2,
+    "preservedGoals": 3,
+    "preservedOrderReferences": 1,
+    "verifiedOriginalWorldLedgers": 2,
+    "rollback": true
+  },
+  "pairedFieldContinuation": {
+    "arm64": true,
+    "copyOnly": true,
+    "report": {
+      "afterReplica": 1,
+      "offsetMinutes": 67,
+      "scheduledMinutes": 20,
+      "initialEventsPreserved": 24,
+      "firstWindowAttempts": 1,
+      "newAttempts": 1,
+      "savedAttemptCount": 2,
+      "normalRandomTicks": true,
+      "pairedRestart": true,
+      "preservedReceipts": 7,
+      "additionalActions": [],
+      "verifiedReceipts": 0,
+      "withdrawal": null,
+      "elapsedMs": 17223,
+      "steps": 0,
+      "harvested": 0,
+      "sown": 0,
+      "bread": 0,
+      "health": 20,
+      "food": 20,
+      "reason": "当前威胁或退路不符合短撤条件，已收工",
+      "modelCalls": 0,
+      "otherTasks": 0,
+      "unresolved": 0
+    },
+    "finalState": {
+      "matched": true,
+      "health": 20,
+      "food": 20,
+      "seeds": 0,
+      "wheat": 0,
+      "timber": 0,
+      "hoe": 1,
+      "sticks": 2,
+      "bread": 0,
+      "plots": 1,
+      "receipts": 7,
+      "ages": [
+        2
+      ]
+    }
+  },
+  "isolatedWorldReplay": {
+    "platform": "Linux ARM64",
+    "frozenTerrain": true,
+    "ordinaryMobAI": true,
+    "liveClock": true,
+    "network": "loopback",
+    "syntheticAuthentication": true,
+    "independentCopies": 3,
+    "attempts": [
+      {
+        "attempt": 1,
+        "report": {
+          "initialAge": 2,
+          "originalReceipts": 7,
+          "agentAttempts": 1,
+          "retreatCells": 5,
+          "dispatchedCells": 5,
+          "retreatStatus": "stopped",
+          "retreatElapsedMs": null,
+          "holdMs": null,
+          "newReceipts": [],
+          "harvested": 0,
+          "sown": 0,
+          "loaves": 0,
+          "steps": 5,
+          "elapsedMs": 9813,
+          "health": 20,
+          "food": 20,
+          "modelCalls": 0,
+          "otherTasks": 0,
+          "firstHarvestMs": null,
+          "exitReason": "无法继续确认原先的普通苦力怕，已收工"
+        },
+        "inventoryAndCrops": {
+          "matched": true,
+          "health": 20,
+          "food": 20,
+          "seeds": 0,
+          "wheat": 0,
+          "timber": 0,
+          "hoe": 1,
+          "sticks": 2,
+          "bread": 0,
+          "plots": 1,
+          "receipts": 7,
+          "ages": [
+            2
+          ]
+        },
+        "elapsedFromOpeningMs": {
+          "attempt": [
+            364
+          ],
+          "retreat": [
+            5102
+          ],
+          "retreatStep": [
+            5309,
+            5919,
+            6630,
+            7289,
+            7727
+          ],
+          "retreatCheck": [
+            8086
+          ],
+          "retreatClear": []
+        },
+        "checkToDecisionMs": 1727,
+        "serverOutcome": "targetLost",
+        "savedTargetAfterLogout": {
+          "sameEntity": true,
+          "blocksAway": 12.2,
+          "ignited": false
+        }
+      },
+      {
+        "attempt": 2,
+        "report": {
+          "initialAge": 2,
+          "originalReceipts": 7,
+          "agentAttempts": 1,
+          "retreatCells": 5,
+          "dispatchedCells": 5,
+          "retreatStatus": "clear",
+          "retreatElapsedMs": 9586,
+          "holdMs": 4100,
+          "newReceipts": [],
+          "harvested": 0,
+          "sown": 0,
+          "loaves": 0,
+          "steps": 5,
+          "elapsedMs": 17313,
+          "health": 20,
+          "food": 20,
+          "modelCalls": 0,
+          "otherTasks": 0,
+          "firstHarvestMs": null,
+          "exitReason": "遇险，已结束空服农务"
+        },
+        "inventoryAndCrops": {
+          "matched": true,
+          "health": 20,
+          "food": 20,
+          "seeds": 0,
+          "wheat": 0,
+          "timber": 0,
+          "hoe": 1,
+          "sticks": 2,
+          "bread": 0,
+          "plots": 1,
+          "receipts": 7,
+          "ages": [
+            2
+          ]
+        },
+        "elapsedFromOpeningMs": {
+          "attempt": [
+            10
+          ],
+          "retreat": [
+            5736
+          ],
+          "retreatStep": [
+            5945,
+            6509,
+            7248,
+            7942,
+            8563
+          ],
+          "retreatCheck": [
+            9023
+          ],
+          "retreatClear": [
+            13123
+          ]
+        },
+        "checkToDecisionMs": 4100,
+        "serverOutcome": "again",
+        "savedTargetAfterLogout": {
+          "sameEntity": true,
+          "blocksAway": 8.9,
+          "ignited": false
+        }
+      },
+      {
+        "attempt": 3,
+        "report": {
+          "initialAge": 2,
+          "originalReceipts": 7,
+          "agentAttempts": 1,
+          "retreatCells": 4,
+          "dispatchedCells": 4,
+          "retreatStatus": "stopped",
+          "retreatElapsedMs": null,
+          "holdMs": null,
+          "newReceipts": [],
+          "harvested": 0,
+          "sown": 0,
+          "loaves": 0,
+          "steps": 4,
+          "elapsedMs": 7424,
+          "health": 20,
+          "food": 20,
+          "modelCalls": 0,
+          "otherTasks": 0,
+          "firstHarvestMs": null,
+          "exitReason": "无法继续确认原先的普通苦力怕，已收工"
+        },
+        "inventoryAndCrops": {
+          "matched": true,
+          "health": 20,
+          "food": 20,
+          "seeds": 0,
+          "wheat": 0,
+          "timber": 0,
+          "hoe": 1,
+          "sticks": 2,
+          "bread": 0,
+          "plots": 1,
+          "receipts": 7,
+          "ages": [
+            2
+          ]
+        },
+        "elapsedFromOpeningMs": {
+          "attempt": [
+            175
+          ],
+          "retreat": [
+            5186
+          ],
+          "retreatStep": [
+            5240,
+            5716,
+            6314,
+            6637
+          ],
+          "retreatCheck": [],
+          "retreatClear": []
+        },
+        "checkToDecisionMs": null,
+        "serverOutcome": "targetLost",
+        "savedTargetAfterLogout": {
+          "sameEntity": true,
+          "blocksAway": 11.3,
+          "ignited": false
+        }
+      }
+    ]
+  },
+  "interruptedRetreat": {
+    "platform": "Windows",
+    "previousVersionMarker": "0.19.0",
+    "pairedRestarts": true,
+    "sameWindowLoginRetries": 0,
+    "results": [
+      {
+        "phase": "moving",
+        "interruption": "operatorPause",
+        "dispatched": 1,
+        "confirmed": 0,
+        "attempts": 1,
+        "spending": 0,
+        "actions": 0,
+        "report": "stopped",
+        "optedOutOnRestart": false
+      },
+      {
+        "phase": "checking",
+        "interruption": "operatorPause",
+        "dispatched": 4,
+        "confirmed": 4,
+        "attempts": 1,
+        "spending": 0,
+        "actions": 0,
+        "report": "stopped",
+        "optedOutOnRestart": true
+      },
+      {
+        "phase": "moving",
+        "interruption": "agentLoss",
+        "dispatched": 1,
+        "confirmed": 0,
+        "attempts": 1,
+        "spending": 0,
+        "actions": 0,
+        "report": "stopped",
+        "optedOutOnRestart": false
+      },
+      {
+        "phase": "checking",
+        "interruption": "agentLoss",
+        "dispatched": 4,
+        "confirmed": 4,
+        "attempts": 1,
+        "spending": 0,
+        "actions": 0,
+        "report": "stopped",
+        "optedOutOnRestart": false
+      }
+    ]
+  },
+  "isolatedPolicyChecks": {
+    "agent": {
+      "attempts": 0,
+      "skips": 1,
+      "dispatched": 0,
+      "actions": 0,
+      "charges": 0,
+      "modelCalls": 0
+    },
+    "server": {
+      "attempts": 0,
+      "skips": 1,
+      "dispatched": 0,
+      "actions": 0,
+      "charges": 0,
+      "modelCalls": 0
+    },
+    "omitted": {
+      "attempts": 1,
+      "skips": 0,
+      "dispatched": 0,
+      "actions": 0,
+      "charges": 0,
+      "modelCalls": 0
+    },
+    "off": {
+      "attempts": 1,
+      "skips": 0,
+      "dispatched": 0,
+      "actions": 0,
+      "charges": 0,
+      "modelCalls": 0
+    },
+    "three": {
+      "attempts": 1,
+      "skips": 0,
+      "dispatched": 0,
+      "actions": 0,
+      "charges": 0,
+      "modelCalls": 0
+    },
+    "four": {
+      "attempts": 1,
+      "skips": 0,
+      "dispatched": 4,
+      "actions": 0,
+      "charges": 0,
+      "modelCalls": 0,
+      "heldMs": 4084
+    },
+    "timeout": {
+      "attempts": 1,
+      "skips": 0,
+      "dispatched": 0,
+      "actions": 0,
+      "charges": 0,
+      "modelCalls": 0
+    }
+  },
+  "windowsFixtures": {
+    "retreat": {
+      "resume": {
+        "moves": 4,
+        "heldMs": 4049,
+        "elapsedMs": 7394,
+        "receipts": 1,
+        "end": "角色断线，本时段不重连"
+      },
+      "further": {
+        "moves": 4,
+        "heldMs": 4067,
+        "elapsedMs": 7276,
+        "receipts": 1,
+        "end": "角色断线，本时段不重连"
+      },
+      "near": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "powered": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "lit": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "blast": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "pickup": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "two": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "blocked": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "obstacle": {
+        "moves": 1,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "短撤路上或落点附近出现障碍或危险，已收工"
+      },
+      "join": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "有玩家进入，结束空服农务"
+      },
+      "hurt": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "受伤或现场不安全，已收工"
+      },
+      "closing": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "短撤落点、距离或耗时不再安全，已收工"
+      },
+      "lost": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "无法继续确认原先的普通苦力怕，已收工"
+      },
+      "second": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "短撤途中出现其他敌对生物，已收工"
+      }
+    },
+    "originalFarmChecks": {
+      "farm": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 38829,
+        "harvested": 3,
+        "meals": 0,
+        "physical": {
+          "ages": [
+            0,
+            0
+          ],
+          "bread": 1,
+          "seeds": 5,
+          "sticks": 2,
+          "wear": 2,
+          "wheat": 0
+        },
+        "reason": "收获额度已用完",
+        "recovered": 0,
+        "steps": 68,
+        "verified": 10
+      },
+      "farm-danger": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 25399,
+        "harvested": 0,
+        "meals": 0,
+        "physical": {
+          "ages": [
+            0
+          ],
+          "bread": 0,
+          "seeds": 0,
+          "sticks": 2,
+          "wear": 1,
+          "wheat": 0
+        },
+        "reason": "受伤或现场不安全，已收工",
+        "recovered": 0,
+        "steps": 45,
+        "verified": 5
+      },
+      "farm-deadline": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 116725,
+        "harvested": 0,
+        "meals": 1,
+        "physical": {
+          "ages": [
+            0
+          ],
+          "bread": 1,
+          "seeds": 0,
+          "sticks": 2,
+          "wear": 1,
+          "wheat": 0
+        },
+        "reason": "即将到点，提前收工",
+        "recovered": 0,
+        "steps": 46,
+        "verified": 5
+      },
+      "farm-join": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 26159,
+        "harvested": 0,
+        "meals": 0,
+        "physical": {
+          "ages": [
+            0
+          ],
+          "bread": 0,
+          "seeds": 0,
+          "sticks": 2,
+          "wear": 1,
+          "wheat": 0
+        },
+        "reason": "有玩家进入，结束空服农务",
+        "recovered": 0,
+        "steps": 45,
+        "verified": 5
+      },
+      "farm-logout": {
+        "agent": false,
+        "logoutToExitObservedMs": 260
+      },
+      "farm-loss": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 28749,
+        "harvested": 1,
+        "meals": 0,
+        "physical": {
+          "ages": [
+            0
+          ],
+          "bread": 0,
+          "seeds": 1,
+          "sticks": 2,
+          "wear": 1,
+          "wheat": 1
+        },
+        "reason": "服务曾中断，本时段不补跑",
+        "recovered": 1,
+        "steps": 45,
+        "verified": 6
+      },
+      "farm-watchdog": {
+        "agent": false,
+        "lossToExitObservedMs": 4251
+      }
+    },
+    "wheat": {
+      "wheat": {
+        "physical": {
+          "ages": [
+            7,
+            0
+          ],
+          "wear": 2,
+          "bread": 1,
+          "seeds": 5,
+          "wheat": 0,
+          "sticks": 2
+        },
+        "harvested": 3,
+        "verified": 10,
+        "wheatRecovered": 1,
+        "charges": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ]
+      },
+      "wheat-duty": {
+        "physical": {
+          "ages": [
+            7,
+            7
+          ],
+          "wear": 2,
+          "bread": 4,
+          "seeds": 23,
+          "wheat": 0,
+          "sticks": 2
+        },
+        "harvested": 12,
+        "verified": 22,
+        "wheatRecovered": 0,
+        "charges": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ]
+      },
+      "garden-upgrade": {
+        "physical": {
+          "ages": [
+            0,
+            0
+          ],
+          "wear": 1,
+          "bread": 0,
+          "seeds": 1,
+          "wheat": 1,
+          "sticks": 2
+        },
+        "harvested": 1,
+        "verified": 6,
+        "wheatRecovered": 0,
+        "charges": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ]
+      }
+    },
+    "otherCrossCheckedScenarios": [
+      "food-choice",
+      "foraging",
+      "garden",
+      "garden-care",
+      "handoff",
+      "limits",
+      "restock"
+    ],
+    "acceptedScenarios": 88,
+    "scenarioNames": [
+      "camp",
+      "camp-coal",
+      "camp-cursor",
+      "camp-handoff",
+      "camp-light",
+      "camp-occupied",
+      "camp-supply",
+      "camp-tool",
+      "cooperation",
+      "corner",
+      "dialogue",
+      "dialogue-recovery",
+      "duty",
+      "duty-model",
+      "duty-reconnect",
+      "exploration",
+      "farm",
+      "farm-danger",
+      "farm-deadline",
+      "farm-join",
+      "farm-logout",
+      "farm-loss",
+      "farm-retreat",
+      "farm-watchdog",
+      "food-choice",
+      "foraging",
+      "garden",
+      "garden-care",
+      "garden-upgrade",
+      "guide",
+      "guide-terrain",
+      "handoff",
+      "handoff-model",
+      "legacy",
+      "limits",
+      "orders",
+      "patrol",
+      "pilot",
+      "placement",
+      "protected-survival",
+      "refill",
+      "remainder",
+      "restock",
+      "retreat-blast",
+      "retreat-blocked",
+      "retreat-closing",
+      "retreat-further",
+      "retreat-hurt",
+      "retreat-join",
+      "retreat-lit",
+      "retreat-lost",
+      "retreat-near",
+      "retreat-obstacle",
+      "retreat-pickup",
+      "retreat-powered",
+      "retreat-second",
+      "retreat-two",
+      "route-memory",
+      "session",
+      "shelter",
+      "shelter-rollback",
+      "spatial",
+      "spatial-steps",
+      "station-edge",
+      "survival",
+      "upgrade",
+      "upgrade-v0101",
+      "upgrade-v0110",
+      "upgrade-v0111",
+      "upgrade-v0120",
+      "upgrade-v0130",
+      "upgrade-v0140",
+      "upgrade-v0150",
+      "upgrade-v0160",
+      "upgrade-v0170",
+      "upgrade-v0180",
+      "upgrade-v0190",
+      "upgrade-v030",
+      "upgrade-v040",
+      "upgrade-v050",
+      "upgrade-v060",
+      "upgrade-v070",
+      "upgrade-v080",
+      "upgrade-v091",
+      "wheat",
+      "wheat-duty",
+      "work-choice",
+      "work-model"
+    ],
+    "repeatScenarios": [],
+    "audit": {
+      "databaseFiles": 128,
+      "verifiedActionsAcrossCopies": 1546,
+      "previouslyPendingFixtureActions": 1,
+      "legacyCopies": 3,
+      "newUnresolvedActions": 0
+    },
+    "cabin": {
+      "completedVariants": 8,
+      "placements": 57,
+      "retainedOriginalOrders": true,
+      "coal": {
+        "automaticReviews": 2,
+        "waitedForLighting": true,
+        "logs": 17,
+        "coal": 1,
+        "torches": 1,
+        "steps": 99
+      }
+    }
+  },
+  "arm64Fixtures": {
+    "retreat": {
+      "resume": {
+        "moves": 4,
+        "heldMs": 4498,
+        "elapsedMs": 7291,
+        "receipts": 1,
+        "end": "短撤后再次遇险，已收工"
+      },
+      "further": {
+        "moves": 4,
+        "heldMs": 4500,
+        "elapsedMs": 7459,
+        "receipts": 1,
+        "end": "短撤后再次遇险，已收工"
+      },
+      "near": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "powered": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "lit": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "blast": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "pickup": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "two": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "blocked": {
+        "moves": 0,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "当前威胁或退路不符合短撤条件，已收工"
+      },
+      "obstacle": {
+        "moves": 1,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "短撤路上或落点附近出现障碍或危险，已收工"
+      },
+      "join": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "有玩家进入，结束空服农务"
+      },
+      "hurt": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "受伤或现场不安全，已收工"
+      },
+      "closing": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "短撤落点、距离或耗时不再安全，已收工"
+      },
+      "lost": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "无法继续确认原先的普通苦力怕，已收工"
+      },
+      "second": {
+        "moves": 4,
+        "heldMs": null,
+        "elapsedMs": null,
+        "receipts": 0,
+        "end": "短撤途中出现其他敌对生物，已收工"
+      }
+    },
+    "originalFarmChecks": {
+      "farm": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 42264,
+        "harvested": 3,
+        "meals": 0,
+        "physical": {
+          "ages": [
+            0,
+            0
+          ],
+          "bread": 1,
+          "seeds": 5,
+          "sticks": 2,
+          "wear": 2,
+          "wheat": 0
+        },
+        "reason": "收获额度已用完",
+        "recovered": 0,
+        "steps": 68,
+        "verified": 10
+      },
+      "farm-danger": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 28145,
+        "harvested": 0,
+        "meals": 0,
+        "physical": {
+          "ages": [
+            0
+          ],
+          "bread": 0,
+          "seeds": 0,
+          "sticks": 2,
+          "wear": 1,
+          "wheat": 0
+        },
+        "reason": "受伤或现场不安全，已收工",
+        "recovered": 0,
+        "steps": 45,
+        "verified": 5
+      },
+      "farm-deadline": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 116588,
+        "harvested": 0,
+        "meals": 1,
+        "physical": {
+          "ages": [
+            0
+          ],
+          "bread": 1,
+          "seeds": 0,
+          "sticks": 2,
+          "wear": 1,
+          "wheat": 0
+        },
+        "reason": "即将到点，提前收工",
+        "recovered": 0,
+        "steps": 46,
+        "verified": 5
+      },
+      "farm-join": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 28900,
+        "harvested": 0,
+        "meals": 0,
+        "physical": {
+          "ages": [
+            0
+          ],
+          "bread": 0,
+          "seeds": 0,
+          "sticks": 2,
+          "wear": 1,
+          "wheat": 0
+        },
+        "reason": "有玩家进入，结束空服农务",
+        "recovered": 0,
+        "steps": 45,
+        "verified": 5
+      },
+      "farm-logout": {
+        "agent": false,
+        "logoutToExitObservedMs": 294
+      },
+      "farm-loss": {
+        "charged": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ],
+        "endMs": 30232,
+        "harvested": 1,
+        "meals": 0,
+        "physical": {
+          "ages": [
+            0
+          ],
+          "bread": 0,
+          "seeds": 1,
+          "sticks": 2,
+          "wear": 1,
+          "wheat": 1
+        },
+        "reason": "菜圃凭证待核，只查原单",
+        "recovered": 1,
+        "steps": 46,
+        "verified": 6
+      },
+      "farm-watchdog": {
+        "agent": false,
+        "lossToExitObservedMs": 4181
+      }
+    },
+    "wheat": {
+      "wheat": {
+        "physical": {
+          "ages": [
+            7,
+            0
+          ],
+          "wear": 2,
+          "bread": 1,
+          "seeds": 5,
+          "wheat": 0,
+          "sticks": 2
+        },
+        "harvested": 3,
+        "verified": 10,
+        "wheatRecovered": 1,
+        "charges": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ]
+      },
+      "wheat-duty": {
+        "physical": {
+          "ages": [
+            3,
+            7
+          ],
+          "wear": 2,
+          "bread": 4,
+          "seeds": 23,
+          "wheat": 0,
+          "sticks": 2
+        },
+        "harvested": 12,
+        "verified": 22,
+        "wheatRecovered": 0,
+        "charges": [
+          [
+            "clearing",
+            "spent",
+            2
+          ],
+          [
+            "logs",
+            "spent",
+            1
+          ]
+        ]
+      }
+    },
+    "otherCrossCheckedScenarios": [
+      "food-choice",
+      "foraging",
+      "garden",
+      "garden-care",
+      "handoff",
+      "limits",
+      "restock"
+    ],
+    "acceptedScenarios": 32,
+    "scenarioNames": [
+      "farm",
+      "farm-danger",
+      "farm-deadline",
+      "farm-join",
+      "farm-logout",
+      "farm-loss",
+      "farm-watchdog",
+      "food-choice",
+      "foraging",
+      "garden",
+      "garden-care",
+      "handoff",
+      "limits",
+      "restock",
+      "retreat",
+      "retreat-blast",
+      "retreat-blocked",
+      "retreat-closing",
+      "retreat-further",
+      "retreat-hurt",
+      "retreat-join",
+      "retreat-lit",
+      "retreat-lost",
+      "retreat-near",
+      "retreat-obstacle",
+      "retreat-pickup",
+      "retreat-powered",
+      "retreat-second",
+      "retreat-two",
+      "station-edge",
+      "wheat",
+      "wheat-duty"
+    ]
+  },
+  "naturalGrowthWindows": {
+    "fixedGrassLootStream": true,
+    "normalRandomTickSpeed": true,
+    "pairedRestartBetweenWindows": true,
+    "taskLimitMs": 1800000,
+    "stepLimit": 800,
+    "windows": [
+      {
+        "elapsedFromBoundaryMs": 1196920,
+        "steps": 45,
+        "initialAge": [
+          0
+        ],
+        "lastObservedAge": [
+          0
+        ],
+        "sown": 1,
+        "reaped": 0,
+        "loaves": 0,
+        "reason": "即将到点，提前收工"
+      },
+      {
+        "elapsedFromBoundaryMs": 1196962,
+        "steps": 0,
+        "initialAge": [
+          0
+        ],
+        "lastObservedAge": [
+          0
+        ],
+        "sown": 0,
+        "reaped": 0,
+        "loaves": 0,
+        "reason": "即将到点，提前收工"
+      }
+    ],
+    "issuedReceipts": 5,
+    "newTasks": 0,
+    "modelCalls": 0,
+    "repeatedToolOrTimber": false,
+    "physical": {
+      "ages": [
+        0
+      ],
+      "wear": 1,
+      "bread": 0,
+      "seeds": 0,
+      "wheat": 0,
+      "sticks": 2
+    }
+  },
+  "copiedPlotTickExperiment": {
+    "fixture": "windowsPairedContinuation",
+    "copyOnly": true,
+    "vanilla": true,
+    "randomTickSpeed": 3,
+    "moisture": 7,
+    "sky": 15,
+    "overheadObstructions": 0,
+    "artificialLighting": false,
+    "initialAge": 0,
+    "savedAge": 7,
+    "seen": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "sprintedTicks": 96000,
+    "agents": 0,
+    "originalPlotAndClockUnchanged": true,
+    "simulationOnly": true
+  }
+}

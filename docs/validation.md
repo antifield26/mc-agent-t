@@ -8,6 +8,7 @@
 
 | 版本 | 隔离服与工程验收 | 生产切换 |
 | --- | --- | --- |
+| v0.20.0 | [空服短撤与农务接续](releases/v0.20.0.md#验收结果) · [证据](releases/v0.20.0-evidence.json) | 已通过隔离验收，待空服窗口切换 |
 | v0.19.0 | [空服农务与移动稳定性](releases/v0.19.0.md#验收结果) · [证据](releases/v0.19.0-evidence.json) | [从 v0.18.0 升级，2026-12-23](releases/v0.19.0.md#生产切换) |
 | v0.18.0 | [小麦自给与木屋续办](releases/v0.18.0.md#验收结果) · [证据](releases/v0.18.0-evidence.json) | [从 v0.17.0 升级，2026-12-22](releases/v0.18.0.md#生产切换) |
 | v0.17.0 | [额度管理与运行稳定性](releases/v0.17.0.md#验收结果) · [证据](releases/v0.17.0-evidence.json) | [从 v0.16.0 升级，2026-12-19](releases/v0.17.0.md#生产切换) |
