@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   GameEvents,
   initialWorld,
+  stationReach,
   inside,
   distance,
   foods,
@@ -50,6 +51,9 @@ export class MockAdapter implements MinecraftAdapter {
       "sweet_berry_bush",
     ].entries())
       this.set({ x: i, y: 64, z: 14 }, kind);
+  }
+  stationInReach(at: Pos) {
+    return this.world.online && distance(at, this.world.at) <= stationReach;
   }
   set(p: Pos, block: string) {
     const key = JSON.stringify([p.x, p.y, p.z]);

@@ -13,7 +13,7 @@ import {
   type Zone,
 } from "../contracts.ts";
 import type { Plan } from "../runtime/behavior-tree.ts";
-import { roomToCollect } from "./planner.ts";
+import { nearStation, roomToCollect } from "./planner.ts";
 import { mining, recipes } from "./recipes.ts";
 
 export const clearingBlocks = clearingBlock.options;
@@ -643,7 +643,7 @@ export function nextShelterAction(
   function table(): Plan | Pos {
     const at = shelterTable(adapter, policy);
     if (at)
-      return distance(w.at, at) > 4
+      return !nearStation(adapter, w.at, at)
         ? action({ id: "moveTo", args: { at } })
         : at;
     if (!w.inventory.crafting_table) return obtain("crafting_table", 1);

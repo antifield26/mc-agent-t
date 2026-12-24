@@ -66,6 +66,46 @@ test("a composed duty spends the original quota and accounts for every batch", a
     db.close();
   }
 });
+test("a coal pickup at the far edge of the fourth cell requires approaching the authorized table first", async () => {
+  const a = ground(),
+    db = new Store(":memory:"),
+    s = new Scheduler(cfg(), a, db);
+  const act = a.act.bind(a);
+  let outside = false,
+    approached = 0,
+    crafted = 0;
+  const reach = a.stationInReach.bind(a);
+  a.stationInReach = (at) => !outside && reach(at);
+  a.act = async (action, ...rest) => {
+    if (action.id === "craftItem" && action.args.item === "torch") {
+      expect(approached).toBe(1);
+      expect(action.args.table).toEqual(policy.provision.table);
+      crafted++;
+    }
+    await act(action, ...rest);
+    if (action.id === "collectBlock" && action.args.block === "coal_ore") {
+      a.world.at = pt(6, -3);
+      outside = true;
+    } else if (outside && action.id === "moveTo") {
+      expect(action.args.at).toEqual(policy.provision.table);
+      outside = false;
+      approached++;
+    }
+  };
+  try {
+    s.patrol.tick();
+    await vi.waitFor(() => expect(db.goals()[0]?.state).toBe("succeeded"), {
+      timeout: 5000,
+    });
+    expect(crafted).toBe(1);
+    expect(s.patrol.view().harvest).toEqual({ oak_log: 2, coal: 1 });
+    expect(a.world.inventory.torch).toBe(3);
+  } finally {
+    await s.close();
+    db.close();
+  }
+});
+
 test.each(["block", "inventory"] as const)(
   "a delayed %s update confirms the original placement exactly once",
   async (late) => {

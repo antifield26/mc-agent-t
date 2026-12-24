@@ -158,6 +158,7 @@ export const same = (a: Pos, b: Pos) =>
   a.x === b.x && a.y === b.y && a.z === b.z;
 export const distance = (a: Pos, b: Pos) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+export const stationReach = 4.5;
 export const drop: Record<string, string> = {
   stone: "cobblestone",
   iron_ore: "raw_iron",
@@ -221,6 +222,8 @@ export interface MinecraftAdapter {
   snapshot(): World;
   blockAt(at: Pos): string | null;
   siteConflict?(min: Pos, max: Pos): string | undefined;
+  // A block snapshot alone cannot establish interaction reach at a cell edge.
+  stationInReach(at: Pos): boolean;
   approvedTable?(at: Pos): boolean;
   gardenSources?(
     block: "short_grass" | "oak_log" | "water",

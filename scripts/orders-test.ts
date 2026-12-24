@@ -77,6 +77,7 @@ if (pilotWorld) {
 const patrol = process.argv.includes("--patrol");
 const dutyReconnect = process.argv.includes("--duty-reconnect");
 const duty = dutyReconnect || process.argv.includes("--duty");
+const stationEdge = process.argv.includes("--station-edge");
 const dynamic = process.argv.includes("--session");
 const routeMemory = process.argv.includes("--route-memory");
 const upgradeV7 = process.argv.includes("--upgrade-v070");
@@ -113,6 +114,7 @@ const realModel =
     workChoice ||
     pilotWorld) &&
   process.argv.includes("--real-model");
+if (stationEdge) assert(duty && !dutyReconnect && !realModel);
 const modelKey = process.env.DEEPSEEK_API_KEY || process.env.API_KEY;
 const modelId = process.env.DEEPSEEK_MODEL || process.env.MODEL;
 const modelOutage = join(dir, "shelter-model-outage");
@@ -279,7 +281,8 @@ let holdPrivateReplies = false;
 let intercepted = false;
 let stonePickaxeStockReads = 0;
 let child: ReturnType<typeof spawn> | undefined;
-let afterCraft: (() => Promise<void>) | undefined;
+let afterStep: (() => Promise<void>) | undefined;
+let stationEdgeObserved = false;
 let replanInjected = false;
 const proxy = httpServer(async (req, res) => {
   try {
@@ -296,20 +299,21 @@ const proxy = httpServer(async (req, res) => {
       await delayDelivery;
     }
     if (req.url === "/restock/receipt" && delayReceipt) await delayReceipt;
-    if (afterCraft && req.url === "/light") {
+    if (afterStep && req.url === "/light") {
       const state = await admin("state");
       const entries = state.goals.find((g: Goal) => g.maintenance)?.maintenance
         ?.plan?.entries;
       if (
-        afterCraft &&
+        afterStep &&
         entries?.some(
           (e: { step: string; state: string }) =>
-            e.step === "craft_torch" && e.state === "verified",
+            e.step === (stationEdge ? "harvest_coal" : "craft_torch") &&
+            e.state === "verified",
         )
       ) {
-        const leave = afterCraft;
-        afterCraft = undefined;
-        await leave();
+        const advance = afterStep;
+        afterStep = undefined;
+        await advance();
       }
     }
     if (duty && realModel && req.url === "/light" && !replanInjected) {
@@ -2084,8 +2088,35 @@ fixtureTest: try {
       command("give lofii stick 1");
     }
     await delay(1000);
+    if (stationEdge) {
+      // Freeze the observed pickup position at the far edge of the fourth
+      // cell. The floored distance is 4, the actual distance exceeds 4.5.
+      afterStep = async () => {
+        const edge = new Vec3(5.85, 69, -0.8);
+        command("tp lofii 5.85 69 -0.8");
+        await until(
+          () => {
+            const pos = b.bot.players.lofii?.entity?.position;
+            return !!pos && pos.distanceTo(edge) < 0.08;
+          },
+          "worker at far cell edge",
+          2000,
+        );
+        await delay(150);
+        assert.deepEqual((await admin("state")).world.at, {
+          x: 5,
+          y: 69,
+          z: -1,
+        });
+        assert.equal(
+          b.bot.blockAt(new Vec3(1, 69, -1))?.name,
+          "crafting_table",
+        );
+        stationEdgeObserved = true;
+      };
+    }
     if (dutyReconnect) {
-      afterCraft = async () => {
+      afterStep = async () => {
         again.bot.quit();
         b.bot.quit();
         await waitState(
@@ -2210,6 +2241,29 @@ fixtureTest: try {
       assert.equal(result.patrol.harvest.oak_log, 2);
       assert.equal(result.patrol.harvest.coal, 1);
       assert.equal(result.world.inventory.torch, 3);
+    }
+    if (stationEdge) {
+      assert(stationEdgeObserved);
+      const trace: {
+        kind: string;
+        detail: { step?: string; id?: string; args?: { at?: unknown } };
+      }[] = details.events.slice().reverse();
+      const actions = trace.filter(
+        (e) => e.kind === "duty.dispatch" && e.detail.step === "craft_torch",
+      );
+      assert.equal(actions.length, 1);
+      const pickup = trace.findIndex(
+        (e) => e.kind === "duty.dispatch" && e.detail.step === "harvest_coal",
+      );
+      assert(pickup >= 0);
+      const approaches = trace
+        .slice(pickup + 1, trace.indexOf(actions[0]))
+        .filter((e) => e.kind === "skill.ok" && e.detail.id === "moveTo");
+      assert.deepEqual(
+        approaches.map((e) => e.detail.args?.at),
+        [{ x: 1, y: 69, z: -1 }],
+      );
+      console.log("Verified station edge, one approach before crafting");
     }
     console.log("Verified duty in Fabric, measured light", measured.light);
     break fixtureTest;

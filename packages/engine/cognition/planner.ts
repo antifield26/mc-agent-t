@@ -120,6 +120,12 @@ export function site(adapter: MinecraftAdapter, w: World, zone?: Zone): Pos {
     }
   throw Error("No observed flat 5×5 site in work zone");
 }
+// Keep the planner's four-block limit. At the edge of a cell the actual
+// feet can already be outside the adapter's interaction range.
+export function nearStation(adapter: MinecraftAdapter, from: Pos, at: Pos) {
+  return distance(from, at) <= 4 && adapter.stationInReach(at);
+}
+
 export function next(
   g: Goal,
   w: World,
@@ -133,7 +139,7 @@ export function next(
   function utilityBlock(item: string): Plan | undefined {
     const existing = adapter.find(item, zone);
     if (existing) {
-      if (distance(w.at, existing) > 4)
+      if (!nearStation(adapter, w.at, existing))
         return action({ id: "moveTo", args: { at: existing } });
       return;
     }
@@ -184,7 +190,7 @@ export function next(
             adapter.blockAt(at) !== "crafting_table"
           )
             throw Error("待核对 · 授权工作台不可用");
-          if (distance(w.at, at) > 4)
+          if (!nearStation(adapter, w.at, at))
             return action({ id: "moveTo", args: { at } });
         } else {
           const plan = utilityBlock("crafting_table");

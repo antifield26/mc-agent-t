@@ -21,6 +21,7 @@ import {
   type Entry,
   type PlanningScene,
 } from "../cognition/duty.ts";
+import { nearStation } from "../cognition/planner.ts";
 import { reserved, policyVersion } from "../cognition/patrol.ts";
 import type { Scheduler } from "./scheduler.ts";
 
@@ -294,7 +295,7 @@ export async function provisionLight(
       };
     } else {
       if (!products[step]) throw Error("当前观察不支持步骤");
-      if (at && distance(at, adapter.snapshot().at) > 4) {
+      if (at && !nearStation(adapter, adapter.snapshot().at, at)) {
         await skills.run({ id: "moveTo", args: { at } }, signal, true, g.id);
         g.steps++;
         store.save(g);

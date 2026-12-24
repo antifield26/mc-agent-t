@@ -9,6 +9,8 @@ import {
   foods,
   hungerRestored,
   initialWorld,
+  same,
+  stationReach,
   inside,
   isAir,
   doorFacing,
@@ -334,6 +336,10 @@ export class MineflayerAdapter implements MinecraftAdapter {
     b.clearControlStates();
     if (b.targetDigBlock) b.stopDigging();
     if (b.usingHeldItem) b.deactivateItem();
+  }
+  stationInReach(at: Pos) {
+    const feet = this.bot?.entity?.position;
+    return !!(this.live && feet && distance(at, feet) <= stationReach);
   }
   tracksCreeper(id: number, at: Pos) {
     const e = this.bot?.entities[id];
@@ -848,10 +854,10 @@ export class MineflayerAdapter implements MinecraftAdapter {
             (this.cfg.pilot
               ? undefined
               : this.find("crafting_table", this.cfg.zone));
-          const table =
-            at && distance(at, b.entity.position) <= 4.5
-              ? b.blockAt(vec(at))
-              : null;
+          const inReach = at && this.stationInReach(at);
+          if (a.args.table && !inReach)
+            throw Error("Crafting table out of reach");
+          const table = at && inReach ? b.blockAt(vec(at)) : null;
           const expected = recipes[a.args.item];
           // Mineflayer chooses ingredients by item ID. Never let an ordinary
           // recipe consume a marked log, even when spare plain logs exist.
@@ -888,12 +894,10 @@ export class MineflayerAdapter implements MinecraftAdapter {
           checkInputs();
           const prior = count(a.args.item);
           const needsTable = r.requiresTable || !!a.args.table;
+          if (needsTable && table && !this.stationInReach(table.position))
+            throw Error("Crafting table out of reach");
           const workbench =
-            needsTable &&
-            table &&
-            distance(table.position, b.entity.position) <= 4.5
-              ? b.blockAt(table.position)
-              : null;
+            needsTable && table ? b.blockAt(table.position) : null;
           if (needsTable && workbench?.name !== "crafting_table")
             throw Error("Crafting table changed");
           const finish = trackCraftResult(b, a.args.item, !!workbench);
@@ -918,10 +922,18 @@ export class MineflayerAdapter implements MinecraftAdapter {
         }
         case "smeltIron": {
           const at = this.find("furnace", this.cfg.zone);
-          const block = at && b.blockAt(vec(at));
-          if (!block || distance(block.position, b.entity.position) > 4.5)
+          if (!at || !this.stationInReach(at))
             throw Error("Furnace out of reach");
-          if (beforeWrite) (await beforeWrite(signal))();
+          const dispatch = await beforeWrite?.(signal);
+          signal.throwIfAborted();
+          if (!this.live || this.bot !== b)
+            throw Error("Furnace session changed");
+          if (!this.stationInReach(at)) throw Error("Furnace out of reach");
+          const current = this.find("furnace", this.cfg.zone);
+          const block = b.blockAt(vec(at));
+          if (!current || !same(at, current) || block?.name !== "furnace")
+            throw Error("Furnace changed");
+          dispatch?.();
           const f = await b.openFurnace(block);
           try {
             signal.throwIfAborted();
