@@ -1474,5 +1474,133 @@
     "acceptanceCommit": "296b3cb17bc493c93ebbb507f73acf1de5e16541",
     "annotatedTagObject": "fac8700bc800610f1d762591b16fdc4372e4a2d5",
     "ci": "https://github.com/antifield26/mc-agent-t/actions/runs/51543857612"
+  },
+  "productionWindows": [
+    {
+      "windowStartBJT": "2026-12-24 17:15:00",
+      "dailyAttempt": 2,
+      "logins": 1,
+      "activeUntilMs": 5374,
+      "steps": 4,
+      "retreat": {
+        "status": "stopped",
+        "attempts": 1,
+        "moves": 4,
+        "confirmed": 3,
+        "clearMs": null,
+        "totalMs": 2795
+      },
+      "actionReceipts": [],
+      "storedAges": [
+        2
+      ],
+      "lifetimeReceipts": 7,
+      "harvested": 0,
+      "newPlots": 0,
+      "breadMade": 0,
+      "inventory": {
+        "wheat": 0,
+        "seeds": 0,
+        "bread": 0,
+        "toolDamage": 1
+      },
+      "health": 20,
+      "food": 20,
+      "priorGoalsPreserved": true,
+      "pending": 0,
+      "held": 0,
+      "modelCalls": 0,
+      "finishBJT": "2026-12-24 17:15:05",
+      "dailyHarvests": 0,
+      "lifetimeHarvests": 0
+    },
+    {
+      "windowStartBJT": "2026-12-24 21:15:00",
+      "dailyAttempt": 3,
+      "logins": 1,
+      "activeUntilMs": 1196848,
+      "steps": 3,
+      "retreat": null,
+      "actionReceipts": [
+        "reap",
+        "sow"
+      ],
+      "storedAges": [
+        0,
+        0
+      ],
+      "lifetimeReceipts": 9,
+      "harvested": 1,
+      "newPlots": 1,
+      "breadMade": 0,
+      "inventory": {
+        "wheat": 1,
+        "seeds": 2,
+        "bread": 0,
+        "toolDamage": 2
+      },
+      "health": 20,
+      "food": 20,
+      "priorGoalsPreserved": true,
+      "pending": 0,
+      "held": 0,
+      "modelCalls": 0,
+      "finishBJT": "2026-12-24 21:34:56",
+      "dailyHarvests": 1,
+      "lifetimeHarvests": 1
+    },
+    {
+      "windowStartBJT": "2026-12-25 09:15:00",
+      "dailyAttempt": 1,
+      "logins": 1,
+      "activeUntilMs": 1196603,
+      "steps": 0,
+      "retreat": null,
+      "actionReceipts": [],
+      "storedAges": [
+        2,
+        3
+      ],
+      "lifetimeReceipts": 9,
+      "harvested": 0,
+      "newPlots": 0,
+      "breadMade": 0,
+      "inventory": {
+        "wheat": 1,
+        "seeds": 2,
+        "bread": 0,
+        "toolDamage": 2
+      },
+      "health": 20,
+      "food": 20,
+      "priorGoalsPreserved": true,
+      "pending": 0,
+      "held": 0,
+      "modelCalls": 0,
+      "finishBJT": "2026-12-25 09:34:56",
+      "dailyHarvests": 0,
+      "lifetimeHarvests": 1
+    }
+  ],
+  "postHarvestOfflineCheck": {
+    "copiedDatabaseOnly": true,
+    "reopens": 2,
+    "settings": 14,
+    "tables": 16,
+    "actions": 9
+  },
+  "productionDayChange": {
+    "hostRestarted": true,
+    "storedInventoryAndPlotsMatched": true,
+    "retainedReceipts": 9,
+    "previousDayFinalAttempt": 3,
+    "firstAttempt": 1,
+    "dailyHarvestsBeforeFirstLogin": 0,
+    "harvestLimits": {
+      "daily": 8,
+      "total": 64
+    },
+    "extraActionsBeforeFirstWindow": 0,
+    "morningDatabaseCopyReopens": 2
   }
 }
