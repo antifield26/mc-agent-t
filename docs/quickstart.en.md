@@ -2,38 +2,6 @@
 
 MC-Agent-T runs a Minecraft Java Edition survival assistant called **lofii**. Mineflayer controls the player. A server-side Fabric mod verifies identity, inventory transfers and other world observations. DeepSeek can interpret player requests and suggest plans. The local runtime checks permissions and budgets before acting.
 
-## Scheduled wheat care in v0.20.0
-
-Empty servers stay idle by default. To opt in after configuring wheat, set `AUTONOMY=true` and use the same [Beijing schedule](reference/configuration.md#空服农务) for `CAMP_FARM_SHIFT` and Fabric's `farmShift`. Up to four periods of at most 20 minutes are allowed per day. The worker may move safely, eat ordinary carried food and tend its own wheat. Each period has one opening opportunity. A restart, a lost heartbeat or any player joining ends the session. Normal duties still require an authenticated player. Solo sessions advance the world clock and expose the character to hazards. No chest access, other jobs or model calls are permitted during these sessions.
-
-Danger normally ends a solo session. With separate permission, add `"retreat":true` to both schedules. A healthy worker facing one ordinary, unlit creeper 7–9 blocks away can walk along a verified level path in the supply area. It can try once per window, with at most 12 steps and 15 seconds including at least 4 continuous seconds of safety before reconsidering farm work. Damage, a blocked path, a new threat or lost observations end the session. The worker never attacks or clears a route.
-
-Use `pnpm cli farm` to inspect the outcome, `pnpm cli farm-pause` to stop and `pnpm cli farm-resume` to allow future scheduled attempts. Players can ask privately with `/lofii 空服农务`.
-
-## Wheat self-supply and cabin recovery
-
-After enabling the garden below, optionally set `CAMP_WHEAT=true` and point Fabric's `wheatTable` at an existing crafting table registered in the pilot supply zone. This separately authorizes choosing vacant waterside soil. When automatic cabin reviews are enabled, site selection also tries to leave a clear patch and an entrance for the cabin. The two fixed positions and harvest limits are shared with carrots. Short grass costs one clearing attempt even without a seed. One harvested oak log supplies the hoe recipe. The agent replants mature wheat and crafts a loaf from three units of its own grain. See [configuration](reference/configuration.md#小麦自给).
-
-## Allowances and recovery
-
-Run `pnpm cli limits` to inspect effective caps, previous spending and pending reservations. The optional `GAME_LIMITS` object binds overrides to an existing pilot, duty or restock rule. Omitted limits keep their defaults. Pair garden, bread and restock changes with the corresponding Fabric settings. Verify the five release files and take an offline backup before switching. [Configuration](reference/configuration.md#分项额度) · [Release checklist](releases/v0.18.0.md)
-
-## Camp garden
-
-With an active spawn pilot, dynamic sessions, self-care, a patrol supply zone and handoffs, opt in with `CAMP_GARDEN=true` and `"campGarden": true` on Fabric. A logged-in administrator must point at each carrot plot in person. Use `/lofii 来看菜地` to invite lofii over. Point at a carrot crop and use `/lofii 托管菜地`, or at bare grass or dirt near water and use `/lofii 开垦菜地`. Confirm the private proposal while still looking at the same block. For bare soil, hand over a new plain wooden hoe and a planting carrot with `/lofii 递交 木锄` and `/lofii 递交 种用胡萝卜`. Confirm each separately. A single hoe serves both plots. Each opening consumes one seed and one point of durability.
-
-When short of food, lofii can harvest mature carrots and replant one from the actual drops. By default, the two fixed plots share a daily cap of four plants in Beijing time and a lifetime cap of sixteen. Use `/lofii 菜圃` or `pnpm cli garden` to check progress. An administrator can revoke plot 1 with `/lofii 撤销菜地 1`. Revocation preserves the field, donated items and previous usage. [Garden guide in Chinese](player-guide.md#营地菜圃)
-
-## Food and supplies
-
-With self-care and an active patrol, lofii can compare ripe berry bushes along short, safe paths with bread available under an existing chest allowance. A verified harvest can break a tie between equally close bushes for seven days. The agent checks the site again before picking.
-
-Use `/lofii 补给` to ask about supplies or `pnpm cli supplies` to inspect the operator view. In-person transfers require `CAMP_HANDOFF=true` on the Agent and `"campHandoff": true` in the Fabric bridge config. Both default to off. Stand within four blocks in survival mode with plain bread in your main hand. Use `/lofii 递交 面包 2`, read the private quote, then enter the confirmation command shown in game within 30 seconds. Each transfer needs a new confirmation. Use `/lofii 取消递交` to cancel a proposal or `/lofii 我的递交` to check your latest receipt. Transfers can top up the worker's food to four servings or provide one ordinary torch for a verified cabin lighting shortage. [Release notes in Chinese](releases/v0.15.0.md)
-
-## Camp progress
-
-An authorized spawn pilot can revisit a stalled cabin site on the same order. Set `PILOT_SITE_REVIEW=true` to opt in. Checks require an authenticated player, a ready worker and the original authority. Each order allows up to three reviews per Beijing day and nine in total. The counters survive restarts. If an automatic review finds a plot but no accessible coal, the unstarted order can check for safely reachable, exposed coal after the original delay. A spare torch or coal in the worker’s inventory also allows the next review. Ask `/lofii 营地进度` in game or use `pnpm cli camp` as the operator. See the [configuration reference](reference/configuration.md#营地木屋复勘) and [release notes](releases/v0.14.0.md) in Chinese.
-
 ## Try the local simulation
 
 Use Node.js 26 and pnpm 10.34.9. The default simulation needs no game account, server or model key. Choose a fresh directory so an existing `.env` cannot select a live world.
@@ -59,6 +27,41 @@ Open <http://127.0.0.1:3180> and use the local token in `data/admin-token`. Keep
 ## Before connecting a game
 
 The tested stack uses Minecraft Java 26.1.2, JDK 25, Fabric Loader 0.20.1, Fabric API and EasyAuth 3.5.2. Provide your own matching server JAR, use a dedicated account and test in an isolated world. Chinese is the primary language for in-game requests and documentation. Free-form requests require model credentials. Review what data is shared with the provider before connecting players.
+
+With a Fabric bridge, the default dynamic session starts when the first player authenticates. Once the last player leaves, lofii pauses work and waits for a reconnect before logging out. The optional features below require separate authorization.
+
+## Food and supplies
+
+Use `/lofii 补给` for a private report or `pnpm cli supplies` for the operator view. When hungry, lofii can compare authorized routes to ripe carrots, berry bushes and chest rations. A [handoff](reference/configuration.md#自主觅食与当面递交) requires `CAMP_HANDOFF=true` and Fabric's `"campHandoff": true`. Stand within four blocks in survival mode holding plain bread. Enter `/lofii 递交 面包 2` and confirm the private quote within 30 seconds. Each transfer needs its own confirmation. Bread can top up the worker’s stock to four servings. One ordinary torch can cover a verified cabin lighting shortage.
+
+## Camp garden
+
+With a spawn pilot, dynamic sessions, self-care, a patrol supply zone and handoffs enabled, set `CAMP_GARDEN=true` and Fabric's `"campGarden": true`. An administrator must [designate each carrot plot in person](player-guide.md#管理员怎样指定一格地). Carrots and wheat share two fixed locations and a default harvest cap of four plants per Beijing day and sixteen in total. Check growth and usage with `/lofii 菜圃` or `pnpm cli garden`.
+
+## Wheat self-supply and cabin recovery
+
+To authorize planting wheat on vacant waterside soil, enable the garden, set `CAMP_WHEAT=true` and point Fabric's `wheatTable` at a [registered crafting table](reference/configuration.md#小麦自给) in the supply zone. Clearing short grass counts even when it yields no seeds. The worker can harvest an oak log, make a hoe, plant and replant wheat, and turn three units of its own grain into a loaf. If a ripe crop is unreachable but another needs only time to ripen, lofii can wait safely within the remaining window.
+
+## Scheduled wheat care
+
+With wheat enabled, set `AUTONOMY=true` and use the same [Beijing schedule](reference/configuration.md#空服农务) for `CAMP_FARM_SHIFT` and Fabric's `farmShift`. Allow up to four windows per day, each with one attempt lasting at most 20 minutes. Solo play advances the world clock and exposes lofii to hazards. It allows movement, eating carried food and wheat care. Chest access, other jobs and model calls are disabled. A player joining, a restart or a lost heartbeat ends the session.
+
+Danger normally ends the session. Operators can enable either option or both in the matching schedules.
+
+- `"retreat":true` allows a retreat of up to 12 steps on verified level ground from one ordinary creeper 7–9 blocks away, neither ignited nor priming.
+- `"phantomWatch":true` allows the worker to stand still at login when one ordinary phantom is 8–9 blocks away and at least five blocks higher. A safety check begins once that same phantom is at least 12 blocks away. If it gets closer, flies too low or disappears, the worker leaves.
+
+Both options share a single attempt per window and a 15-second limit. Work can resume only after both sides confirm at least four continuous seconds of safety. Damage, an additional threat or lost observations end the session. Solo farming cannot resume a paused cabin order.
+
+Use `pnpm cli farm` to inspect the latest attempt and up to three earlier results. Players can ask privately with `/lofii 空服农务` about recent harvests and repeated safety stops. Use `pnpm cli farm-pause` to stop and `pnpm cli farm-resume` to allow future scheduled attempts.
+
+## Camp progress
+
+With `PILOT_SITE_REVIEW=true`, a worker can [revisit a stalled cabin site](reference/configuration.md#营地木屋复勘) on the original order. Reviews require an authenticated player and an available worker. The default cap is three reviews per Beijing day and nine per order. Check progress with `/lofii 营地进度` or `pnpm cli camp`.
+
+## Allowances and recovery
+
+Run `pnpm cli limits` to inspect effective caps, spending and pending reservations. [GAME_LIMITS](reference/configuration.md#分项额度) applies to existing duties. Match garden, bread and restock limits on both sides. Verify the five release files and take a coordinated offline backup before upgrading. See the [deployment guide](deployment/production.md) and [release evidence](validation.md).
 
 - [Setup](development/setup.md) and [configuration](reference/configuration.md)
 - [Player guide](player-guide.md) and [architecture](architecture/overview.md)

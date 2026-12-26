@@ -2,12 +2,12 @@
 
 | 读者与任务 | 文档 |
 | --- | --- |
-| 玩家希望接续邀请、分工补货、指认地点或请 lofii 带路 | [游戏内使用指南](player-guide.md) |
+| 玩家查询菜圃、递交物资、协作补货或请 lofii 带路 | [游戏内使用指南](player-guide.md) |
 | 开发者首次启动、配置账号或排查动态上线 | [本机启动](../README.md#在本机运行模拟世界) · [安装与操作](development/setup.md) |
 | 运营者选择作业区、配置职责或对接管理接口 | [配置参考](reference/configuration.md) · [管理协议](reference/api.md) |
 | 值班人员部署、诊断、备份和回退 | [树莓派原生部署](deployment/production.md) · [Docker 与 Compose](deployment/docker.md) |
 | 维护者修改引擎、复现验收或整理工作区 | [架构](architecture/overview.md) · [开发与发布约定](../CONTRIBUTING.md) |
-| 查找已交付的能力、现场证据和生产版本 | [变更记录](../CHANGELOG.md) · [验收记录](validation.md) · [v0.20.0 空服短撤](releases/v0.20.0.md) |
+| 查找各版变更、验收证据和切换记录 | [变更记录](../CHANGELOG.md) · [验收记录](validation.md) |
 | 配置空服时段或单独暂停农务 | [配置与停用](reference/configuration.md#空服农务) · [玩家查询](player-guide.md#没人在线时会做什么) |
 | 了解长期设计目标 | [项目愿景](../PROJECT.md) |
 

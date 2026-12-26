@@ -53,7 +53,7 @@ public final class OrdersMod implements ModInitializer {
         return sessions.computeIfAbsent(player, ignored -> UUID.randomUUID());
     }
     private JsonObject presence() { return presence(null); }
-    private JsonObject presence(String shift) {
+    private JsonObject presence(JsonObject request) {
         JsonObject result = status("observed");
         var humans = new com.google.gson.JsonArray();
         ServerPlayer worker = server.getPlayerList().getPlayerByName(settings.agent);
@@ -66,7 +66,7 @@ public final class OrdersMod implements ModInitializer {
         origin.add("at",JSON.toJsonTree(new Point(at.getX(),at.getY(),at.getZ())));
         result.add("spawn",origin);
         if(settings.pilotVersion()!=null)result.addProperty("pilotVersion",settings.pilotVersion());
-        if (farm != null) result.add("farm", farm.view(worker, shift));
+        if (farm != null) result.add("farm", farm.view(worker, request));
         result.addProperty("worker", authenticated(worker));
         result.addProperty("campHandoff", settings.campHandoff());
         result.addProperty("handoffBlocked", handoffs.blocked());
@@ -347,7 +347,7 @@ public final class OrdersMod implements ModInitializer {
                     if (request.has("requiresCompany") && request.get("requiresCompany").getAsBoolean() &&
                         (path.equals("/deliver") || path.equals("/restock/deliver")) && presence().getAsJsonArray("players").isEmpty()) return status("unavailable");
                     if ("/presence".equals(path))
-                        return presence(request.has("farm") ? request.get("farm").getAsString() : null);
+                        return presence(request);
                     if (path.startsWith("/rations/")) {
                         if (rations == null || presence().getAsJsonArray("players").isEmpty())
                             return status("unavailable");

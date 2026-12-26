@@ -3,6 +3,7 @@ import {
   rankPlots,
   type GardenPick,
   type GardenSample,
+  type Plot,
 } from "../cognition/garden.ts";
 import { grainReady, type GrainAction } from "../cognition/grain.ts";
 import { guideCost, guideKey } from "../cognition/guide-path.ts";
@@ -256,36 +257,35 @@ export class WheatDuty {
       return wait("等待收获额度");
     if (disabled.includes("collectBlock") || disabled.includes("placeBlock"))
       return wait("采集或种植技能已停用");
+    const harvestRoute = (p: Plot) =>
+      p.condition === "clear" && grainReady("reap", b) && check(p.at, "wheat")
+        ? route(p.at)
+        : undefined;
     const ripe: GardenPick[] = [];
     for (const p of beds) {
-      if (
-        p.age !== 7 ||
-        p.condition !== "clear" ||
-        !grainReady("reap", b) ||
-        !check(p.at, "wheat")
-      )
-        continue;
-      const path = route(p.at);
+      if (p.age !== 7) continue;
+      const path = harvestRoute(p);
       if (path)
         ripe.push({ ...path, id: p.id, at: p.at, action: "reap", yield: 1 });
     }
     const best = rankPlots(ripe);
     if (best) return choose(best);
+    // Waiting is useful only if ripening alone can unlock a harvest. Keep
+    // checking the standing route even during a shoreline scan cooldown.
+    // The farm shift never moves on a prediction or extends a started trip.
+    const waitForBed = (reason: string, delay = 0) => {
+      this.waitingForGrowth =
+        room === careLimits.supply &&
+        beds.some((p) => p.age >= 0 && p.age < 7 && !!harvestRoute(p));
+      return wait(this.waitingForGrowth ? "等小麦自然成熟" : reason, delay);
+    };
     if (g.plots.length >= 2 || (!b.seeds && beds.length)) {
       if (beds.some((p) => p.age === 7))
-        return wait("有成熟小麦，等待安全通路和背包空间");
-      this.waitingForGrowth = beds.some(
-        (p) => p.condition === "clear" && p.age >= 0 && p.age < 7,
-      );
-      return wait(
-        this.waitingForGrowth
-          ? "等小麦自然成熟"
-          : beds.length
-            ? "等麦地现场恢复"
-            : "两个固定位置都已登记",
+        return waitForBed("有成熟小麦，等待安全通路和背包空间");
+      return waitForBed(
+        beds.length ? "等麦地现场恢复" : "两个固定位置都已登记",
       );
     }
-    if (now < this.next && this.next - now <= 10_000) return;
     const action: Source | "hoe" = !b.seeds
       ? "seed"
       : b.hoe >= 0
@@ -302,8 +302,13 @@ export class WheatDuty {
         !store.ledger.remaining("clearing"))
     )
       return wait("等清障技能和额度恢复");
+    if (now < this.next && this.next - now <= 10_000) {
+      if (action === "sow" && beds.length)
+        return waitForBed("等待复查水边空地", this.next - now);
+      return;
+    }
     const desk = atTable(action === "hoe" ? room : careLimits.supply);
-    if (!desk) return wait("暂未确认到登记工作台的安全通路");
+    if (!desk) return waitForBed("暂未确认到登记工作台的安全通路");
     const landing = desk.path.at(-1)!;
     this.scanning = false;
     const order = store.get<string | undefined>(
@@ -379,9 +384,9 @@ export class WheatDuty {
       action === "sow"
         ? search("sow", w.at, room, true)
         : search("sow", landing, careLimits.supply, false);
-    if (this.scanning) return wait("正在查看附近水源和材料");
+    if (this.scanning) return waitForBed("正在查看附近水源和材料");
     if (!bed)
-      return wait(
+      return waitForBed(
         kept
           ? "为木屋和入口留出空地，等待其他水边地块"
           : "暂未核实可安全耕种的水边空地",

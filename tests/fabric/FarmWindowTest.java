@@ -33,6 +33,13 @@ public final class FarmWindowTest {
             }
             return;
         }
+        assert !POLICY.allowWatch() && !POLICY.allowRetreat();
+        var retreatOnly = new FarmWindow(List.of(9), 15, 20, true, true, null);
+        var watchOnly = new FarmWindow(List.of(9), 15, 20, true, null, true);
+        assert !retreatOnly.allowWatch() && retreatOnly.allowRetreat();
+        assert watchOnly.allowWatch() && !watchOnly.allowRetreat();
+        assert !new FarmWindow(List.of(9), 15, 20, false, true, false).allowWatch();
+        assert !retreatOnly.equals(new FarmWindow(List.of(9), 15, 20, true, true, true));
         invalid(List.of(), 10, 4);
         invalid(List.of(-1), 10, 4);
         invalid(List.of(24), 10, 4);

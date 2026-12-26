@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  farmExit,
   farmStamp,
   farmWindow,
   farmTime,
@@ -10,8 +11,16 @@ import {
 import { retreatReport } from "./farm-retreat.ts";
 
 const total = z.int().nonnegative();
+export const watchReport = z.strictObject({
+  since: z.int().positive(),
+  status: z.enum(["watching", "checking", "clear", "stopped"]),
+});
+export type WatchReport = z.infer<typeof watchReport>;
+
 const report = farmStamp
   .extend({
+    // A failed reservation can consume a local attempt without a server stamp.
+    serverCount: farmStamp.shape.count.optional(),
     until: z.int().positive(),
     finished: z.int().positive().optional(),
     steps: total,
@@ -22,29 +31,65 @@ const report = farmStamp
     bread: total,
     recovered: total.optional(),
     retreat: retreatReport.optional(),
+    watch: watchReport.optional(),
+    exit: farmExit.optional(),
     reason: z.string().max(160),
   })
-  .refine(
-    ({ start, until, steps, finished, retreat: r }) =>
-      !r ||
-      (r.since >= start &&
-        r.since < until &&
-        r.moved <= steps &&
-        ((r.status !== "clear" && r.status !== "checking") || r.moved > 0) &&
-        (!finished || r.status === "clear" || r.status === "stopped")),
-  );
+  .refine(({ start, until, steps, finished, retreat, watch, exit }) => {
+    if ((exit && !finished) || (retreat && watch)) return false;
+    const response = watch ?? retreat;
+    if (!response) return true;
+    return (
+      response.since >= start &&
+      response.since < until &&
+      (!finished ||
+        response.status === "clear" ||
+        response.status === "stopped") &&
+      (!retreat ||
+        (retreat.moved <= steps &&
+          ((retreat.status !== "clear" && retreat.status !== "checking") ||
+            retreat.moved > 0)))
+    );
+  });
 export type FarmReport = z.infer<typeof report>;
 const skip = z.strictObject({
   start: farmStamp.shape.start,
   reason: z.string().max(80),
 });
-export const farmRecord = z.strictObject({
-  paused: z.boolean(),
-  last: report.optional(),
-  skipped: skip.optional(),
-});
+const historyLimit = 3;
+export const farmRecord = z
+  .strictObject({
+    paused: z.boolean(),
+    last: report.optional(),
+    recent: z.array(report).max(historyLimit).optional(),
+    skipped: skip.optional(),
+  })
+  .refine(
+    ({ last, recent }) =>
+      !recent ||
+      recent.every(
+        (r, i) =>
+          !!r.finished &&
+          r.start < (i ? recent[i - 1].start : (last?.start ?? 0)),
+      ),
+  );
 
 export type FarmRecord = z.infer<typeof farmRecord>;
+
+// Called immediately before replacing last in the same attempt write. The
+// snapshot includes any receipt recovered after the previous disconnection.
+export function rememberFarm(state: FarmRecord): void {
+  const last = state.last;
+  if (!last?.finished) return;
+  const older = new Map<number, FarmReport>();
+  for (const r of state.recent ?? [])
+    if (r.finished && r.start < last.start) older.set(r.start, r);
+  state.recent = [
+    structuredClone(last),
+    ...[...older.values()].sort((a, b) => b.start - a.start),
+  ].slice(0, historyLimit);
+}
+
 type Context = {
   policy?: FarmPolicy;
   server?: z.infer<typeof farmPresence>;
@@ -56,10 +101,46 @@ type Context = {
   configured: boolean;
 };
 
+// Never infer a safety incident from the text of an old report. A gap or a
+// schedule change also prevents us from asserting consecutive windows.
+function consecutiveStops(records: FarmReport[], policy?: FarmPolicy) {
+  if (!policy) return 0;
+  let count = 0;
+  for (const r of records) {
+    if (!r.exit || r.exit === "arrival") break;
+    const slot = farmWindow(policy, r.start);
+    if (
+      slot.start !== r.start ||
+      (count && slot.next !== records[count - 1].start)
+    )
+      break;
+    count++;
+  }
+  return count;
+}
+
+function outcome(r: FarmReport) {
+  if (r.watch)
+    return r.watch.status === "clear"
+      ? "原地观察幻翼后通过连续安全复查。"
+      : "原地观察幻翼后未恢复农务。";
+  if (r.retreat)
+    return (
+      `短撤已核实 ${r.retreat.moved} 格，` +
+      (r.retreat.status === "clear" ? "通过连续安全复查。" : "未恢复农务。")
+    );
+  return "";
+}
+
+const brief = (text: string, max: number) =>
+  text.length <= max
+    ? text
+    : text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/u, "") + "…";
+
 // Read-only projection shared by the private reply, CLI and dashboard.
 // Do not forward the lease, corridor, or any entity coordinates.
 export function farmView(
-  { last, skipped, paused }: FarmRecord,
+  { last, recent = [], skipped, paused }: FarmRecord,
   {
     policy,
     server,
@@ -82,7 +163,7 @@ export function farmView(
     closed &&
     last?.finished &&
     last.start === server?.last?.start &&
-    last.count === server.last.count &&
+    (last.serverCount ?? last.count) === server.last.count &&
     Math.abs(server.time - now) <= 2000 &&
     closed > Math.max(last.start, skipped?.start ?? 0)
       ? closed
@@ -90,7 +171,7 @@ export function farmView(
   const missed = unrecorded
     ? `按当前时间表，北京时间 ${farmTime(unrecorded)} 未见尝试记录，不补跑。`
     : skipped
-      ? `北京时间 ${farmTime(skipped.start)} 跳过，${skipped.reason}。`
+      ? `北京时间 ${farmTime(skipped.start)} 跳过，${brief(skipped.reason, 24)}。`
       : "";
   function status() {
     if (!slot) return "未启用空服农务。";
@@ -101,21 +182,32 @@ export function farmView(
     if (!server) return "空服农务等待确认服务器状态。";
     if (!configured) return "空服农务等待恢复值守授权。";
     if (active && last)
-      return `空服农务进行中，${last.reason}，最晚北京时间 ${farmTime(last.until)} 收工。`;
+      return `空服农务进行中，${brief(last.reason, 32)}，最晚北京时间 ${farmTime(last.until)} 收工。`;
     return `下次空服农务窗口为北京时间 ${farmTime(slot.next)}。`;
   }
-  const retreat = last?.retreat;
-  const result = retreat
-    ? `短撤已核实 ${retreat.moved} 格，` +
-      (retreat.status === "clear" ? "通过连续安全复查。" : "未恢复农务。")
-    : "";
-  const past = last?.finished
-    ? `上次打草 ${last.cleared} 次，播种 ${last.planted} 格，收麦 ${last.harvested} 株，做了 ${last.bread} 个面包。` +
-      result +
-      last.reason +
+  const completed = last?.finished ? [last, ...recent] : recent;
+  const previous = completed[0];
+  const past = previous
+    ? `上次打草 ${previous.cleared} 次，播种 ${previous.planted} 格，收麦 ${previous.harvested} 株，做了 ${previous.bread} 个面包，进食 ${previous.meals} 次。` +
+      outcome(previous) +
+      brief(previous.reason, 32) +
       "。" +
-      (last.recovered ? "收工后已核实原回执。" : "")
+      (previous.recovered ? "收工后已核实原回执。" : "")
     : "";
+  const stops = consecutiveStops(completed, policy);
+  const streak = stops > 1 ? `连续 ${stops} 个时段因安全检查收工。` : "";
+  const success = completed.find((r) => r.harvested || r.bread);
+  const harvest =
+    success && success !== previous
+      ? `此前北京时间 ${farmTime(success.start)} 开窗后` +
+        [
+          success.harvested && `收麦 ${success.harvested} 株`,
+          success.bread && `做了 ${success.bread} 个面包`,
+        ]
+          .filter(Boolean)
+          .join("，") +
+        "。"
+      : "";
   return {
     enabled,
     paused,
@@ -130,6 +222,7 @@ export function farmView(
     unrecorded,
     skipped: skipped && { ...skipped },
     last: last && structuredClone(last),
-    summary: status() + missed + past,
+    recent: structuredClone(recent),
+    summary: brief(status() + missed + past + streak + harvest, 256),
   };
 }

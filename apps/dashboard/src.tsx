@@ -346,6 +346,14 @@ function Garden({
                   g.farm.policy.retreat ? "符合条件时短撤一次" : "立即收工"
                 }
               />
+              <Field
+                title="登录遇到幻翼"
+                value={
+                  g.farm.policy.phantomWatch
+                    ? "符合条件时原地观察，和短撤共用一次机会"
+                    : "立即收工"
+                }
+              />
             </>
           )}
           <p role="status">{g.farm.summary}</p>

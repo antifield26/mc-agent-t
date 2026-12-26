@@ -37,7 +37,7 @@ pnpm test:limits
 pnpm build
 ```
 
-文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 的 `javac` 和 `java` 离线核对生产模组使用的口粮和菜圃额度算法，再用 Node.js 逐项对照 93,708 组 Java 与 TypeScript 时段判断。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
+文档检查和发布测试使用 Python 3.11+，请保证 `python` 命令可用。`test:rations` 用 JDK 17 或更高版本离线核对口粮、菜圃用量、小麦处理、6,000 组短撤地形和幻翼观察的距离与时限，再用 Node.js 逐项对照 93,708 组 Java 与 TypeScript 时段判断。Linux 还需运行 `python -m unittest discover -s tests/ops`。GitHub 上的[自动检查](.github/workflows/ci.yml)在 Ubuntu 环境运行这些步骤，无需游戏账号、服务端文件或模型密钥。
 
 `test:limits` 固定种子执行 6,000 次额度状态变更，逐项核对 11 类资源。覆盖分项调额、嵌套事务回滚、待核跨日、降额、重复结算和时钟倒退。
 
@@ -51,14 +51,15 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
+| 登录时遇到幻翼 | `pnpm e2e:farm-watch` 验证原地观察、连续安全 4 秒后采种，以及再遇苦力怕时直接收工。用 `pnpm e2e:farm-watch --watch-case=timeout` 实测 15 秒上限。将 `timeout` 换成 `disabled`、`low`、`near`、`two`、`late` 核对启动条件，换成 `closing`、`return`、`lost`、`hurt`、`join`、`additional` 核对中止和未动用物资。 |
 | 空服短撤 | `pnpm e2e:farm-retreat` 在临时地图验证逐格远离、复查后采种与二次威胁。用 `pnpm e2e:farm-retreat --retreat-case=near` 验证近敌退出。将 `near` 换成 `powered`、`lit`、`blast`、`pickup`、`two`、`blocked`、`obstacle`、`join`、`hurt`、`closing`、`lost`、`second` 逐项复验。`further` 检查原目标走远但仍可观测时继续复查。 |
 | 空服农务 | `pnpm e2e:farm` 验证空背包到面包。另跑 `pnpm e2e:farm-join`、`pnpm e2e:farm-danger`、`pnpm e2e:farm-deadline`、`pnpm e2e:farm-loss`、`pnpm e2e:farm-watchdog`、`pnpm e2e:farm-logout`，分别验证玩家进入、受伤、进食与到点退服、提交后断线、服务端心跳保护和角色主动注销。夹具只在独立服设置时间表、地形、掉落序列与作物年龄。使用真实时钟，接近整点时可能等到下一个小时。 |
-| 小麦自给与木屋续办 | `pnpm e2e:wheat` 用隔离服固定的掉落序列与作物年龄检查空背包、两格共用、复种、回执恢复、做面包、撤销和重启。`pnpm e2e:wheat-duty` 在测试专用的 13 株日限内调高随机刻，验证 12 次实际成熟、四个面包和同单复勘。追加 `--natural-first` 可等首个面包按正常随机刻产出，再加速其余作物，耗时可能数小时。`pnpm e2e:camp-coal` 用真实模型和五分钟等待期验证照明暂停后发现可达煤并按原单完工。`pnpm e2e:garden-upgrade` 在上一版种收胡萝卜，升级后混种小麦、核对共用额度，再恢复旧版快照并重查回执。它和 `pnpm e2e:upgrade-v0170` 需要上一版标签及配套 JAR。 |
-| 额度与恢复 | `pnpm e2e:limits` 在同一隔离菜圃验证 4 株停手、单端改额拒绝、配对调额至 8 株、原收据与降额重启。`pnpm e2e:restock` 核对真实入箱、回包丢失、同规则配对增额、历史收据不一致和后继规则。运行 `pnpm e2e:upgrade-v0160` 需要 v0.16.0 标签与配套 JAR。 |
+| 小麦自给与木屋续办 | `pnpm e2e:wheat` 用隔离服固定的掉落序列与作物年龄检查空背包、两格共用、复种、回执恢复、做面包、撤销和重启。`pnpm e2e:wheat-duty` 在测试专用的 13 株日限内调高随机刻，验证 12 次实际成熟、四个面包和同单复勘。追加 `--natural-first` 可等首个面包按正常随机刻产出，再加速其余作物，耗时可能数小时。`pnpm e2e:camp-coal` 用真实模型和五分钟等待期验证照明暂停后发现可达煤并按原单完工。`pnpm e2e:garden-upgrade` 固定从 v0.17.0 的胡萝卜地升级，混种小麦并核对共用额度，再恢复旧版快照重查回执。 |
+| 额度与恢复 | `pnpm e2e:limits` 在同一隔离菜圃验证 4 株停手、单端改额拒绝、配对调额至 8 株、原收据与降额重启。`pnpm e2e:restock` 核对真实入箱、回包丢失、同规则配对增额、历史收据不一致和后继规则。 |
 | 自主觅食 | `pnpm e2e:foraging` 核实近处受阻、掉落滚到灌木另一侧、重新成熟、重启记忆和次数用尽。`pnpm e2e:food-choice` 让口粮箱和多处浆果同时可用，检查先采后领和最终箱存。 |
-| 营地菜圃 | `pnpm e2e:garden` 复现当面看地、两格开垦、专用物资、实际掉落、复种、撤权与丢回包。`pnpm e2e:garden-care` 用真实模型核验托管问答，复测换登录、作物变化、缺水、占用、跨整服重启的日限。隔离服固定随机刻并设置作物年龄，收获采用游戏掉落表。用 `pnpm e2e:upgrade-v0150` 核对升级与回退，需保留 `artifacts/mc-agent-orders-0.15.0.jar`。 |
+| 营地菜圃 | `pnpm e2e:garden` 复现当面看地、两格开垦、专用物资、实际掉落、复种、撤权与丢回包。`pnpm e2e:garden-care` 用真实模型核验托管问答，复测换登录、作物变化、缺水、占用、跨整服重启的日限。隔离服固定随机刻并设置作物年龄，收获采用游戏掉落表。 |
 | 当面递交 | `pnpm e2e:handoff` 核实认证、逐次确认、拒收、真实超时、重连、双方库存和回包丢失。`pnpm e2e:handoff-model` 增加两次真实模型问答。`pnpm e2e:camp-handoff` 在原单等候复勘时由玩家递交一支火把，重启核对预留和原时限，再实测完工。 |
-| 营地木屋与复勘 | `pnpm e2e:camp` 用真实模型验证无场地、重启、原单复勘、采木、工位制门、入户与夜间照明。`pnpm e2e:camp-supply` 从仅携口粮起步，实测采木、制镐、采煤和制作照明。`pnpm e2e:camp-tool` 在采煤前模拟客户端丢失工具，核对重连、原镐和唯一一次采煤。`pnpm e2e:camp-cursor` 模拟合成木板时客户端漏收光标更新，核对原批次入包、无断线和无重复合成。`pnpm e2e:camp-light` 实测缺照明材料时跨重启等待，超过退避时间仍保持零步，夹具补入一支火把后继续。另跑 `pnpm e2e:camp-occupied`，让玩家在复勘及开工后两次进入占地，实等五分钟并验证人工接管。配合 `pnpm e2e:upgrade-v0140` 核对成套升级和回退，旧版 JAR 放在 `artifacts/mc-agent-orders-0.14.0.jar`。 |
+| 营地木屋与复勘 | `pnpm e2e:camp` 用真实模型验证无场地、重启、原单复勘、采木、工位制门、入户与夜间照明。`pnpm e2e:camp-supply` 从仅携口粮起步，实测采木、制镐、采煤和制作照明。`pnpm e2e:camp-tool` 在采煤前模拟客户端丢失工具，核对重连、原镐和唯一一次采煤。`pnpm e2e:camp-cursor` 模拟合成木板时客户端漏收光标更新，核对原批次入包、无断线和无重复合成。`pnpm e2e:camp-light` 实测缺照明材料时跨重启等待，超过退避时间仍保持零步，夹具补入一支火把后继续。另跑 `pnpm e2e:camp-occupied`，让玩家在复勘及开工后两次进入占地，实等五分钟并验证人工接管。 |
 | 生存与自我照料 | `pnpm e2e:survival` 核实领粮、丢失回执、进食、避险、原单交付与追问。另开两轮，分别加 `--with-pilot` 和 `--refill` 验证出生保护与缺货后分批领取。 |
 | 地标、路线与带路 | `pnpm e2e:spatial`、`pnpm e2e:spatial-steps`（中断箱前最后一步，核实凭证与后续补货，再模拟长途原生探路未找到路线，核实逐格直送及公共末段）、`pnpm e2e:guide-terrain`、`pnpm e2e:guide` 核实断路复走、地形、双人停等和抵达。 |
 | 跨登录协作和订单 | `pnpm e2e:cooperation`、`pnpm e2e:dialogue`、`pnpm e2e:dialogue-recovery` 核实分工、地点、改单及制作交付中断。真实对话另需提供 `MC_DIALOGUE_ORDER`、`MC_DIALOGUE_REVISE`、`MC_DIALOGUE_HISTORY`、`MC_DIALOGUE_STOCK`，分别用自己的话要求新制两把石镐入箱、改为一把、追问交付位置、核对当前库存。 |
@@ -68,7 +69,9 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 | 庇护所、重新选址与断线续建 | `pnpm e2e:shelter` 与 `pnpm e2e:shelter-rollback` 分别在第一处放置的施工事务提交后和提交前中断，复核原火把只结算一次。真实模型配置见[庇护所复验](docs/releases/v0.4.0.md)。 |
 | 出生圈自主建造 | `pnpm e2e:pilot` 读取 `MC_TRIAL_WORLD` 指定的停服世界副本。可以用 `MC_TRIAL_OFFSET` 重放随机出生落点，值为相对出生点的整数数组 `[dx,dy,dz]`，各轴偏移至多 16 格。夹具在 Agent 启动前确认指定落点脚下有支撑、脚部与头部为空气，不平整现场。只在临时副本里清空角色背包并发放 16 根橡木原木、1 扇橡木门和 1 支火把。核实真实模型选址、14 批木板合成、零采集和完工余料。 |
 | 值守、探路、工作选择和恢复 | `pnpm e2e:patrol`、`pnpm e2e:duty`、`pnpm e2e:duty --station-edge`（采煤后站在第四格远端）、`pnpm e2e:duty-reconnect`、`pnpm e2e:exploration`、`pnpm e2e:route-memory`、`pnpm e2e:work-choice`。真实模型另跑 `pnpm e2e:duty-model` 和 `pnpm e2e:work-model`。 |
-| 升级与回退 | 从 [package.json](package.json) 选择与旧版对应的 `e2e:upgrade` 脚本，核对订单、世界、私信、实物、SQLite 和服务端回执。 |
+| 升级与回退 | `pnpm e2e:upgrade-v0200` 用 `v0.20.0` 标签和 `artifacts/mc-agent-orders-0.20.0.jar` 建立旧世界。在独立副本上分别升级后重启、恢复旧版，核对 SQLite、原单、地点、路线、待发私信、箱存和服务端回执。 |
+
+其他升级路径见 [package.json](package.json) 和[夹具版本表](scripts/fixture-upgrade.ts)。从仓库根目录单独运行匹配的脚本。每次只选一个版本，未知版本或混用其他场景会在创建测试目录前报错。旧模组默认放在 `artifacts/mc-agent-orders-<版本号>.jar`，也可用相应环境变量指定路径，例如 `MC_V0200_FABRIC_JAR`。
 
 新增生产入口时应验证配置缺失、认证失败、正常响应和关闭流程。修改游戏动作时，在隔离世界核对实际的方块或背包变化。
 

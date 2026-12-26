@@ -4,9 +4,9 @@
 
 ## 连接游戏服务器
 
-需要游戏内对话和交付时，请先准备服务端模组。在仓库根目录用 JDK 25 和 Python 3.11+ 执行 `pnpm build:fabric`。构建脚本会校验官方 Minecraft Java 26.1.2 服务端 JAR，默认从 `data/live-fixture/server.jar` 读取，也可以在终端指定 `MC_TEST_JAR`。首次构建需要联网下载并校验模组依赖。将生成的 `artifacts/mc-agent-orders-0.12.0.jar` 与匹配的 Fabric API、EasyAuth 一同安装到隔离服务器。核对服务端桥接配置后再连接。
+需要游戏内对话和交付时，请先准备服务端模组。在仓库根目录用 JDK 25 和 Python 3.11+ 执行 `pnpm build:fabric`。构建脚本会校验官方 Minecraft Java 26.1.2 服务端 JAR，默认从 `data/live-fixture/server.jar` 读取，也可以在终端指定 `MC_TEST_JAR`。首次构建需要联网下载并校验模组依赖。将生成的 `artifacts/mc-agent-orders-<版本号>.jar` 与匹配的 Fabric API、EasyAuth 一同安装到隔离服务器。[构建脚本](../../scripts/fabric.py)使用 [package.json](../../package.json) 中的版本号。确认只加载一份与 Agent 同版的模组。
 
-1. 首次配置从 `.env.example` 复制出 `.env`。Windows 使用 `Copy-Item .env.example .env`，Linux 使用 `cp .env.example .env`。已有配置可直接编辑。
+1. 仅在没有 `.env` 时从 [.env.example](../../.env.example) 复制。Windows 使用 `Copy-Item -LiteralPath .env.example -Destination .env`，Linux 使用 `cp .env.example .env`。已有配置请直接编辑。
 2. 设 `ADAPTER=minecraft`，填写服务器地址、端口、协议版本和专用账号。用 `MC_WORLD` 区分不同存档。EasyAuth 离线服使用 `MC_AUTH=offline`，将已登记的专用账号加入白名单并设置 `MC_LOGIN_PASSWORD`。Microsoft 账号使用 `MC_AUTH=microsoft`，首次在终端启动并按设备码提示登录，认证缓存保存在 `data/auth/`。
 3. 游戏内对话需要安装配套 Fabric 模组并配置同机回环桥。普通玩家通过 EasyAuth 后可与 lofii 对话。要让它交付、补货或施工，再配置共用箱、作业区域和相应职责。区域可采用独立地块或出生圈试点。[配置参考](../reference/configuration.md) · [Fabric 与原生部署](../deployment/production.md)
 4. 自由文本理解需要同时设置 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL`。服务启动后，运行 `pnpm cli model-check` 核实模型工具调用，运行 `pnpm cli health` 查看版本、会话、游戏身份和已验证时间。

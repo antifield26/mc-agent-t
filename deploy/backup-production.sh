@@ -74,13 +74,13 @@ def valid_farm(data):
         return False
     policy, stamp = data["policy"], data["stamp"]
     fields = {"hours", "minute", "duration", "requireSync"}
-    if (not isinstance(policy, dict) or set(policy) not in (fields, fields | {"retreat"})
+    if (not isinstance(policy, dict) or set(policy) - {"retreat", "phantomWatch"} != fields
             or not isinstance(stamp, dict) or set(stamp) != {"start", "count"}):
         return False
     hours, minute, duration = policy["hours"], policy["minute"], policy["duration"]
     start, count = stamp["start"], stamp["count"]
     # Check the saved schedule, which may predate the current configuration.
-    return (type(policy["requireSync"]) is bool and type(policy.get("retreat", False)) is bool
+    return (all(type(policy.get(k, False)) is bool for k in ("requireSync", "retreat", "phantomWatch"))
             and isinstance(hours, list) and 1 <= len(hours) <= 4
             and all(type(h) is int and 0 <= h < 24 for h in hours) and sorted(set(hours)) == hours
             and type(minute) is int and type(duration) is int and 1 <= duration <= 20
@@ -176,24 +176,55 @@ test "$(systemctl --user show mc-agent-t -p MainPID --value)" = 0
 python3 - "$db" <<'PY'
 import json, sqlite3, sys
 from contextlib import closing
+
+
+def check_shift(report):
+    if (not isinstance(report, dict) or
+            any(type(report.get(k)) is not int or report[k] <= 0 for k in ("start", "until", "finished"))
+            or report["start"] % 60000 or report["until"] <= report["start"]
+            or any(k in report and (type(report[k]) is not int or not 1 <= report[k] <= 4)
+                   for k in ("count", "serverCount"))):
+        sys.exit("unsettled farm shift")
+    if "exit" in report and report["exit"] not in (
+            "arrival", "unsafe", "hurt", "environment", "hostile", "hostiles", "phantom",
+            "approaching", "watchLost", "watchTimeout", "noRoute", "interrupted",
+            "targetLost", "additional", "deviation", "corridor", "again"):
+        sys.exit("unsettled farm shift exit")
+    if "watch" in report and "retreat" in report:
+        sys.exit("unsettled farm shift with conflicting responses")
+    for kind, fields in (("watch", {"since", "status"}), ("retreat", {"since", "status", "moved"})):
+        if kind not in report:
+            continue
+        r = report[kind]
+        if (not isinstance(r, dict) or set(r) != fields or r["status"] not in ("stopped", "clear")
+                or type(r["since"]) is not int or not report["start"] <= r["since"] < report["until"]
+                or type(report.get("steps")) is not int or report["steps"] < 0):
+            sys.exit("unsettled farm shift " + kind)
+        if kind == "retreat" and (type(r["moved"]) is not int
+                or not 0 <= r["moved"] <= min(12, report["steps"])
+                or (r["status"] == "clear" and not r["moved"])):
+            sys.exit("unsettled farm shift retreat")
+
+
+def check_farm(state):
+    if not isinstance(state, dict):
+        sys.exit("unsettled farm shift record")
+    recent = state.get("recent", [])
+    if not isinstance(recent, list) or len(recent) > 3 or (recent and "last" not in state):
+        sys.exit("unsettled farm shift history")
+    if "last" in state:
+        previous = None
+        for report in [state["last"], *recent]:
+            check_shift(report)
+            if previous is not None and report["start"] >= previous:
+                sys.exit("unsettled farm shift history order")
+            previous = report["start"]
+
+
 with closing(sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)) as db:
     if db.execute("select 1 from sqlite_master where type='table' and name='settings'").fetchone():
         for key, value in db.execute("select key, json from settings where key like ?", ('["camp.farm",%',)):
-            last = json.loads(value).get("last")
-            if last is None:
-                continue
-            if not last.get("finished"):
-                sys.exit("unsettled farm shift")
-            if "retreat" in last:
-                r = last["retreat"]
-                if (not isinstance(r, dict) or set(r) != {"since", "status", "moved"}
-                        or r["status"] not in ("stopped", "clear")
-                        or any(type(last.get(k)) is not int for k in ("start", "until", "finished"))
-                        or type(r["since"]) is not int or not 0 < last["start"] <= r["since"] < last["until"]
-                        or type(r.get("moved")) is not int or type(last.get("steps")) is not int
-                        or not 0 <= r["moved"] <= min(12, last["steps"])
-                        or (r["status"] == "clear" and not r["moved"])):
-                    sys.exit("unsettled farm shift retreat")
+            check_farm(json.loads(value))
         for key, value in db.execute("select key, json from settings where key like ?", ('["camp.garden",%',)):
             if json.loads(value).get("pending"):
                 sys.exit("unsettled garden action")

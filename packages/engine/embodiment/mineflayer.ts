@@ -352,6 +352,25 @@ export class MineflayerAdapter implements MinecraftAdapter {
       distance(pos(e.position), at) === 0
     );
   }
+  phantomSight() {
+    const b = this.bot;
+    if (!this.live || !b?.entity) return;
+    const origin = b.entity.position;
+    const nearby = Object.values(b.entities).filter(
+      (e) => hostileMob(e.type, e.name) && distance(origin, e.position) <= 32,
+    );
+    const target = nearby.find((e) => e.name === "phantom");
+    if (
+      !target ||
+      nearby.some((e) => e !== target && distance(origin, e.position) <= 17)
+    )
+      return;
+    return {
+      entity: target.id,
+      range: distance(origin, target.position),
+      height: target.position.y - origin.y,
+    };
+  }
   settled() {
     const entity = this.bot?.entity;
     return (

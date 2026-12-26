@@ -13,6 +13,7 @@ export const farmPolicy = z
     duration: z.int().min(1).max(20),
     requireSync: z.boolean(),
     retreat: z.boolean().optional(),
+    phantomWatch: z.boolean().optional(),
   })
   .refine(
     (p) =>
@@ -27,6 +28,31 @@ export const farmStamp = z.strictObject({
   count: z.int().min(1).max(4),
 });
 export type FarmStamp = z.infer<typeof farmStamp>;
+export const farmExit = z.enum([
+  "arrival",
+  "unsafe",
+  "hurt",
+  "environment",
+  "hostile",
+  "hostiles",
+  "phantom",
+  "approaching",
+  "watchLost",
+  "watchTimeout",
+  "noRoute",
+  "interrupted",
+  "targetLost",
+  "additional",
+  "deviation",
+  "corridor",
+  "again",
+]);
+export const watchSample = z.strictObject({
+  since: z.int().positive(),
+  entity: z.int().nonnegative(),
+  phase: z.enum(["watching", "checking", "clear"]),
+});
+export type WatchSample = z.infer<typeof watchSample>;
 export const farmPresence = z.strictObject({
   policy: farmPolicy,
   time: z.int().positive(),
@@ -35,19 +61,8 @@ export const farmPresence = z.strictObject({
   account: z.boolean(),
   blocked: z.boolean(),
   last: farmStamp.optional(),
-  ended: z
-    .enum([
-      "arrival",
-      "unsafe",
-      "noRoute",
-      "interrupted",
-      "targetLost",
-      "additional",
-      "deviation",
-      "corridor",
-      "again",
-    ])
-    .optional(),
+  ended: farmExit.optional(),
+  watch: watchSample.optional(),
   retreat: retreatSample.optional(),
   active: z.uuid().optional(),
 });

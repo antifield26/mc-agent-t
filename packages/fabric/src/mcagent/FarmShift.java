@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.level.GameType;
 
 import static mcagent.OrdersMod.JSON;
@@ -31,6 +32,7 @@ final class FarmShift {
     private ServerPlayer bound;
     private float health;
     private FarmRetreat retreat;
+    private FarmWatch watch;
 
     FarmShift(MinecraftServer server, OrdersMod.Settings config) {
         this.server = server;
@@ -85,6 +87,7 @@ final class FarmShift {
             bound = null;
             ended = null;
             retreat = null;
+            watch = null;
             open = true;
             var reply = status("reserved");
             reply.addProperty("id", a.id().toString());
@@ -107,41 +110,61 @@ final class FarmShift {
         open = false;
         bound = null;
         retreat = null;
+        watch = null;
         // A revoked login must also leave if the client has stopped responding.
         // Never disconnect a replacement connection with the same name.
         if (w != null && server.getPlayerList().getPlayerByName(config.agent()) == w)
             w.connection.disconnect(Component.literal("Farm shift ended"));
     }
-    void tick() {
+    void tick() { tick(null); }
+    private void tick(String watchReady) {
         if (!open) return;
         var w = server.getPlayerList().getPlayerByName(config.agent());
         if (occupied(w)) { end("arrival"); return; }
         long now = System.currentTimeMillis(), nano = System.nanoTime();
         long elapsed = (nano - began) / 1000000L;
         long until = config.farmShift().end(last.stamp());
+        boolean watching = watch != null && !watch.clear();
         if (blocked() || now < started || now >= until || elapsed >= until - started ||
             Math.abs(now - started - elapsed) > 2000 ||
             nano - pulse >= (bound == null ? 15000000000L : 4000000000L) ||
-            bound == null && elapsed >= 30000) { end(null); return; }
-        if (bound != null && (bound != w || !authenticated(w))) { end(null); return; }
+            bound == null && elapsed >= 30000) { end(watching ? "watchLost" : null); return; }
+        if (bound != null && (bound != w || !authenticated(w))) { end(watching ? "watchLost" : null); return; }
         if (!authenticated(w)) return;
         // Before binding, an empty server may still be unpausing. After
         // authentication the normal four-second watchdog always applies.
-        if (bound == null) { bound = w; health = w.getHealth(); pulse = nano; }
-        if (!w.isAlive() || w.getHealth() < 16 || w.getHealth() < health || w.hurtTime > 0 ||
+        boolean login = bound == null;
+        if (login) { bound = w; health = w.getHealth(); pulse = nano; }
+        if (!w.isAlive() || w.getHealth() < health || w.hurtTime > 0) { end("hurt"); return; }
+        if (w.getHealth() < 16 ||
             w.isOnFire() || w.isInLava() || w.isInWater() || w.isPassenger() ||
             w.level() != server.overworld() || w.gameMode() != GameType.SURVIVAL ||
             !PilotActions.inside(server, w.blockPosition())) {
-            end("unsafe"); return;
+            end("environment"); return;
         }
         health = w.getHealth();
+        if (watching) {
+            String cause = watch.interruption(server, w, now, nano, watchReady);
+            if (cause != null) end(cause);
+            return;
+        }
         if (retreat == null || retreat.clear()) {
             var near = server.overworld().getEntities((Entity)null, w.getBoundingBox().inflate(9),
                 e -> e instanceof Enemy && e.isAlive() && e.distanceToSqr(w) <= 81);
             if (near.isEmpty()) return;
-            if (!config.farmShift().allowRetreat() || retreat != null || near.size() != 1 ||
-                !(near.getFirst() instanceof Creeper c) || until - now <= RetreatPath.HOLD) {
-                end(retreat == null ? "unsafe" : "again"); return;
+            if (retreat != null || watch != null) { end("again"); return; }
+            if (near.size() != 1) { end("hostiles"); return; }
+            if (near.getFirst() instanceof Phantom phantom) {
+                if (login && config.farmShift().allowWatch() && until - now > RetreatPath.HOLD)
+                    watch = FarmWatch.begin(w, phantom, now, nano);
+                if (watch == null) { end("phantom"); return; }
+                String cause = watch.interruption(server, w, now, nano, null);
+                if (cause != null) end(cause);
+                return;
+            }
+            if (!(near.getFirst() instanceof Creeper c)) { end("hostile"); return; }
+            if (!config.farmShift().allowRetreat() || until - now <= RetreatPath.HOLD) {
+                end("unsafe"); return;
             }
             retreat = FarmRetreat.begin(server, w, c, now, nano);
             if (retreat == null) { end("noRoute"); return; }
@@ -149,8 +172,15 @@ final class FarmShift {
         String cause = retreat.interruption(server, w, nano, now);
         if (cause != null) end(cause);
     }
-    JsonObject view(ServerPlayer w, String id) {
-        tick();
+    JsonObject view(ServerPlayer w, JsonObject request) {
+        var ticket = request == null ? null : request.get("farm");
+        var ready = request == null ? null : request.get("watchReady");
+        boolean owner = open && ticket != null && ticket.isJsonPrimitive() &&
+            ticket.getAsJsonPrimitive().isString() && last.id().toString().equals(ticket.getAsString());
+        // Only this authenticated presence call can acknowledge this watch.
+        // Keep the number's exact spelling: getAsLong() would truncate fractions.
+        tick(owner && ready != null && ready.isJsonPrimitive() && ready.getAsJsonPrimitive().isNumber()
+            ? ready.getAsString() : null);
         var data = new JsonObject();
         data.add("policy", JSON.toJsonTree(config.farmShift()));
         data.addProperty("time", System.currentTimeMillis());
@@ -160,10 +190,11 @@ final class FarmShift {
         if (last != null) data.add("last", JSON.toJsonTree(last.stamp()));
         if (ended != null) data.addProperty("ended", ended);
         data.addProperty("busy", open);
-        if (open && last.id().toString().equals(id)) {
+        if (open && owner) {
             pulse = System.nanoTime();
-            data.addProperty("active", id);
+            data.addProperty("active", last.id().toString());
             if (retreat != null) data.add("retreat", JSON.toJsonTree(retreat.view()));
+            if (watch != null) data.add("watch", JSON.toJsonTree(watch.view()));
         }
         return data;
     }
@@ -172,6 +203,7 @@ final class FarmShift {
         tick();
         return open && !blocked() && w != null && bound == w && last.id().toString().equals(id) &&
             (retreat == null || retreat.allows(issuedAt)) &&
+            (watch == null || watch.allows(issuedAt)) &&
             issuedAt >= started && issuedAt < config.farmShift().end(last.stamp());
     }
 }

@@ -143,13 +143,18 @@ test("only an explicit bounded schedule with all prerequisites can opt in", () =
     { retreat: "true" },
     { retreat: null },
     { retreat: { enabled: true } },
+    { phantomWatch: 1 },
+    { phantomWatch: "true" },
+    { phantomWatch: null },
   ])
     expect(farmPolicy.safeParse({ ...policy, ...change }).success).toBe(false);
 });
 
 function fixture(
   db = new Store(":memory:"),
-  schedule: (typeof policy & { retreat?: boolean }) | undefined = policy,
+  schedule:
+    | (typeof policy & { retreat?: boolean; phantomWatch?: boolean })
+    | undefined = policy,
 ) {
   const a = new MockAdapter();
   const s = new Scheduler(
@@ -564,6 +569,14 @@ test.each(Object.entries(halt))(
 test.each([
   ["arrival", "玩家"],
   ["unsafe", "安全"],
+  ["hurt", "受伤"],
+  ["environment", "环境"],
+  ["phantom", "幻翼"],
+  ["approaching", "接近"],
+  ["watchTimeout", "超时"],
+  ["watchLost", "无法持续"],
+  ["hostile", "敌对生物"],
+  ["hostiles", "多个"],
   ["noRoute", "短撤条件"],
   ["interrupted", "观察中断"],
   ["targetLost", "原先的普通苦力怕"],
@@ -589,6 +602,7 @@ test.each([
       f.farm.last.start = start;
       await tick(1000);
       expect(f.s.farm.view().last?.reason).toContain(expected);
+      expect(f.s.farm.view().last?.exit).toBe(ended);
       expect(f.login).toHaveBeenCalledTimes(1);
       expect(f.s.farm.exclusive).toBe(false);
     } finally {
@@ -1499,3 +1513,253 @@ test.each([
     }
   },
 );
+
+test.each(["occupied ripe crop", "no second shore", "table obstructed"])(
+  "a reachable growing crop keeps the original shift open despite %s",
+  async (block) => {
+    const f = fixture(new Store(":memory:"), { ...policy, duration: 1 });
+    try {
+      f.bed();
+      if (block === "occupied ripe crop") {
+        f.a.set(at(10), "wheat");
+        f.a.set(at(10, 0, 63), "farmland");
+        f.garden.plots.push({
+          ...f.garden.plots[0],
+          at: at(10),
+          id: randomUUID(),
+          slot: 2,
+          age: 7,
+          condition: "occupied",
+        });
+      } else {
+        Object.assign(f.grain, { seeds: 1, hoe: 1, slots: 34 });
+        Object.assign(f.a.world.inventory, { wheat_seeds: 1, wooden_hoe: 1 });
+        f.stock.room = 34 * 64;
+        if (block === "no second shore") f.s.adapter.gardenSources = () => [];
+        else f.a.set(table, "air");
+      }
+      const skills = vi.spyOn(f.a, "act");
+      f.s.start();
+      await tick(43000);
+      expect(f.s.farm.view().active).toBe(true);
+      expect(f.s.farm.view().last?.reason).toContain("成熟");
+      expect(f.s.session.allowed()).toBe(false);
+      await tick(19000);
+      expect(f.a.world.online).toBe(false);
+      expect(f.login).toHaveBeenCalledTimes(1);
+      expect(f.actions).toEqual([]);
+      expect(f.db.ledger.pending()).toEqual([]);
+      expect(skills).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+function watchFixture(enabled = true) {
+  const f = fixture(undefined, {
+    ...policy,
+    retreat: true,
+    phantomWatch: enabled,
+  });
+  const sight = { entity: 81, range: 8.5, height: 6 };
+  const plan: NonNullable<typeof f.farm.watch> = {
+    entity: 81,
+    since: start,
+    phase: "watching",
+  };
+  f.s.adapter.phantomSight = () => sight;
+  f.farm.watch = plan;
+  return { ...f, sight, plan };
+}
+
+test("wait for both clocks, then repeat the farm checks before dispatch", async () => {
+  const f = watchFixture();
+  try {
+    f.s.start();
+    await tick(2500);
+    expect(f.s.farm.view().last?.watch).toEqual({
+      since: start,
+      status: "watching",
+    });
+    expect(f.s.farm.accepts(f.sample)).toBe(false);
+    f.sight.range = 12;
+    f.plan.phase = "checking";
+    await tick();
+    f.plan.phase = "clear";
+    await tick(3999);
+    expect(f.s.farm.view().last?.watch?.status).toBe("checking");
+    expect(f.actions).toEqual([]);
+    await tick(1);
+    expect(f.s.farm.view().last?.watch?.status).toBe("clear");
+    expect(f.actions).toEqual([]);
+    await tick();
+    expect(f.actions.map((a) => a.action)).toEqual(["seed"]);
+    expect(f.s.farm.view().last?.steps).toBe(1);
+    expect(JSON.stringify(f.s.farm.view())).not.toContain("entity");
+    expect(f.login).toHaveBeenCalledTimes(1);
+  } finally {
+    await f.close();
+  }
+});
+
+type WatchScene = ReturnType<typeof watchFixture>;
+const watchInterruptions: Record<string, (f: WatchScene) => void> = {
+  "target replaced": (f) => f.sight.entity++,
+  "server changes target": (f) => f.plan.entity++,
+  "different start": (f) => f.plan.since++,
+  "target lost": (f) => delete f.s.adapter.phantomSight,
+  "target closes": (f) => (f.sight.range -= 0.01),
+  "target descends": (f) => (f.sight.height = 4.99),
+  "beyond tracking range": (f) => (f.sight.range = 32.01),
+  "player displaced": (f) => (f.a.world.at = at(1)),
+  hurt: (f) => f.a.world.health--,
+  hunger: (f) => (f.a.world.food = 13),
+  environment: (f) => (f.a.world.danger = true),
+  revoked: (f) => delete f.farm.watch,
+  "unexpected clear": (f) => (f.plan.phase = "clear"),
+  "second response": (f) =>
+    (f.farm.retreat = {
+      since: start,
+      entity: 2,
+      path: [at(0), at(1)],
+      mob: at(-8),
+      origin: at(-8),
+      phase: "moving",
+      index: 0,
+    }),
+  "player joins": (f) => (f.farm.occupied = true),
+  mismatch: (f) => (f.farm.policy.phantomWatch = false),
+  "no inventory": (f) => delete f.sample.garden,
+  unavailable: (f) => (f.effect.offline = true),
+  "operator pause": (f) => f.s.farm.pause(true),
+};
+test.each(Object.entries(watchInterruptions))(
+  "watch ends without work after %s",
+  async (_, interrupt) => {
+    const f = watchFixture();
+    try {
+      f.s.start();
+      await tick(2600);
+      expect(f.s.farm.view().last?.watch?.status).toBe("watching");
+      interrupt(f);
+      await tick(3500);
+      expect(f.s.farm.view().last).toMatchObject({
+        steps: 0,
+        watch: { status: "stopped" },
+      });
+      expect(f.actions).toEqual([]);
+      expect(f.login).toHaveBeenCalledTimes(1);
+      expect(f.s.farm.exclusive).toBe(false);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test.each([
+  "disabled",
+  "timeout",
+  "too late",
+  "no server confirmation",
+  "still checking",
+  "no first sight",
+  "changed before first sight",
+])("a phantom cannot grant a new attempt: %s", async (mode) => {
+  const f = watchFixture(mode !== "disabled");
+  try {
+    if (mode === "too late") {
+      delete f.farm.watch;
+      f.bed();
+    }
+    if (mode.includes("first sight")) delete f.s.adapter.phantomSight;
+    f.s.start();
+    await tick(2600);
+    if (mode === "too late") f.farm.watch = f.plan;
+    if (mode === "changed before first sight") {
+      f.plan.entity++;
+      f.sight.entity++;
+      f.s.adapter.phantomSight = () => f.sight;
+    }
+    if (mode === "no server confirmation") f.sight.range = 13;
+    if (mode === "still checking") {
+      f.sight.range = 13;
+      f.plan.phase = "checking";
+    }
+    await tick(16000);
+    expect(f.s.farm.exclusive).toBe(false);
+    expect(f.s.farm.view().last?.steps).toBe(0);
+    expect(f.actions).toEqual([]);
+    expect(f.login).toHaveBeenCalledTimes(1);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(["count", "pause", "clock", "policy"])(
+  "late server exit cannot overwrite a mismatched or protected report: %s",
+  async (mode) => {
+    const f = fixture();
+    try {
+      f.bed();
+      f.s.start();
+      await tick(2800);
+      if (mode === "pause") f.s.farm.pause(true);
+      else f.a.close();
+      const reason = f.s.farm.view().last!.reason;
+      f.farm.busy = false;
+      delete f.farm.active;
+      f.farm.ended = "phantom";
+      if (mode === "count") f.farm.last!.count = 2;
+      if (mode === "clock") f.effect.skew = 5000;
+      if (mode === "policy") f.farm.policy.phantomWatch = true;
+      await tick(2000);
+      expect(f.s.farm.view().last?.reason).toBe(reason);
+      expect(f.s.farm.view().last?.exit).toBeUndefined();
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("a refused start spends only the local attempt and the next exit matches the actual server count", async () => {
+  const f = fixture();
+  try {
+    f.bed();
+    f.effect.refuse = true;
+    f.s.start();
+    await tick(2600);
+    expect(f.login).not.toHaveBeenCalled();
+    f.effect.refuse = false;
+    vi.setSystemTime(start + 4 * 3600000 - 2000);
+    await tick(2700);
+    expect(f.s.farm.view().last).toMatchObject({ count: 2, serverCount: 1 });
+    f.a.close();
+    f.farm.busy = false;
+    delete f.farm.active;
+    f.farm.ended = "phantom";
+    await tick();
+    expect(f.s.farm.view().last?.exit).toBe("phantom");
+    expect(f.s.farm.view().recent.map((r) => r.start)).toEqual([start]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a watch disconnected by its deadline keeps the local timeout when the server reports the lost connection", async () => {
+  const f = watchFixture();
+  try {
+    f.s.start();
+    await tick(17100);
+    f.farm.busy = false;
+    delete f.farm.active;
+    f.farm.ended = "watchLost";
+    await tick();
+    expect(f.s.farm.view().last).toMatchObject({
+      exit: "watchLost",
+      reason: expect.stringContaining("超时"),
+    });
+  } finally {
+    await f.close();
+  }
+});

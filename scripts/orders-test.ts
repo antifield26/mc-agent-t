@@ -4,6 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomBytes, randomUUID } from "node:crypto";
 import { FixturePorts } from "./fixture-ports.ts";
+import { fixtureUpgrade } from "./fixture-upgrade.ts";
 import {
   copyFile,
   cp,
@@ -44,11 +45,12 @@ import {
   runCooperationUpgrade,
 } from "./cooperation-test.ts";
 
+const upgrade = fixtureUpgrade(process.argv.slice(2));
 const dir = await mkdtemp(resolve("data/fabric/fixture-"));
 const camp = process.argv.includes("--camp");
 const wheat = process.argv.includes("--wheat");
 const farm = wheat && process.argv.includes("--farm");
-const mixed = process.argv.includes("--garden-upgrade");
+const mixed = upgrade?.kind === "garden";
 const garden = mixed || wheat || process.argv.includes("--garden");
 const handoff = garden || process.argv.includes("--handoff");
 const foraging = process.argv.includes("--foraging");
@@ -80,29 +82,15 @@ const duty = dutyReconnect || process.argv.includes("--duty");
 const stationEdge = process.argv.includes("--station-edge");
 const dynamic = process.argv.includes("--session");
 const routeMemory = process.argv.includes("--route-memory");
-const upgradeV7 = process.argv.includes("--upgrade-v070");
-const upgradeV8 = process.argv.includes("--upgrade-v080");
-const cooperativeUpgrade = (
-  [
-    { version: "0.19.0", revision: 12 },
-    { version: "0.18.0", revision: 12 },
-    { version: "0.17.0", revision: 12 },
-    { version: "0.16.0", revision: 12 },
-    { version: "0.15.0", revision: 12 },
-    { version: "0.14.0", revision: 12 },
-    { version: "0.13.0", revision: 12 },
-    { version: "0.12.0", revision: 12 },
-    { version: "0.11.1", revision: 11 },
-    { version: "0.11.0", revision: 11 },
-    { version: "0.10.1", revision: 10 },
-    { version: "0.9.1", revision: 9 },
-  ] as const
-).find(({ version }) =>
-  process.argv.includes("--upgrade-v" + version.replaceAll(".", "")),
-);
-const upgradeV6 = process.argv.includes("--upgrade-v060");
-const upgradeV5 = process.argv.includes("--upgrade-v050");
-const upgradePatrol = upgradeV5 || upgradeV6 || upgradeV7 || upgradeV8;
+const legacyVersion = upgrade?.version;
+const cooperativeUpgrade =
+  upgrade?.kind === "cooperation" ? upgrade : undefined;
+const upgradeV8 = legacyVersion === "0.8.0";
+const upgradeV7 = legacyVersion === "0.7.0";
+const upgradeV6 = legacyVersion === "0.6.0";
+const upgradePatrol = upgrade?.kind === "patrol";
+const upgradeShelter = upgrade?.kind === "shelter";
+const upgradeRestock = upgradeShelter || upgrade?.kind === "restock";
 const realModel =
   (cooperation ||
     handoff ||
@@ -124,38 +112,15 @@ if (realModel && (!modelKey || !modelId))
     "--real-model requires DEEPSEEK_API_KEY and DEEPSEEK_MODEL in the process environment",
   );
 if (shelter || patrol) await writeFile(stopAfterBlock, "armed\n");
-const upgradeShelter = process.argv.includes("--upgrade-v040");
-const upgradeRestock =
-  upgradeShelter || process.argv.includes("--upgrade-v030");
-const upgrade =
-  mixed ||
-  !!cooperativeUpgrade ||
-  upgradePatrol ||
-  upgradeRestock ||
-  process.argv.includes("--upgrade");
 const currentRoot = resolve(".");
-const legacyVersion = mixed
-  ? "0.17.0"
-  : (cooperativeUpgrade?.version ??
-    (upgradeV8
-      ? "0.8.0"
-      : upgradeV7
-        ? "0.7.0"
-        : upgradeV6
-          ? "0.6.0"
-          : upgradeV5
-            ? "0.5.0"
-            : upgradeShelter
-              ? "0.4.0"
-              : upgradeRestock
-                ? "0.3.0"
-                : "0.2.0"));
 const currentVersion = JSON.parse(await readFile("package.json", "utf8"))
   .version as string;
-const legacyJar = resolve(
-  process.env["MC_V" + legacyVersion.replaceAll(".", "") + "_FABRIC_JAR"] ??
-    `artifacts/mc-agent-orders-${legacyVersion}.jar`,
-);
+const legacyJar = legacyVersion
+  ? resolve(
+      process.env["MC_V" + legacyVersion.replaceAll(".", "") + "_FABRIC_JAR"] ??
+        `artifacts/mc-agent-orders-${legacyVersion}.jar`,
+    )
+  : undefined;
 const legacyRoot = join(dir, "legacy-agent");
 let agentRoot = currentRoot;
 let fixture = dir;
@@ -250,7 +215,7 @@ function startFabric(location: string, jar?: string) {
     });
   return process;
 }
-let server = startFabric(dir, upgrade ? legacyJar : undefined);
+let server = startFabric(dir, legacyJar);
 let end = once(server, "exit");
 const command = (line: string) => server.stdin.write(line + "\n");
 async function until(predicate: () => boolean, label: string, ms = 30000) {

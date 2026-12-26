@@ -230,6 +230,100 @@ test("select a sequence from observations, without creating a plot before sowing
   }
 });
 
+test("a growing bed waits behind a usable harvest or second sowing", async () => {
+  const f = fixture();
+  try {
+    const young = f.plot();
+    young.age = 6;
+    f.carry({ hoe: 1, seeds: 1, slots: 32 });
+    expect(f.plan()?.action).toBe("sow");
+    expect(f.s.garden.waitingForGrowth).toBe(false);
+    const mature = f.plot(10);
+    expect(f.plan()).toMatchObject({ action: "reap", id: mature.id });
+    expect(f.s.garden.waitingForGrowth).toBe(false);
+    mature.condition = "occupied";
+    expect(f.plan()).toBeUndefined();
+    expect(f.s.garden.waitingForGrowth).toBe(true);
+    young.age = 7;
+    expect(f.plan()).toMatchObject({ action: "reap", id: young.id });
+    expect(f.s.garden.waitingForGrowth).toBe(false);
+    expect(f.db.ledger.pending()).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a shore scan cooldown rechecks the existing crop and never delays harvest", async () => {
+  const f = fixture();
+  try {
+    const young = f.plot();
+    young.age = 0;
+    f.carry({ hoe: 1, seeds: 1, slots: 32 });
+    f.s.adapter.gardenSources = () => [];
+    expect(f.plan()).toBeUndefined();
+    expect(f.s.garden.waitingForGrowth).toBe(true);
+    young.condition = "dry";
+    expect(f.plan()).toBeUndefined();
+    expect(f.s.garden.waitingForGrowth).toBe(false);
+    young.condition = "clear";
+    expect(f.plan()).toBeUndefined();
+    expect(f.s.garden.waitingForGrowth).toBe(true);
+    young.age = 7;
+    expect(f.plan()).toMatchObject({ action: "reap", id: young.id });
+    expect(f.s.garden.waitingForGrowth).toBe(false);
+  } finally {
+    await f.close();
+  }
+});
+
+const noGrowthWait: Record<string, (f: Scene) => void> = {
+  "insufficient space": (f) => f.carry({ slots: 1 }),
+  "daily quota": (f) => (f.g.used = f.g.today = f.g.limits!.daily),
+  "total quota": (f) => (f.g.used = f.g.limits!.total),
+  "wrong scope": (f) => (f.db.ledger.scope = "other"),
+  "unverified stock": (f) => (f.g.grainMismatch = true),
+  "unavailable crop": (f) => (f.g.plots[0].condition = "occupied"),
+  "unknown age": (f) => (f.g.plots[0].age = -1),
+  "changed crop": (f) => f.a.set(p(9), "air"),
+  "unsafe target": (f) => (f.a.world.hostiles = [p(18, 9)]),
+  "blocked access": (f) => {
+    for (const at of [p(8), p(10), p(9, 1), p(9, -1)]) f.a.set(at, "stone");
+  },
+  "disabled harvesting": (f) => f.db.set("disabled", ["collectBlock"]),
+  "disabled replanting": (f) => f.db.set("disabled", ["placeBlock"]),
+  "disabled travel": (f) => f.db.set("disabled", ["moveTo"]),
+  "disabled crafting": (f) => f.db.set("disabled", ["craftItem"]),
+};
+test.each(Object.entries(noGrowthWait))(
+  "waiting for ripening is revoked on %s",
+  async (_, change) => {
+    const f = fixture();
+    try {
+      f.plot().age = 4;
+      expect(f.plan()).toBeUndefined();
+      expect(f.s.garden.waitingForGrowth).toBe(true);
+      change(f);
+      expect(f.plan()).toBeUndefined();
+      expect(f.s.garden.waitingForGrowth).toBe(false);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("an ongoing trip cannot gain time by waiting for a crop", async () => {
+  const f = fixture();
+  try {
+    f.plot().age = 4;
+    for (const spent of [1, 48, 49]) {
+      expect(f.plan(spent)).toBeUndefined();
+      expect(f.s.garden.waitingForGrowth).toBe(false);
+    }
+  } finally {
+    await f.close();
+  }
+});
+
 const singlePad = {
   buildZone: { ...zone, min: p(7, -2), max: p(11, 2, 66) },
   supplyZone: zone,

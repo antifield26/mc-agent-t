@@ -18,7 +18,7 @@ SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "backup-production.sh"
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "production uses Linux systemd")
 class BackupGuards(unittest.TestCase):
-    def run_backup(self, scenario):
+    def run_backup(self, scenario, *, farm_record=None, farm_options=None):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)
             root = home / ".local/share/mc-agent-t"
@@ -79,6 +79,10 @@ class BackupGuards(unittest.TestCase):
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
                         '["camp.farm","fixture","worker"]', '{"last":{"start":1800000000000}}'))
+                if farm_record is not None:
+                    db.execute("create table settings (key text primary key, json text not null)")
+                    db.execute("insert into settings values (?,?)", (
+                        '["camp.farm","fixture","worker"]', json.dumps(farm_record)))
                 if scenario == "ration":
                     db.execute("create table settings (key text primary key, json text not null)")
                     db.execute("insert into settings values (?,?)", (
@@ -103,9 +107,12 @@ class BackupGuards(unittest.TestCase):
             journals.mkdir(exist_ok=True)
             if scenario == "fabric farm":
                 (journals / "farm-shift.json").write_text('{"stamp":{"count":5,"start":1800000000000}}')
-            if scenario in ("fabric farm flag", "fabric farm slot", "fabric farm id", "complete", "complete retreat"):
+            if farm_options is not None or scenario in (
+                    "fabric farm flag", "fabric farm slot", "fabric farm id", "complete", "complete retreat"):
                 policy = {"hours": [9, 13], "minute": 15, "duration": 20, "requireSync": True}
-                if scenario != "complete":
+                if farm_options is not None:
+                    policy.update(farm_options)
+                elif scenario != "complete":
                     policy["retreat"] = "true" if scenario == "fabric farm flag" else True
                 stamp = {"count": 1, "start": 1800062100000 + (60000 if scenario == "fabric farm slot" else 0)}
                 marker = {"id": "a52037b1-c152-4438-8b1d-abbcd744cc21", "world": "fixture",
@@ -204,7 +211,8 @@ fi""",
             self.assertIn("systemctl --user stop mc-agent-t", calls)
             self.assertEqual("execute unless entity @a run stop" in calls, scenario not in (
                 "unconfirmed", "ration", "handoff", "garden", "orphan hold", "pending restock",
-                "unfinished farm", "interrupted retreat", "contradictory retreat", "wrong window retreat"))
+                "unfinished farm", "interrupted retreat", "contradictory retreat", "wrong window retreat",
+                "invalid watch"))
             if scenario in ("complete", "complete retreat"):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("systemctl --user start mc-agent-t", calls)
@@ -217,7 +225,8 @@ fi""",
             self.assertIn("systemctl --user start mc-agent-t", calls)
             if scenario in ("late login", "unconfirmed", "ration", "handoff", "garden"):
                 self.assertNotIn("tar -czf", calls)
-            if scenario in ("unfinished farm", "interrupted retreat", "contradictory retreat", "wrong window retreat"):
+            if scenario in ("unfinished farm", "interrupted retreat", "contradictory retreat",
+                            "wrong window retreat", "invalid watch"):
                 self.assertIn("unsettled farm shift", result.stderr)
             if scenario == "garden":
                 self.assertIn("unsettled garden action", result.stderr)
@@ -263,6 +272,50 @@ fi""",
         for case in ("fabric farm flag", "fabric farm slot", "fabric farm id"):
             with self.subTest(case=case):
                 self.run_backup(case)
+
+    def test_watch_fields_are_strict_before_services_stop(self):
+        for options in ({"phantomWatch": "true"}, {"phantomWatch": None},
+                        {"phantomWatch": 1}, {"phantomWatch": True, "retreat": 1},
+                        {"phantomWatch": False, "other": True}):
+            with self.subTest(options=options):
+                self.run_backup("fabric farm options", farm_options=options)
+
+    @staticmethod
+    def watch_record(hours_ago=0, status="stopped"):
+        start = 1800062100000 - hours_ago * 3600000
+        return {"start": start, "count": 2, "serverCount": 1, "until": start + 1200000,
+                "finished": start + 12000, "steps": 0, "meals": 0, "cleared": 0, "planted": 0,
+                "harvested": 0, "bread": 0, "reason": "done", "exit": "watchLost" if status == "stopped" else "again",
+                "watch": {"since": start + 100, "status": status}}
+
+    def test_finished_observations_and_older_history_are_recoverable(self):
+        for options in ({"phantomWatch": True}, {"phantomWatch": False, "retreat": True},
+                        {"phantomWatch": True, "retreat": True}):
+            with self.subTest(options=options):
+                state = {"paused": False, "last": self.watch_record(),
+                         "recent": [self.watch_record(4, "clear"), self.watch_record(16),
+                                    self.watch_record(20)]}
+                self.run_backup("complete", farm_record=state, farm_options=options)
+
+    def test_bad_watch_cancels_shutdown_before_stopping_game(self):
+        last = self.watch_record()
+        watch = last["watch"]
+        for change in ({"watch": {**watch, "status": "watching"}}, {"watch": {**watch, "status": "checking"}},
+                       {"watch": {**watch, "entity": 42}}, {"watch": {**watch, "since": last["start"] - 1}},
+                       {"watch": {**watch, "since": last["until"]}}, {"watch": None}, {"finished": True},
+                       {"serverCount": 0}, {"serverCount": 5}, {"serverCount": True}, {"exit": "unknown"},
+                       {"retreat": {**watch, "moved": 0}}):
+            with self.subTest(change=change):
+                self.run_backup("invalid watch", farm_record={"paused": False, "last": {**last, **change}})
+
+    def test_damaged_farm_history_cancels_shutdown(self):
+        last = self.watch_record()
+        older = self.watch_record(4)
+        for recent in ([last], [older, older], [self.watch_record(16), older],
+                       [self.watch_record(4, "checking")], [{**older, "finished": None}],
+                       [self.watch_record(h) for h in (4, 16, 20, 24)], None):
+            with self.subTest(recent=recent):
+                self.run_backup("invalid watch", farm_record={"paused": False, "last": last, "recent": recent})
 
     def test_unfinished_farm_report(self):
         self.run_backup("unfinished farm")

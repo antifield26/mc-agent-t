@@ -262,7 +262,9 @@ export class GameSession {
         await bridge(
           this.cfg,
           "presence",
-          this.farm?.token ? { farm: this.farm.token } : {},
+          this.farm?.token
+            ? { farm: this.farm.token, watchReady: this.farm.watchReady() }
+            : {},
           signal,
         ),
       );

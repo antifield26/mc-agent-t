@@ -116,7 +116,20 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 - 双端最近一次尝试吻合、时钟及观察有效时，`unrecorded` 可标出按当前时间表最近一个已结束但没有尝试或跳过记录的窗口起点。它不写账、不归因，也不触发重试。
 - `last` 记录最近的尝试。含 `start`、当日尝试序号 `count`、最晚结束 `until`、实际结束 `finished`、步数 `steps`、进食 `meals`、清障 `cleared`、播种 `planted`、收麦 `harvested`、面包 `bread` 和 `reason`。补查成功时 `recovered` 给出补查回执数。进行中的短撤在派发每步前记录，其余步数在进食、凭证结算或收工时落盘。
 - `policy.retreat` 为真仅表示本端允许尝试。实际开始后可见 `last.retreat`，含首次警报时间 `since`、双端已核实格数 `moved` 和 `status`。状态依次为 `moving`、`checking`、`clear`，中途退出为 `stopped`。复查通过后仍看 `last.reason` 和实际成果。路线与生物位置不会写入这份报告。
+- `policy.phantomWatch` 控制登录时原地观察幻翼。实际开始后，`last.watch` 只含开始时间 `since` 和 `status`。观察中为 `watching`，复查中为 `checking`，通过为 `clear`，中断为 `stopped`。同次尝试最多出现 `watch` 和 `retreat` 中的一项。复查通过不保证有收成。
+- `last.count` 为本地当日尝试序号。若此前预约未送达或被拒，`last.serverCount` 记录这次提交给服务端的不同序号。补记收工原因时，须核对时间表、时段和对应的服务端序号。服务端只确认失去连接时，仍保留客户端先观测到的超时、接近或受伤原因。
+- `last.exit` 是与本次尝试匹配的服务端收工原因。断线时可能晚于 `finished` 出现。无匹配证据时省略，保留本地 `reason`。完整取值见[协议定义](../../packages/engine/cognition/farm-time.ts)。
+- `recent` 按开始时间从新到旧列出最多三次更早且已结束的尝试，字段同 `last`。跳过的时段单列在 `skipped`。私信和管理页的 `summary` 可提示连续安全收工次数及最近一次收麦或做面包的记录。
 - `session.state=farming` 表示控制权仅用于空服农务，即使 `world.online=true` 也不会开放普通任务。认证人数只计算真实玩家。没有即时强制上线接口。
+
+| `exit` 取值 | 含义 |
+| --- | --- |
+| `arrival` | 有玩家进入 |
+| `hurt`、`environment`、`unsafe` | 分别为受伤或生命异常、身体或环境不安全、其他安全条件不满足 |
+| `hostile`、`hostiles`、`phantom` | 其他敌对生物、多只敌对生物、幻翼不符合观察条件 |
+| `approaching`、`watchLost`、`watchTimeout` | 幻翼靠近或飞低、观察中断、观察超时 |
+| `noRoute`、`interrupted`、`targetLost`、`deviation`、`corridor` | 短撤条件不足、观察中断或超时、无法确认原目标、落点或距离异常、退路受阻 |
+| `additional`、`again` | 避险期间出现其他敌怪、避险后再次遇险 |
 
 ## 补给与交接
 

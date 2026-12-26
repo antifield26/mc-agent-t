@@ -218,6 +218,8 @@ export interface MinecraftAdapter {
   settled?(): boolean;
   // Live network entity identity for solo withdrawal only. Never persist it as a landmark.
   tracksCreeper?(id: number, at: Pos): boolean;
+  phantomSight?():
+    { entity: number; range: number; height: number } | undefined;
   reconcileInventory?(): void;
   snapshot(): World;
   blockAt(at: Pos): string | null;

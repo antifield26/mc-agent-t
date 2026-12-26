@@ -19,6 +19,49 @@ import { Store } from "../../packages/engine/memory/store.ts";
 import { createApi } from "../../apps/server/api.ts";
 import { fixtureEnv } from "../../scripts/fixture-env.ts";
 import { FixturePorts } from "../../scripts/fixture-ports.ts";
+import { fixtureUpgrade } from "../../scripts/fixture-upgrade.ts";
+
+test("published upgrade commands select their own paired release", () => {
+  const scripts: Record<string, string> = JSON.parse(
+    readFileSync("package.json", "utf8"),
+  ).scripts;
+  const select = (name: string) => {
+    const [runtime, script, ...args] = scripts["e2e:" + name].split(" ");
+    expect([runtime, script]).toEqual(["node", "scripts/orders-test.ts"]);
+    return fixtureUpgrade(args);
+  };
+  expect(select("upgrade-v0200")).toEqual({
+    version: "0.20.0",
+    kind: "cooperation",
+    revision: 12,
+  });
+  expect(select("upgrade")).toEqual({ version: "0.2.0", kind: "orders" });
+  expect(select("garden-upgrade")).toEqual({
+    version: "0.17.0",
+    kind: "garden",
+  });
+  for (const name of Object.keys(scripts)) {
+    if (!name.startsWith("e2e:upgrade-v")) continue;
+    const target = select(name.slice(4));
+    expect("e2e:upgrade-v" + target?.version.replaceAll(".", "")).toBe(name);
+  }
+  expect(fixtureUpgrade([])).toBeUndefined();
+  expect(fixtureUpgrade(["--wheat", "--farm"])).toBeUndefined();
+});
+
+test("unknown and conflicting upgrade selectors cannot run a different scenario", () => {
+  for (const flag of ["--upgrade-v", "--upgrade-v9999", "--upgrade-v0200x"])
+    expect(() => fixtureUpgrade([flag])).toThrow("Unknown upgrade fixture");
+  for (const other of [
+    "--upgrade",
+    "--upgrade-v0190",
+    "--garden-upgrade",
+    "--camp",
+  ])
+    expect(() => fixtureUpgrade([other, "--upgrade-v0200"])).toThrow(
+      "one upgrade fixture",
+    );
+});
 
 test("isolated processes inherit tooling without parent credentials or production policies", () => {
   expect(

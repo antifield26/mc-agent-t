@@ -1,6 +1,6 @@
 {
   "name": "mc-agent-t",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Minecraft Java Edition agent runtime and operator console",
   "license": "MIT",
   "repository": "github:antifield26/mc-agent-t",
@@ -45,6 +45,7 @@
     "e2e:garden-care": "node --env-file-if-exists=.env scripts/orders-test.ts --garden --garden-care --real-model",
     "e2e:garden-upgrade": "node scripts/orders-test.ts --garden-upgrade",
     "e2e:farm": "node scripts/orders-test.ts --wheat --farm",
+    "e2e:farm-watch": "node scripts/orders-test.ts --wheat --farm --watch",
     "e2e:farm-retreat": "node scripts/orders-test.ts --wheat --farm --retreat",
     "e2e:farm-join": "node scripts/orders-test.ts --wheat --farm --join",
     "e2e:farm-deadline": "node scripts/orders-test.ts --wheat --farm --deadline",
@@ -65,6 +66,7 @@
     "e2e:camp-cursor": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --cursor-drift --real-model",
     "e2e:camp-tool": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --gather --tool-drift --real-model",
     "e2e:camp-occupied": "node --env-file-if-exists=.env scripts/orders-test.ts --camp --occupied --real-model",
+    "e2e:upgrade-v0200": "node scripts/orders-test.ts --upgrade-v0200",
     "e2e:upgrade-v0190": "node scripts/orders-test.ts --upgrade-v0190",
     "e2e:upgrade-v0180": "node scripts/orders-test.ts --upgrade-v0180",
     "e2e:upgrade-v0170": "node scripts/orders-test.ts --upgrade-v0170",
