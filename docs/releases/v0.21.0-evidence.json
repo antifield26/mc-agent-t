@@ -1,0 +1,547 @@
+{
+  "version": "0.21.0",
+  "candidate": "e24c3937f24188ed664ea40a44dc3cc4de09a911",
+  "manifestSha256": "c756a1fe43bb134fb79cc43eb8746e1b9bf5a3a23cb0aa8499ee38d56f0e1c86",
+  "platform": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25
+  },
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.21.0.tar.gz",
+      "sha256": "dedbda8a8e5088321455f76377e70a3c1625c4e5a47244a6512d9490f88b0a7c"
+    },
+    {
+      "file": "mc-agent-orders-0.21.0.jar",
+      "sha256": "026d5b42acf84996660111d6ba5333572398969c8400973a5dfbd739fbf7af78"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "node": "v26.15.1",
+      "testFiles": 36,
+      "unitPassed": 1032,
+      "opsPassed": 5,
+      "opsSkipped": 35
+    },
+    "linuxArm64": {
+      "node": "v26.14.0",
+      "unitPassed": 1032,
+      "opsPassed": 40
+    },
+    "javaOfflineSuites": 6,
+    "javaTypescriptScheduleComparisons": 93708,
+    "javaTerrainComparisons": 6000,
+    "typescriptScenarios": [
+      {
+        "seed": 130014,
+        "cases": 6000,
+        "fullyEscaped": 2344,
+        "partialOnly": 2752,
+        "noExit": 904,
+        "knownFirst": 2447,
+        "hotOrigin": 1096,
+        "secondThreat": 1988
+      },
+      {
+        "seed": 150014,
+        "samples": 3000,
+        "reachable": 2048,
+        "reused": 1068,
+        "detours": 697
+      },
+      {
+        "seed": 160017,
+        "samples": 4000,
+        "reachable": 689,
+        "visits": 301,
+        "detours": 420
+      },
+      {
+        "seed": 170019,
+        "resources": 11,
+        "transitions": 6000,
+        "denied": 1900,
+        "rolledBack": 257,
+        "settled": 1286,
+        "withPriorDayHolds": 927
+      }
+    ],
+    "archive": {
+      "files": 278,
+      "bytes": 2935151,
+      "commit": "e24c3937f24188ed664ea40a44dc3cc4de09a911",
+      "identical": 5
+    }
+  },
+  "isolatedFabric": {
+    "windows": {
+      "passed": 57,
+      "scenarios": [
+        "watch-resume",
+        "watch-timeout",
+        "watch-closing",
+        "watch-lost",
+        "watch-low",
+        "watch-near",
+        "watch-two",
+        "watch-join",
+        "watch-disabled",
+        "watch-late",
+        "watch-hurt",
+        "watch-additional",
+        "watch-return",
+        "upgrade-v0200",
+        "farm-retreat",
+        "farm",
+        "farm-danger",
+        "farm-deadline",
+        "farm-loss",
+        "farm-join",
+        "farm-logout",
+        "farm-watchdog",
+        "wheat",
+        "wheat-duty",
+        "garden-upgrade",
+        "retreat-closing",
+        "retreat-further",
+        "retreat-second",
+        "retreat-two",
+        "retreat-near",
+        "retreat-blocked",
+        "retreat-join",
+        "retreat-lost",
+        "retreat-hurt",
+        "retreat-blast",
+        "retreat-obstacle",
+        "retreat-pickup",
+        "retreat-powered",
+        "retreat-lit",
+        "limits",
+        "garden",
+        "restock",
+        "survival",
+        "upgrade-v0190",
+        "station-edge",
+        "garden-care",
+        "foraging",
+        "food-choice",
+        "handoff",
+        "session",
+        "upgrade-v0180",
+        "upgrade-v0170",
+        "route-memory",
+        "orders",
+        "duty-reconnect",
+        "protected-survival",
+        "refill"
+      ],
+      "watch": {
+        "resume": {
+          "exit": "again",
+          "watch": "clear",
+          "steps": 6,
+          "seedReceipts": 1,
+          "safeMs": 4101,
+          "msToClear": 6401
+        },
+        "timeout": {
+          "exit": "watchLost",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 15004
+        },
+        "closing": {
+          "exit": "approaching",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 2093
+        },
+        "lost": {
+          "exit": "watchLost",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 2209
+        },
+        "low": {
+          "exit": "phantom",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "near": {
+          "exit": "phantom",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "two": {
+          "exit": "hostiles",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "join": {
+          "exit": "arrival",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 1780
+        },
+        "disabled": {
+          "exit": "phantom",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "late": {
+          "exit": "phantom",
+          "watch": null,
+          "steps": 6,
+          "seedReceipts": 1
+        },
+        "hurt": {
+          "exit": "hurt",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 1669
+        },
+        "additional": {
+          "exit": "additional",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 1647
+        },
+        "return": {
+          "exit": "approaching",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 4642
+        }
+      },
+      "retreat": {
+        "resume": {
+          "moves": 4,
+          "heldMs": 4031,
+          "elapsedMs": 7294,
+          "receipts": 1,
+          "end": "避险后再次遇险，已收工"
+        },
+        "further": {
+          "moves": 4,
+          "heldMs": 4050,
+          "elapsedMs": 7334,
+          "receipts": 1,
+          "end": "避险后再次遇险，已收工"
+        },
+        "near": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "powered": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "lit": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "blast": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "pickup": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "two": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "blocked": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "obstacle": {
+          "moves": 1,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "短撤路上或落点附近出现障碍或危险，已收工"
+        },
+        "join": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "有玩家进入，结束空服农务"
+        },
+        "hurt": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "生命过低或受伤，已收工"
+        },
+        "closing": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "短撤落点、距离或耗时不再安全，已收工"
+        },
+        "lost": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "无法继续确认原先的普通苦力怕，已收工"
+        },
+        "second": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "避险期间出现其他敌对生物，已收工"
+        }
+      },
+      "farm": {
+        "farm": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 41300,
+          "harvested": 3,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "reason": "收获额度已用完",
+          "recovered": 0,
+          "steps": 68,
+          "verified": 10
+        },
+        "farm-danger": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 26656,
+          "harvested": 0,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "生命过低或受伤，已收工",
+          "recovered": 0,
+          "steps": 45,
+          "verified": 5
+        },
+        "farm-deadline": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 116556,
+          "harvested": 0,
+          "meals": 1,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 1,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "即将到点，提前收工",
+          "recovered": 0,
+          "steps": 46,
+          "verified": 5
+        },
+        "farm-join": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 26839,
+          "harvested": 0,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "有玩家进入，结束空服农务",
+          "recovered": 0,
+          "steps": 45,
+          "verified": 5
+        },
+        "farm-logout": {
+          "agent": false,
+          "logoutToExitObservedMs": 305
+        },
+        "farm-loss": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 32177,
+          "harvested": 1,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 1,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 1
+          },
+          "reason": "服务曾中断，本时段不补跑",
+          "recovered": 1,
+          "steps": 45,
+          "verified": 6
+        },
+        "farm-watchdog": {
+          "agent": false,
+          "lossToExitObservedMs": 4249
+        }
+      },
+      "upgradeFrom0200": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedGoals": 3,
+        "preservedOrderReferences": 1,
+        "restockUsed": 2
+      }
+    },
+    "linuxArm64": {
+      "passed": 3,
+      "privateNetwork": true,
+      "watch": {
+        "resume": {
+          "exit": "again",
+          "watch": "clear",
+          "steps": 6,
+          "seedReceipts": 1,
+          "safeMs": 4500,
+          "msToClear": 6701
+        },
+        "timeout": {
+          "exit": "watchTimeout",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 15033
+        },
+        "closing": {
+          "exit": "approaching",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "msToFinishRecord": 1978
+        }
+      }
+    }
+  }
+}
