@@ -5,7 +5,15 @@ final class PhantomWatch {
     private static final long DEADLINE = 15_000, HOLD = 4_000, MS = 1_000_000L;
     private final long since, began;
     private long observedAt, observed, checkingAt, checking, clearedAt;
-    private double previous;
+    record Sight(double squared, double height) {
+        boolean trackable() {
+            return Double.isFinite(squared) && squared >= 0 && squared <= 32 * 32 && Double.isFinite(height);
+        }
+        boolean eligibleSecond() {
+            return trackable() && squared >= 12 * 12 && squared <= 17 * 17 && height >= 8;
+        }
+    }
+    private Sight previous, previousSecond;
     private String failure;
 
     static boolean eligible(double squared, double height) {
@@ -13,10 +21,16 @@ final class PhantomWatch {
     }
 
     PhantomWatch(long now, long nanos, double squared, double height) {
-        if (!eligible(squared, height)) throw new IllegalArgumentException("Invalid initial phantom observation");
+        this(now, nanos, new Sight(squared, height), null);
+    }
+
+    PhantomWatch(long now, long nanos, Sight first, Sight second) {
+        if (!eligible(first.squared(), first.height()) || second != null && !second.eligibleSecond())
+            throw new IllegalArgumentException("Invalid initial phantom observation");
         since = observedAt = now;
         began = observed = nanos;
-        previous = squared;
+        previous = first;
+        previousSecond = second;
     }
 
     long since() { return since; }
@@ -30,20 +44,32 @@ final class PhantomWatch {
         return observe(now, nanos, squared, height, null);
     }
 
-    // Never latch a premature acknowledgement. Keep observing every tick
-    // until both parties are ready on the same fresh sample.
     String observe(long now, long nanos, double squared, double height, String ready) {
+        return observe(now, nanos, new Sight(squared, height), null, ready);
+    }
+
+    // Both identities share one deadline and one quiet interval. Neither an
+    // early acknowledgement nor one receding target can clear the other.
+    String observe(long now, long nanos, Sight first, Sight second, String ready) {
         if (failure != null || clear()) return failure;
         if (now - since >= DEADLINE || nanos - began >= DEADLINE * MS)
             return failure = "watchTimeout";
         if (now < observedAt || nanos < observed || now - observedAt > 1_000 ||
-            nanos - observed > 1_000 * MS || !Double.isFinite(squared) ||
-            !Double.isFinite(height) || squared > 32 * 32) return failure = "watchLost";
-        if (squared < previous || height < 5) return failure = "approaching";
-        previous = squared;
+            nanos - observed > 1_000 * MS) return failure = "watchStale";
+        if (first == null || !first.trackable() || previousSecond != null && second == null)
+            return failure = "watchMissing";
+        if (second != null) {
+            if (previousSecond == null) return failure = "additional";
+            if (!second.trackable()) return failure = "watchMissing";
+            if (second.squared() < previousSecond.squared() || second.height() < 8)
+                return failure = "approaching";
+        }
+        if (first.squared() < previous.squared() || first.height() < 5) return failure = "approaching";
+        previous = first;
+        previousSecond = second;
         observedAt = now;
         observed = nanos;
-        if (squared >= 12 * 12) {
+        if (first.squared() >= 12 * 12 && (second == null || second.squared() >= 12 * 12)) {
             if (checkingAt == 0) {
                 checkingAt = now;
                 checking = nanos;

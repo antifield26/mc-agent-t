@@ -2,7 +2,7 @@
 
 | 读者与任务 | 文档 |
 | --- | --- |
-| 玩家查询菜圃、递交物资、协作补货或请 lofii 带路 | [游戏内使用指南](player-guide.md) |
+| 玩家查询收成与收工原因、递交物资、协作补货或请 lofii 带路 | [游戏内使用指南](player-guide.md) |
 | 开发者首次启动、配置账号或排查动态上线 | [本机启动](../README.md#在本机运行模拟世界) · [安装与操作](development/setup.md) |
 | 运营者选择作业区、配置职责或对接管理接口 | [配置参考](reference/configuration.md) · [管理协议](reference/api.md) |
 | 值班人员部署、诊断、备份和回退 | [树莓派原生部署](deployment/production.md) · [Docker 与 Compose](deployment/docker.md) |

@@ -19,7 +19,8 @@ SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "backup-production.sh"
 @unittest.skipUnless(sys.platform.startswith("linux"), "production uses Linux systemd")
 class BackupGuards(unittest.TestCase):
     def run_backup(self, scenario, *, farm_record=None, farm_options=None):
-        with tempfile.TemporaryDirectory() as temp:
+        # A literal "#" in the path must not truncate the SQLite file URI.
+        with tempfile.TemporaryDirectory(prefix="backup#") as temp:
             home = Path(temp)
             root = home / ".local/share/mc-agent-t"
             commit = "deadbee" + "a" * 33
@@ -55,10 +56,16 @@ class BackupGuards(unittest.TestCase):
             (incoming / "mc-agent-t-0.8.0.json").write_text(json.dumps({
                 "version": "0.8.0", "commit": commit, "artifacts": artifacts,
             }))
+            if scenario != "missing agent":
+                (root / "shared/agent.env").write_text("MC_AGENT=worker\n")
             if scenario == "linked credentials":
                 secret = home / "outside-shared-fixture"
                 secret.touch()
                 (root / "shared/credentials.env").symlink_to(secret)
+            elif scenario != "missing credentials":
+                (root / "shared/credentials.env").touch()
+            if scenario == "special shared":
+                os.mkfifo(root / "shared/fixture.pipe")
             with closing(sqlite3.connect(data / "agent.sqlite")) as db, db:
                 db.execute("create table goals (json text not null)")
                 if scenario in ("handoff", "garden"):
@@ -107,8 +114,11 @@ class BackupGuards(unittest.TestCase):
             journals.mkdir(exist_ok=True)
             if scenario == "fabric farm":
                 (journals / "farm-shift.json").write_text('{"stamp":{"count":5,"start":1800000000000}}')
+            if scenario == "fabric farm directory":
+                (journals / "farm-shift.json").mkdir()
             if farm_options is not None or scenario in (
-                    "fabric farm flag", "fabric farm slot", "fabric farm id", "complete", "complete retreat"):
+                    "fabric farm flag", "fabric farm slot", "fabric farm id", "fabric farm size",
+                    "complete", "complete retreat"):
                 policy = {"hours": [9, 13], "minute": 15, "duration": 20, "requireSync": True}
                 if farm_options is not None:
                     policy.update(farm_options)
@@ -119,7 +129,8 @@ class BackupGuards(unittest.TestCase):
                           "agent": "worker", "version": "garden", "policy": policy, "stamp": stamp}
                 if scenario == "fabric farm id":
                     marker["id"] = "broken"
-                (journals / "farm-shift.json").write_text(json.dumps(marker))
+                raw = json.dumps(marker)
+                (journals / "farm-shift.json").write_text(raw.ljust(4097) if scenario == "fabric farm size" else raw)
             if scenario == "fabric ration":
                 (journals / "rations.json").write_text('{"claims":{"id":{"status":"prepared"}}}')
             if scenario in ("fabric restock", "fabric usage"):
@@ -246,6 +257,10 @@ fi""",
                 self.assertIn("archive commit mismatch", result.stderr)
             if scenario == "linked credentials":
                 self.assertIn("unverified symlink", result.stderr)
+            if scenario in ("missing agent", "missing credentials"):
+                self.assertIn("missing shared configuration", result.stderr)
+            if scenario == "special shared":
+                self.assertIn("special file", result.stderr)
             if scenario == "linked world":
                 self.assertIn("link or special file", result.stderr)
             if scenario == "empty world":
@@ -269,14 +284,19 @@ fi""",
                 self.run_backup(case)
 
     def test_bad_saved_retreat_policy_or_slot_prevents_interruption(self):
-        for case in ("fabric farm flag", "fabric farm slot", "fabric farm id"):
+        for case in ("fabric farm flag", "fabric farm slot", "fabric farm id",
+                     "fabric farm directory", "fabric farm size"):
             with self.subTest(case=case):
                 self.run_backup(case)
 
     def test_watch_fields_are_strict_before_services_stop(self):
         for options in ({"phantomWatch": "true"}, {"phantomWatch": None},
                         {"phantomWatch": 1}, {"phantomWatch": True, "retreat": 1},
-                        {"phantomWatch": False, "other": True}):
+                        {"phantomWatch": False, "other": True}, {"phantomPair": True},
+                        {"phantomWatch": False, "phantomPair": True},
+                        {"phantomWatch": True, "phantomPair": 1},
+                        {"phantomWatch": True, "phantomPair": "false"},
+                        {"phantomWatch": True, "phantomPair": None}):
             with self.subTest(options=options):
                 self.run_backup("fabric farm options", farm_options=options)
 
@@ -290,12 +310,30 @@ fi""",
 
     def test_finished_observations_and_older_history_are_recoverable(self):
         for options in ({"phantomWatch": True}, {"phantomWatch": False, "retreat": True},
-                        {"phantomWatch": True, "retreat": True}):
+                        {"phantomWatch": True, "retreat": True}, {"phantomPair": False}):
             with self.subTest(options=options):
                 state = {"paused": False, "last": self.watch_record(),
                          "recent": [self.watch_record(4, "clear"), self.watch_record(16),
                                     self.watch_record(20)]}
                 self.run_backup("complete", farm_record=state, farm_options=options)
+
+    def test_pair_reports_can_share_history_with_older_observations(self):
+        last, previous, older = self.watch_record(), self.watch_record(4), self.watch_record(16)
+        last["exit"], previous["exit"], older["exit"] = "watchMissing", "watchOccluded", "watchStale"
+        clear = self.watch_record(20, "clear")
+        for report in (last, previous, clear):
+            report["watch"]["targets"] = 2
+        state = {"paused": False, "last": last, "recent": [previous, older, clear]}
+        self.run_backup("complete", farm_record=state, farm_options={"phantomWatch": True, "phantomPair": True})
+
+    def test_pair_reports_reject_invalid_counts_and_identifiers(self):
+        for fields in ({"targets": 1}, {"targets": 3}, {"targets": "2"}, {"targets": 2.0},
+                       {"targets": None}, {"targets": True}, {"targets": 2, "second": 7}, {"entity": 7}):
+            with self.subTest(fields=fields):
+                older = self.watch_record(4)
+                older["watch"].update(fields)
+                state = {"paused": False, "last": self.watch_record(), "recent": [older]}
+                self.run_backup("invalid watch", farm_record=state)
 
     def test_bad_watch_cancels_shutdown_before_stopping_game(self):
         last = self.watch_record()
@@ -378,7 +416,9 @@ fi""",
         self.run_backup("wrong source")
 
     def test_shared_credentials_must_be_recoverable_from_snapshot(self):
-        self.run_backup("linked credentials")
+        for case in ("linked credentials", "missing agent", "missing credentials", "special shared"):
+            with self.subTest(case=case):
+                self.run_backup(case)
 
     def test_linked_world_does_not_pass_by_filename(self):
         self.run_backup("linked world")

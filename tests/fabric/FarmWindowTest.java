@@ -33,13 +33,25 @@ public final class FarmWindowTest {
             }
             return;
         }
-        assert !POLICY.allowWatch() && !POLICY.allowRetreat();
+        assert !POLICY.allowWatch() && !POLICY.allowRetreat() && !POLICY.allowPair();
         var retreatOnly = new FarmWindow(List.of(9), 15, 20, true, true, null);
         var watchOnly = new FarmWindow(List.of(9), 15, 20, true, null, true);
         assert !retreatOnly.allowWatch() && retreatOnly.allowRetreat();
         assert watchOnly.allowWatch() && !watchOnly.allowRetreat();
         assert !new FarmWindow(List.of(9), 15, 20, false, true, false).allowWatch();
         assert !retreatOnly.equals(new FarmWindow(List.of(9), 15, 20, true, true, true));
+        var pair = new FarmWindow(List.of(9), 15, 20, true, null, true, true);
+        var disabled = new FarmWindow(List.of(9), 15, 20, true, null, true, false);
+        assert pair.allowPair() && pair.allowWatch() && !pair.allowRetreat();
+        assert !disabled.allowPair() && disabled.allowWatch();
+        assert watchOnly.phantomPair() == null && !watchOnly.allowPair();
+        assert !pair.equals(watchOnly) && !pair.equals(disabled) && !watchOnly.equals(disabled);
+        for (Boolean watch : new Boolean[] {null, false}) {
+            try {
+                new FarmWindow(List.of(9), 15, 20, true, true, watch, true);
+                throw new AssertionError("paired observation without watch permission accepted");
+            } catch (IllegalArgumentException expected) {}
+        }
         invalid(List.of(), 10, 4);
         invalid(List.of(-1), 10, 4);
         invalid(List.of(24), 10, 4);

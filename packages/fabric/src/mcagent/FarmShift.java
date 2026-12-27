@@ -125,10 +125,11 @@ final class FarmShift {
         long elapsed = (nano - began) / 1000000L;
         long until = config.farmShift().end(last.stamp());
         boolean watching = watch != null && !watch.clear();
-        if (blocked() || now < started || now >= until || elapsed >= until - started ||
+        if (now >= until || elapsed >= until - started) { end(watching ? "watchTimeout" : null); return; }
+        if (blocked() || now < started || nano < began ||
             Math.abs(now - started - elapsed) > 2000 ||
             nano - pulse >= (bound == null ? 15000000000L : 4000000000L) ||
-            bound == null && elapsed >= 30000) { end(watching ? "watchLost" : null); return; }
+            bound == null && elapsed >= 30000) { end(watching ? "watchStale" : null); return; }
         if (bound != null && (bound != w || !authenticated(w))) { end(watching ? "watchLost" : null); return; }
         if (!authenticated(w)) return;
         // Before binding, an empty server may still be unpausing. After
@@ -156,7 +157,7 @@ final class FarmShift {
             if (near.size() != 1) { end("hostiles"); return; }
             if (near.getFirst() instanceof Phantom phantom) {
                 if (login && config.farmShift().allowWatch() && until - now > RetreatPath.HOLD)
-                    watch = FarmWatch.begin(w, phantom, now, nano);
+                    watch = FarmWatch.begin(server, w, phantom, config.farmShift().allowPair(), now, nano);
                 if (watch == null) { end("phantom"); return; }
                 String cause = watch.interruption(server, w, now, nano, null);
                 if (cause != null) end(cause);

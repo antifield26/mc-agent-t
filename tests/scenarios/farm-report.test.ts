@@ -175,6 +175,10 @@ test.each([
   { watch: { ...watch, since: start + 1_200_000 } },
   { watch: { ...watch, status: "watching" } },
   { watch: { ...watch, status: "checking" } },
+  { watch: { ...watch, targets: 1 } },
+  { watch: { ...watch, targets: 3 } },
+  { watch: { ...watch, targets: "2" } },
+  { watch: { ...watch, second: 7 } },
   { watch: { ...watch, entity: 7 } },
   { watch: { ...watch, at: { x: 0, y: 64, z: 2 } } },
   { watch, retreat: { since: start, moved: 0, status: "stopped" } },
@@ -267,4 +271,20 @@ test("the private summary is bounded even with long persisted messages", () => {
   expect(summary.length).toBeLessThanOrEqual(256);
   expect(summary).not.toMatch(/[\uD800-\uDFFF]/u);
   expect(summary).toContain("已核实原回执");
+});
+
+test("only the count and the confirmed outcome survive a two-target observation", () => {
+  const state = farmRecord.parse({
+    paused: false,
+    last: shift(0, {
+      watch: { ...watch, targets: 2 },
+      exit: "watchOccluded",
+      reason: "服务端确认幻翼视线被遮挡，已收工",
+    }),
+  });
+  const result = view(state);
+  expect(result.summary).toContain("两只幻翼");
+  expect(result.summary).toContain("遮挡");
+  expect(result.last?.watch).toEqual({ ...watch, targets: 2 });
+  expect(JSON.stringify(result)).not.toMatch(/"entity"|"second"/);
 });

@@ -208,6 +208,14 @@ export class GameEvents extends EventEmitter<{
   walked: [Pos, string];
   fault: [string];
 }> {}
+// A frame includes *all* nearby hostiles, without rounding their positions.
+// A missing frame must never be confused with an empty area.
+export type HostileSight = {
+  entity: number;
+  phantom: boolean;
+  range: number;
+  height: number;
+};
 export interface MinecraftAdapter {
   events: GameEvents;
   mode: "mock" | "minecraft";
@@ -218,8 +226,7 @@ export interface MinecraftAdapter {
   settled?(): boolean;
   // Live network entity identity for solo withdrawal only. Never persist it as a landmark.
   tracksCreeper?(id: number, at: Pos): boolean;
-  phantomSight?():
-    { entity: number; range: number; height: number } | undefined;
+  hostileSight?(): HostileSight[] | undefined;
   reconcileInventory?(): void;
   snapshot(): World;
   blockAt(at: Pos): string | null;

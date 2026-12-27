@@ -28,6 +28,10 @@ final class FarmSafety {
     }
 
     static boolean passable(MinecraftServer server, ServerPlayer p, Entity target, Cell cell) {
+        return passable(server, p, target, null, cell);
+    }
+
+    static boolean passable(MinecraftServer server, ServerPlayer p, Entity target, Phantom second, Cell cell) {
         var level = server.overworld();
         var at = new BlockPos(cell.x(), cell.y(), cell.z());
         if (!(server instanceof DedicatedServer host) || !PilotActions.inside(server, at) ||
@@ -54,7 +58,7 @@ final class FarmSafety {
         }
         var box = new AABB(at).expandTowards(0, 1, 0);
         var pickup = box.inflate(1.5, 1, 1.5);
-        return level.getEntities(p, box.inflate(9), e -> e != target && e.isAlive() &&
+        return level.getEntities(p, box.inflate(9), e -> e != target && e != second && e.isAlive() &&
             (e instanceof Enemy || e instanceof PrimedTnt || e instanceof Projectile ||
              box.intersects(e.getBoundingBox()) ||
              (e instanceof ItemEntity || e instanceof ExperienceOrb) && pickup.intersects(e.getBoundingBox()))).isEmpty();

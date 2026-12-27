@@ -12,6 +12,7 @@ import { retreatReport } from "./farm-retreat.ts";
 
 const total = z.int().nonnegative();
 export const watchReport = z.strictObject({
+  targets: z.literal(2).optional(),
   since: z.int().positive(),
   status: z.enum(["watching", "checking", "clear", "stopped"]),
 });
@@ -120,10 +121,13 @@ function consecutiveStops(records: FarmReport[], policy?: FarmPolicy) {
 }
 
 function outcome(r: FarmReport) {
-  if (r.watch)
-    return r.watch.status === "clear"
-      ? "原地观察幻翼后通过连续安全复查。"
-      : "原地观察幻翼后未恢复农务。";
+  if (r.watch) {
+    const what = r.watch.targets === 2 ? "原地观察两只幻翼" : "原地观察幻翼";
+    return (
+      what +
+      (r.watch.status === "clear" ? "后通过连续安全复查。" : "后未恢复农务。")
+    );
+  }
   if (r.retreat)
     return (
       `短撤已核实 ${r.retreat.moved} 格，` +

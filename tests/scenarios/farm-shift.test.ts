@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   farmAttempt,
   farmPolicy,
+  watchSample,
   farmWindow,
   lastClosedWindow,
 } from "../../packages/engine/cognition/farm-time.ts";
@@ -15,6 +16,7 @@ import {
   loneCreeper,
   verifyCorridor,
 } from "../../packages/engine/cognition/farm-retreat.ts";
+import { phantomWarning } from "../../packages/engine/cognition/farm-watch.ts";
 import { config } from "../../packages/engine/config.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
 import { beijingDay } from "../../packages/engine/memory/action-ledger.ts";
@@ -143,6 +145,11 @@ test("only an explicit bounded schedule with all prerequisites can opt in", () =
     { retreat: "true" },
     { retreat: null },
     { retreat: { enabled: true } },
+    { phantomPair: true },
+    { phantomPair: true, phantomWatch: false },
+    { phantomPair: "true", phantomWatch: true },
+    { phantomPair: 1, phantomWatch: true },
+    { phantomPair: null },
     { phantomWatch: 1 },
     { phantomWatch: "true" },
     { phantomWatch: null },
@@ -153,7 +160,11 @@ test("only an explicit bounded schedule with all prerequisites can opt in", () =
 function fixture(
   db = new Store(":memory:"),
   schedule:
-    | (typeof policy & { retreat?: boolean; phantomWatch?: boolean })
+    | (typeof policy & {
+        retreat?: boolean;
+        phantomWatch?: boolean;
+        phantomPair?: boolean;
+      })
     | undefined = policy,
 ) {
   const a = new MockAdapter();
@@ -575,6 +586,9 @@ test.each([
   ["approaching", "接近"],
   ["watchTimeout", "超时"],
   ["watchLost", "无法持续"],
+  ["watchMissing", "追踪"],
+  ["watchStale", "计时"],
+  ["watchOccluded", "遮挡"],
   ["hostile", "敌对生物"],
   ["hostiles", "多个"],
   ["noRoute", "短撤条件"],
@@ -1556,19 +1570,20 @@ test.each(["occupied ripe crop", "no second shore", "table obstructed"])(
   },
 );
 
-function watchFixture(enabled = true) {
+function watchFixture(enabled = true, pair = false) {
   const f = fixture(undefined, {
     ...policy,
     retreat: true,
     phantomWatch: enabled,
+    ...(pair ? { phantomPair: true } : {}),
   });
-  const sight = { entity: 81, range: 8.5, height: 6 };
+  const sight = { phantom: true, entity: 81, range: 8.5, height: 6 };
   const plan: NonNullable<typeof f.farm.watch> = {
     entity: 81,
     since: start,
     phase: "watching",
   };
-  f.s.adapter.phantomSight = () => sight;
+  f.s.adapter.hostileSight = () => [sight];
   f.farm.watch = plan;
   return { ...f, sight, plan };
 }
@@ -1608,7 +1623,7 @@ const watchInterruptions: Record<string, (f: WatchScene) => void> = {
   "target replaced": (f) => f.sight.entity++,
   "server changes target": (f) => f.plan.entity++,
   "different start": (f) => f.plan.since++,
-  "target lost": (f) => delete f.s.adapter.phantomSight,
+  "target lost": (f) => delete f.s.adapter.hostileSight,
   "target closes": (f) => (f.sight.range -= 0.01),
   "target descends": (f) => (f.sight.height = 4.99),
   "beyond tracking range": (f) => (f.sight.range = 32.01),
@@ -1672,14 +1687,14 @@ test.each([
       delete f.farm.watch;
       f.bed();
     }
-    if (mode.includes("first sight")) delete f.s.adapter.phantomSight;
+    if (mode.includes("first sight")) delete f.s.adapter.hostileSight;
     f.s.start();
     await tick(2600);
     if (mode === "too late") f.farm.watch = f.plan;
     if (mode === "changed before first sight") {
       f.plan.entity++;
       f.sight.entity++;
-      f.s.adapter.phantomSight = () => f.sight;
+      f.s.adapter.hostileSight = () => [f.sight];
     }
     if (mode === "no server confirmation") f.sight.range = 13;
     if (mode === "still checking") {
@@ -1763,3 +1778,216 @@ test("a watch disconnected by its deadline keeps the local timeout when the serv
     await f.close();
   }
 });
+
+function pairFixture(enabled = true) {
+  const f = watchFixture(true, enabled);
+  const far = { phantom: true, entity: 82, height: 8, range: 12 };
+  const frame = [far, f.sight];
+  f.plan.second = far.entity;
+  f.s.adapter.hostileSight = () => frame;
+  return { ...f, far, frame };
+}
+
+test("a watch packet binds two distinct numeric IDs", () => {
+  const plan = { entity: 1, since: start, phase: "watching" };
+  for (const second of [1, -1, "8", 2.5, null])
+    expect(watchSample.safeParse({ ...plan, second }).success).toBe(false);
+  expect(watchSample.parse({ ...plan, second: 0 })).toEqual({
+    ...plan,
+    second: 0,
+  });
+});
+
+test.each(["near first", "far first", "both", "benign entities first"])(
+  "observe both identities before granting work: %s",
+  async (mode) => {
+    const f = pairFixture();
+    try {
+      f.frame.splice(0);
+      if (mode === "near first" || mode === "both") f.frame.push(f.sight);
+      if (mode === "far first" || mode === "both") f.frame.push(f.far);
+      if (mode === "benign entities first")
+        f.a.world.entities = [{ kind: "animal", name: "cow", at: at(3) }];
+      f.s.start();
+      await tick(2500);
+      expect(f.s.farm.view().last?.watch?.status).toBe(
+        mode === "both" ? "watching" : undefined,
+      );
+      expect(f.s.farm.accepts(f.sample)).toBe(false);
+      expect(f.s.farm.watchReady()).toBeUndefined();
+      f.frame.splice(0, f.frame.length, f.far, f.sight);
+      await tick();
+      expect(f.s.farm.view().last?.watch).toEqual({
+        since: start,
+        status: "watching",
+        targets: 2,
+      });
+      f.plan.phase = "checking";
+      f.sight.range = 13; // The original near target is now the farther one.
+      f.frame.reverse();
+      await tick();
+      f.plan.phase = "clear";
+      await tick(3999);
+      expect(f.actions).toEqual([]);
+      expect(f.s.farm.view().last?.watch?.status).toBe("checking");
+      await tick(1);
+      expect(f.s.farm.view().last?.watch?.status).toBe("clear");
+      expect(JSON.stringify(f.s.farm.view())).not.toMatch(/"entity"|"second"/);
+      await tick();
+      expect(f.actions.map((a) => a.action)).toEqual(["seed"]);
+      expect(f.login).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+const pairBreaks: Record<string, (f: ReturnType<typeof pairFixture>) => void> =
+  {
+    "second starts approaching": (f) => (f.far.range -= 0.001),
+    "first descends": (f) => (f.sight.height = 4.999),
+    "second descends": (f) => (f.far.height = 7.99),
+    "second out of range": (f) => (f.far.range = 32.01),
+    "second lost": (f) => f.frame.shift(),
+    "second replaced": (f) => f.far.entity++,
+    "second is not a phantom": (f) => (f.far.phantom = false),
+    "third threat": (f) => f.frame.push({ ...f.far, entity: 123, range: 17 }),
+    "IDs swapped": (f) => {
+      [f.plan.entity, f.plan.second] = [f.far.entity, f.sight.entity];
+    },
+    "server drops second": (f) => delete f.plan.second,
+    "invalid duplicate": (f) => f.frame.push(f.far),
+    "no finite height": (f) => (f.far.height = NaN),
+    "no finite distance": (f) => (f.far.range = NaN),
+    "policy withdrawn": (f) => delete f.farm.policy.phantomPair,
+    hurt: (f) => f.a.world.health--,
+    "another player": (f) => (f.farm.occupied = true),
+    "stale clock": (f) => (f.effect.skew = 2500),
+    "unexpected disconnect": (f) => f.a.close(),
+  };
+test.each(Object.entries(pairBreaks))(
+  "a joint safety check is revoked if %s",
+  async (_, end) => {
+    const f = pairFixture();
+    try {
+      f.far.range = 15;
+      f.s.start();
+      await tick(2500);
+      f.sight.range = 12;
+      f.plan.phase = "checking";
+      await tick(3900);
+      expect(f.s.farm.view().last?.watch?.status).toBe("checking");
+      end(f);
+      await tick(1500);
+      expect(f.s.farm.view().last).toMatchObject({
+        steps: 0,
+        watch: { targets: 2, status: "stopped" },
+      });
+      expect(f.s.farm.watchReady()).toBeUndefined();
+      expect(f.s.farm.exclusive).toBe(false);
+      expect(f.login).toHaveBeenCalledTimes(1);
+      expect(f.actions).toEqual([]);
+      expect(f.db.ledger.pending()).toEqual([]);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test.each([
+  "opt-out",
+  "incomplete",
+  "lost before complete",
+  "unexpected ID",
+  "bad height",
+  "overlap",
+  "early clear",
+  "body",
+])("no second target permission after %s", async (mode) => {
+  const f = pairFixture(mode !== "opt-out");
+  try {
+    if (mode === "incomplete" || mode === "lost before complete") f.frame.pop();
+    if (mode === "unexpected ID") f.far.entity++;
+    if (mode === "bad height") f.far.height = 7.9;
+    if (mode === "overlap") f.far.range = 11.99;
+    if (mode === "early clear") f.plan.phase = "clear";
+    if (mode === "body") f.a.world.health = 17;
+    f.s.start();
+    await tick(2600);
+    if (mode === "lost before complete") f.frame.splice(0, 1, f.sight);
+    await tick(3000);
+    expect(f.s.farm.exclusive).toBe(false);
+    expect(f.s.farm.view().last?.watch).toBeUndefined();
+    expect(f.actions).toEqual([]);
+    const reason = f.s.farm.view().last!.reason;
+    f.farm.busy = false;
+    delete f.farm.active;
+    f.farm.ended = "watchLost";
+    await tick();
+    expect(f.s.farm.view().last?.reason).toBe(reason);
+    expect(f.s.farm.view().last?.exit).toBe("watchLost");
+  } finally {
+    await f.close();
+  }
+});
+
+test("an earlier distant phantom cannot hide a nearer alarm on a rounded block boundary", async () => {
+  const f = pairFixture();
+  try {
+    f.s.start();
+    await tick(2500);
+    f.sight.range = 9.45;
+    const p = () =>
+      phantomWarning(f.s.cfg, f.s.adapter, f.s.adapter.snapshot());
+    expect(p()?.map((e) => e.entity)).toEqual([81, 82]);
+    f.frame.unshift({ entity: 700, phantom: true, range: 24, height: 20 });
+    expect(p()?.map((e) => e.entity)).toEqual([81, 82]);
+    f.frame[0].range = 16;
+    expect(p()).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test.each([
+  "outgoing",
+  "approaching",
+  "other approaches",
+  "loses sight",
+  "different entity",
+  "different server identity",
+  "missing pair authorization",
+])(
+  "a rounded hazard before the login sample is only a warning: %s",
+  async (mode) => {
+    const f = pairFixture(mode !== "missing pair authorization");
+    try {
+      f.sight.range = 9.3;
+      f.far.range = 15;
+      f.s.start();
+      await tick(2001);
+      f.a.events.emit("hazard");
+      expect(f.s.farm.watchReady()).toBeUndefined();
+      f.sight.range = mode === "approaching" ? 9.2 : 9.7;
+      f.far.range = mode === "other approaches" ? 14.9 : 15.5;
+      if (mode === "different entity") f.far.entity++;
+      if (mode === "different server identity") f.plan.entity++;
+      if (mode === "loses sight") f.frame.shift();
+      await tick(600);
+      if (mode === "outgoing") {
+        expect(f.s.farm.view().last?.watch).toMatchObject({
+          targets: 2,
+          status: "watching",
+        });
+        expect(f.s.farm.accepts(f.sample)).toBe(false);
+      } else {
+        expect(f.s.farm.exclusive).toBe(false);
+        expect(f.s.farm.view().last?.steps).toBe(0);
+      }
+      expect(f.actions).toEqual([]);
+      expect(f.login).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  },
+);

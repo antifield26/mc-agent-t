@@ -23,6 +23,9 @@ importers:
       minecraft-data:
         specifier: 3.119.0
         version: 3.119.0
+      minecraft-protocol:
+        specifier: 1.68.0
+        version: 1.68.0
       mineflayer:
         specifier: 4.39.0
         version: 4.39.0

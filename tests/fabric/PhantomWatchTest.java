@@ -1,5 +1,7 @@
 package mcagent;
 
+import mcagent.PhantomWatch.Sight;
+
 public final class PhantomWatchTest {
     private static final long LOGIN = 1_800_000_000_000L;
     private static final String READY = Long.toString(LOGIN);
@@ -12,7 +14,65 @@ public final class PhantomWatchTest {
         assert w.observe(LOGIN + millis, millis * MS, squared, 5) == null;
     }
 
+    private static PhantomWatch pair() {
+        return new PhantomWatch(LOGIN, 0, new Sight(81, 5), new Sight(144, 8));
+    }
+
+    private static void pairedWatch() {
+        var near = new Sight(64, 5);
+        var far = new Sight(144, 8);
+        assert far.eligibleSecond() && new Sight(289, 8).eligibleSecond();
+        for (var bad : new Sight[] {near, new Sight(Math.nextDown(144d), 8),
+                new Sight(Math.nextUp(289d), 8), new Sight(169, Math.nextDown(8d)),
+                new Sight(Double.NaN, 9), new Sight(169, Double.POSITIVE_INFINITY)}) {
+            assert !bad.eligibleSecond();
+            try {
+                new PhantomWatch(LOGIN, 0, near, bad);
+                throw new AssertionError("invalid second phantom accepted");
+            } catch (IllegalArgumentException expected) {}
+        }
+        assert "additional".equals(start().observe(LOGIN, 0, near, far, READY));
+        assert "watchMissing".equals(pair().observe(LOGIN, 0, far, null, READY));
+        assert "watchMissing".equals(pair().observe(LOGIN, 0, null, far, READY));
+        assert "watchMissing".equals(pair().observe(LOGIN, 0, far, new Sight(1025, 8), READY));
+        assert "watchMissing".equals(pair().observe(LOGIN, 0, far, new Sight(196, Double.NaN), READY));
+        assert "watchStale".equals(pair().observe(LOGIN + 1001, 1001 * MS, far, far, READY));
+        // A companion already at twelve cannot start the hold. Once bound,
+        // it can recede beyond seventeen without switching the login mode.
+        var w = pair();
+        var outer = new Sight(1024, 8);
+        for (int i = 1; i <= 5; i++) {
+            assert w.observe(LOGIN + i * 1000, i * 1000 * MS, new Sight(100, 6), outer, READY) == null;
+            assert w.phase().equals("watching");
+        }
+        for (int i = 6; i <= 9; i++) {
+            assert w.observe(LOGIN + i * 1000, i * 1000 * MS, far, outer, READY) == null;
+            assert w.phase().equals("checking");
+        }
+        assert w.observe(LOGIN + 10000, 10000 * MS, far, outer, null) == null && !w.clear();
+        assert w.observe(LOGIN + 10000, 10000 * MS, far, outer, READY) == null && w.clear();
+        assert !w.allows(LOGIN + 10000) && w.allows(LOGIN + 10001);
+        // Either target can veto the release even on the acknowledging tick.
+        var high = new Sight(196, 9);
+        for (int i = 0; i < 4; i++) {
+            w = pair();
+            for (int s = 0; s < 4; s++)
+                assert w.observe(LOGIN + s * 1000, s * 1000 * MS, far, high, null) == null;
+            var a = i == 0 ? new Sight(143, 5) : i == 1 ? new Sight(144, 4.99) : far;
+            var b = i == 2 ? new Sight(Math.nextDown(196d), 9) : i == 3 ? new Sight(196, 7.99) : high;
+            assert "approaching".equals(w.observe(LOGIN + 4000, 4000 * MS, a, b, READY));
+            assert "approaching".equals(w.observe(LOGIN + 4001, 4001 * MS, far, high, READY));
+            assert !w.clear() && !w.allows(LOGIN + 4002);
+        }
+        w = pair();
+        for (int i = 1; i <= 14; i++)
+            assert w.observe(LOGIN + i * 1000, i * 1000 * MS, i < 11 ? new Sight(81, 5) : far, far, null) == null;
+        assert "watchTimeout".equals(w.observe(LOGIN + 15000, 15000 * MS, far, far, READY));
+        assert !w.clear();
+    }
+
     public static void main(String[] args) {
+        pairedWatch();
         assert PhantomWatch.eligible(64, 5);
         assert PhantomWatch.eligible(81, 5);
         assert !PhantomWatch.eligible(Math.nextDown(64d), 5);
@@ -78,12 +138,12 @@ public final class PhantomWatchTest {
         assert "approaching".equals(w.observe(LOGIN + 600, 600 * MS, 144, 5));
         assert !w.allows(LOGIN + 10_000);
         assert "approaching".equals(start().observe(LOGIN, 0, 120, 4.99));
-        assert "watchLost".equals(start().observe(LOGIN, 0, Double.NaN, 6));
-        assert "watchLost".equals(start().observe(LOGIN, 0, 1025, 6));
-        assert "watchLost".equals(start().observe(LOGIN + 1001, 1000 * MS, 90, 6));
-        assert "watchLost".equals(start().observe(LOGIN + 1000, 1000 * MS + 1, 90, 6));
-        assert "watchLost".equals(start().observe(LOGIN - 1, 0, 90, 6));
-        assert "watchLost".equals(start().observe(LOGIN, -1, 90, 6));
-        System.out.println("Phantom distance, approach, loss, dual clocks and stale permits passed");
+        assert "watchMissing".equals(start().observe(LOGIN, 0, Double.NaN, 6));
+        assert "watchMissing".equals(start().observe(LOGIN, 0, 1025, 6));
+        assert "watchStale".equals(start().observe(LOGIN + 1001, 1000 * MS, 90, 6));
+        assert "watchStale".equals(start().observe(LOGIN + 1000, 1000 * MS + 1, 90, 6));
+        assert "watchStale".equals(start().observe(LOGIN - 1, 0, 90, 6));
+        assert "watchStale".equals(start().observe(LOGIN, -1, 90, 6));
+        System.out.println("Phantom distance, approach, loss, dual clocks and stale permits passed for single and paired watches");
     }
 }

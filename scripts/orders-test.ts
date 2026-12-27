@@ -4,7 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomBytes, randomUUID } from "node:crypto";
 import { FixturePorts } from "./fixture-ports.ts";
-import { fixtureUpgrade } from "./fixture-upgrade.ts";
+import { fixturePair, fixtureUpgrade } from "./fixture-upgrade.ts";
 import {
   copyFile,
   cp,
@@ -46,6 +46,7 @@ import {
 } from "./cooperation-test.ts";
 
 const upgrade = fixtureUpgrade(process.argv.slice(2));
+const pair = upgrade && fixturePair(upgrade);
 const dir = await mkdtemp(resolve("data/fabric/fixture-"));
 const camp = process.argv.includes("--camp");
 const wheat = process.argv.includes("--wheat");
@@ -115,29 +116,25 @@ if (shelter || patrol) await writeFile(stopAfterBlock, "armed\n");
 const currentRoot = resolve(".");
 const currentVersion = JSON.parse(await readFile("package.json", "utf8"))
   .version as string;
-const legacyJar = legacyVersion
-  ? resolve(
-      process.env["MC_V" + legacyVersion.replaceAll(".", "") + "_FABRIC_JAR"] ??
-        `artifacts/mc-agent-orders-${legacyVersion}.jar`,
-    )
-  : undefined;
 const legacyRoot = join(dir, "legacy-agent");
+const legacyJar = pair && join(legacyRoot, pair.name);
 let agentRoot = currentRoot;
 let fixture = dir;
-if (upgrade) {
+if (pair) {
   await mkdir(legacyRoot);
   const archive = join(dir, "previous.tar");
   execFileSync("git", [
     "archive",
     "--format=tar",
     "--output=" + archive,
-    upgradeShelter ? "17d7e85" : "v" + legacyVersion,
+    pair.commit,
     "package.json",
     "apps/agent",
     "apps/server",
     "packages/engine",
   ]);
   execFileSync("tar", ["-xf", archive, "-C", legacyRoot]);
+  await writeFile(join(legacyRoot, pair.name), pair.jar, { flag: "wx" });
   agentRoot = legacyRoot;
 }
 const eula = resolve(process.env.MC_TEST_EULA ?? "data/live-fixture/eula.txt");

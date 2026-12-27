@@ -1,7 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { performance } from "node:perf_hooks";
-import type { Bot } from "mineflayer";
+import mineflayer, { type Bot } from "mineflayer";
+import protocol from "minecraft-protocol";
 import pf from "mineflayer-pathfinder";
 import mcData from "minecraft-data";
 import { Vec3 } from "vec3";
@@ -312,4 +313,69 @@ test("quick material probes still require a reachable visible face", () => {
   const obscured = fieldProbe("open", false);
   expect(obscured.path(true)).toBeUndefined();
   expect(obscured.raycast).toHaveBeenCalled();
+});
+
+test("only scheduled adapters prepare codecs, without opening a connection", () => {
+  const codec = vi.spyOn(protocol, "createSerializer");
+  const parser = vi.spyOn(protocol, "createDeserializer");
+  const connect = vi.spyOn(mineflayer, "createBot").mockImplementation(() => {
+    throw Error("unexpected login");
+  });
+  try {
+    const cfg = config({ MC_VERSION: "26.1.2" });
+    new MineflayerAdapter(cfg);
+    expect(codec).not.toHaveBeenCalled();
+    expect(parser).not.toHaveBeenCalled();
+    const a = new MineflayerAdapter({
+      ...cfg,
+      farmShift: { hours: [9], minute: 15, duration: 20, requireSync: true },
+    });
+    for (const spy of [codec, parser]) {
+      expect(spy.mock.calls.map(([o]) => o.state).sort()).toEqual([
+        "configuration",
+        "handshaking",
+        "login",
+        "play",
+      ]);
+      expect(spy.mock.calls.every(([o]) => o.version === cfg.MC_VERSION)).toBe(
+        true,
+      );
+    }
+    expect(connect).not.toHaveBeenCalled();
+    expect(a.hostileSight()).toBeUndefined();
+  } finally {
+    codec.mockRestore();
+    parser.mockRestore();
+    connect.mockRestore();
+  }
+});
+
+test("the login frame reads precise distances even with many nearer harmless entities", () => {
+  const a = new MineflayerAdapter(config({}));
+  const entity = { position: new Vec3(0.5, 64, 0.5) };
+  const mob = (id: number, name: string, x: number, y: number) => ({
+    id,
+    name,
+    type: "mob",
+    position: new Vec3(x, y, 0.5),
+  });
+  const animals = Array.from({ length: 80 }, (_, i) => mob(i, "cow", 1, 64));
+  Object.assign(a, {
+    live: true,
+    bot: {
+      entity,
+      entities: [
+        ...animals,
+        mob(81, "phantom", 9.5, 76),
+        mob(82, "phantom", 6.5, 70),
+        mob(83, "creeper", 10, 64),
+        mob(84, "phantom", 40, 67),
+      ],
+    },
+  });
+  expect(a.hostileSight()).toEqual([
+    { entity: 81, phantom: true, range: 15, height: 12 },
+    { entity: 82, phantom: true, range: Math.hypot(6, 6), height: 6 },
+    { entity: 83, phantom: false, range: 9.5, height: 0 },
+  ]);
 });

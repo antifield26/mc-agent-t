@@ -14,7 +14,12 @@ export const farmPolicy = z
     requireSync: z.boolean(),
     retreat: z.boolean().optional(),
     phantomWatch: z.boolean().optional(),
+    phantomPair: z.boolean().optional(),
   })
+  .refine(
+    (p) => !p.phantomPair || p.phantomWatch === true,
+    "Two targets require phantomWatch",
+  )
   .refine(
     (p) =>
       p.minute + p.duration <= 60 &&
@@ -38,6 +43,9 @@ export const farmExit = z.enum([
   "phantom",
   "approaching",
   "watchLost",
+  "watchOccluded",
+  "watchMissing",
+  "watchStale",
   "watchTimeout",
   "noRoute",
   "interrupted",
@@ -47,11 +55,14 @@ export const farmExit = z.enum([
   "corridor",
   "again",
 ]);
-export const watchSample = z.strictObject({
-  since: z.int().positive(),
-  entity: z.int().nonnegative(),
-  phase: z.enum(["watching", "checking", "clear"]),
-});
+export const watchSample = z
+  .strictObject({
+    since: z.int().positive(),
+    entity: z.int().nonnegative(),
+    second: z.int().nonnegative().optional(),
+    phase: z.enum(["watching", "checking", "clear"]),
+  })
+  .refine((s) => s.entity !== s.second, "Distinct phantom targets required");
 export type WatchSample = z.infer<typeof watchSample>;
 export const farmPresence = z.strictObject({
   policy: farmPolicy,

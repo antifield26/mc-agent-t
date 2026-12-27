@@ -349,9 +349,11 @@ function Garden({
               <Field
                 title="登录遇到幻翼"
                 value={
-                  g.farm.policy.phantomWatch
-                    ? "符合条件时原地观察，和短撤共用一次机会"
-                    : "立即收工"
+                  g.farm.policy.phantomPair
+                    ? "可同时观察一近一远两只幻翼，和短撤共用一次机会"
+                    : g.farm.policy.phantomWatch
+                      ? "符合条件时原地观察，和短撤共用一次机会"
+                      : "立即收工"
                 }
               />
             </>

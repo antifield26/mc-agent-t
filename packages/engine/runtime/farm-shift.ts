@@ -13,9 +13,13 @@ import {
   farmAttempt,
   farmWindow,
   type FarmPolicy,
-  type WatchSample,
 } from "../cognition/farm-time.ts";
-import { PhantomWatch, phantomSight } from "../cognition/farm-watch.ts";
+import {
+  PhantomWatch,
+  phantomWarning,
+  watchProblems,
+  localWatchProblem,
+} from "../cognition/farm-watch.ts";
 import { matchesStock, type GardenTerms } from "../cognition/garden.ts";
 import { wheatAction } from "../cognition/grain.ts";
 import { assess, careLimits } from "../cognition/survival.ts";
@@ -50,8 +54,7 @@ type Run = {
   initialSight?: RetreatSample;
   watch?: PhantomWatch;
   assessed?: boolean;
-  firstWarning?: number;
-  awaitingPhantom?: WatchSample;
+  firstWarning?: ReturnType<typeof phantomWarning>;
 };
 
 const clockReady = (p: FarmPolicy) =>
@@ -112,7 +115,10 @@ export class FarmShift {
   }
   watchReady() {
     const r = this.current;
-    if (r?.watch && this.allowed()) return r.watch.ready(performance.now());
+    if (r?.watch?.report.status === "checking" && this.allowed()) {
+      this.watch();
+      if (this.current === r) return r.watch.ready(performance.now());
+    }
   }
   get exclusive() {
     return !!this.current || !!this.pending;
@@ -521,25 +527,30 @@ export class FarmShift {
       r.watch?.report.status !== "clear"
     ) {
       if (r.watch) return this.watch();
-      const sight = phantomSight(
+      const warning = phantomWarning(
         this.h.cfg,
         this.h.adapter,
         this.h.adapter.snapshot(),
       );
+      if (!r.assessed && warning && performance.now() - r.monotonic >= 5000)
+        return this.stop(watchProblems.first);
       if (
         !r.assessed &&
-        sight &&
-        sight.range <= 9 &&
-        performance.now() - r.monotonic < 5000
+        warning &&
+        (!r.firstWarning ||
+          r.firstWarning.every(
+            (e, i) =>
+              e.entity === warning[i]?.entity && e.range <= warning[i].range,
+          ))
       ) {
-        r.firstWarning ??= sight.entity;
-        if (r.firstWarning === sight.entity) return;
+        // Never retain mutable positions returned by an adapter across frames.
+        r.firstWarning = warning.map((e) => ({ ...e }));
+        return;
       }
     }
     if (
       r?.opened &&
       !r.watch &&
-      !r.awaitingPhantom &&
       r.firstWarning === undefined &&
       this.policy?.retreat &&
       r.flight?.report.status !== "clear" &&
@@ -578,11 +589,6 @@ export class FarmShift {
       return this.stop("未及时核实角色身份");
     if (!r.worker) return;
     const w = this.h.adapter.snapshot();
-    if (r.awaitingPhantom) {
-      if (Date.now() - r.awaitingPhantom.since >= 2000)
-        return this.stop("未收到登录点的幻翼观测，已收工");
-      return;
-    }
     if (r.watch && r.watch.report.status !== "clear") {
       const reason = r.watch.check(
         this.h.cfg,
@@ -684,6 +690,9 @@ export class FarmShift {
           hostile: "附近出现其他敌对生物，已收工",
           hostiles: "附近有多个敌对生物，已收工",
           phantom: "遇到不符合观察条件的幻翼，已收工",
+          watchOccluded: "服务端确认幻翼视线被遮挡，已收工",
+          watchMissing: "服务端无法继续追踪原幻翼，已收工",
+          watchStale: "服务端观测或计时已失效，已收工",
           watchLost: "无法持续确认幻翼或原地安全，已收工",
           approaching: "幻翼接近或飞低，已收工",
           watchTimeout: "观察幻翼超时，已收工",
@@ -704,28 +713,19 @@ export class FarmShift {
       if (
         last.finished &&
         !last.exit &&
-        [
-          "遇险，已结束空服农务",
-          "身体、区域或安全条件已变化",
-          "安全、库存或授权条件不足",
-          "无法持续确认幻翼或原地安全，已收工",
-          "观察幻翼期间受伤，已收工",
-          "幻翼正在接近，已收工",
-          "观察幻翼超时，已收工",
-          "角色断线，本时段不重连",
-          "农务许可或角色会话已结束",
-          "会话、现场或授权已变化",
-        ].includes(last.reason)
+        (localWatchProblem(last.reason) ||
+          [
+            "遇险，已结束空服农务",
+            "身体、区域或安全条件已变化",
+            "安全、库存或授权条件不足",
+            "无法持续确认幻翼或原地安全，已收工",
+            "角色断线，本时段不重连",
+            "农务许可或角色会话已结束",
+            "会话、现场或授权已变化",
+          ].includes(last.reason))
       ) {
         last.exit = s.farm.ended;
-        if (
-          s.farm.ended !== "watchLost" ||
-          ![
-            "观察幻翼期间受伤，已收工",
-            "幻翼正在接近，已收工",
-            "观察幻翼超时，已收工",
-          ].includes(last.reason)
-        )
+        if (s.farm.ended !== "watchLost" || !localWatchProblem(last.reason))
           last.reason = reason;
         this.save("farm.exitConfirmed");
       }
@@ -754,7 +754,7 @@ export class FarmShift {
           current.worker = s.workerSession;
           if (
             !s.garden &&
-            (current.awaitingPhantom ||
+            (current.firstWarning ||
               current.flight ||
               current.initialSight ||
               s.farm?.retreat ||
@@ -901,7 +901,7 @@ export class FarmShift {
     const h = this.h,
       plan = s.farm?.watch,
       mono = performance.now();
-    const fail = () => this.stop("无法持续确认幻翼或原地安全，已收工");
+    const fail = () => this.stop(watchProblems.identity);
     if (
       !this.policy?.phantomWatch ||
       !plan ||
@@ -912,59 +912,45 @@ export class FarmShift {
       s.farm.retreat ||
       r.record.steps ||
       !this.sessionValid(s) ||
+      now + 3500 >= r.record.until ||
+      (plan.second !== undefined && !this.policy.phantomPair)
+    )
+      return fail();
+    if (
       !s.workerAt ||
       !same(s.workerAt, w.at) ||
       !s.garden ||
       s.garden.blocked ||
       !s.garden.stock?.grain ||
-      !matchesStock(w, s.garden) ||
-      now + 3500 >= r.record.until ||
-      w.health < (r.health ?? 0)
+      !matchesStock(w, s.garden)
     )
-      return fail();
+      return this.stop(watchProblems.stock);
+    if (w.health < (r.health ?? 0)) return this.stop(watchProblems.hurt);
+
+    if (
+      !r.record.watch &&
+      (now - plan.since >= 2000 || mono - r.monotonic >= 5000)
+    )
+      return this.stop(watchProblems.first);
     if (!r.watch) {
       if (
         r.assessed ||
-        (r.awaitingPhantom &&
-          (plan.entity !== r.awaitingPhantom.entity ||
-            plan.since !== r.awaitingPhantom.since)) ||
         plan.phase === "clear" ||
-        (r.firstWarning !== undefined && r.firstWarning !== plan.entity) ||
+        (r.firstWarning &&
+          (r.firstWarning[0].entity !== plan.entity ||
+            (r.firstWarning[1] && r.firstWarning[1].entity !== plan.second))) ||
         plan.since < r.started ||
-        plan.since > s.farm.time ||
-        now - plan.since >= 2000 ||
-        mono - r.monotonic >= 5000
+        plan.since > s.farm.time
       )
         return fail();
-      // A server tick can precede the very first client entity packet.
-      // No grace after a sighting, a local alarm, or a change of target.
-      if (
-        r.firstWarning === undefined &&
-        !w.entities.length &&
-        !w.hostiles?.length &&
-        !w.hazards.length &&
-        !w.danger &&
-        w.health >= 18 &&
-        w.food >= 14 &&
-        !h.adapter.phantomSight?.()
-      ) {
-        r.awaitingPhantom = plan;
-        r.record.reason = "等待登录点的首份幻翼观测";
-        return;
-      }
-      r.awaitingPhantom = undefined;
-      r.watch = new PhantomWatch(plan, { ...w.at }, now, mono);
-      if (r.watch.check(h.cfg, h.adapter, w, now, mono)) return fail();
-      r.record.watch = r.watch.report;
-      r.record.reason = "在登录点原地观察幻翼";
+      r.watch = new PhantomWatch(plan, { ...w.at }, now, mono, r.firstWarning);
       r.flightTimer = setTimeout(
         () => {
           if (this.current === r && r.watch?.report.status !== "clear")
-            this.stop("观察幻翼超时，已收工");
+            this.stop(watchProblems.timeout);
         },
         Math.max(0, r.watch.deadline - mono),
       );
-      if (!this.save("farm.watch")) return fail();
     }
     const watch = r.watch,
       before = watch.report.status;
@@ -973,6 +959,19 @@ export class FarmShift {
     if (reason) return this.stop(reason);
     r.health = w.health;
     if (plan.phase === "clear" && !this.safe(w)) return fail();
+    if (!watch.acquired) {
+      if (!watch.observe(plan, s.farm.time, mono)) return fail();
+      r.record.reason = "等待登录点的完整幻翼观测";
+      return;
+    }
+    if (!r.record.watch) {
+      r.record.watch = watch.report;
+      r.record.reason =
+        plan.second === undefined
+          ? "在登录点原地观察幻翼"
+          : "在登录点原地观察两只幻翼";
+      if (!this.save("farm.watch")) return fail();
+    }
     if (!watch.observe(plan, s.farm.time, mono)) return fail();
     const status = watch.report.status;
     if (before === status) return;
@@ -992,10 +991,7 @@ export class FarmShift {
       g = s.garden,
       now = Date.now();
     if (
-      (s.farm?.watch ||
-        r.watch ||
-        r.awaitingPhantom ||
-        r.firstWarning !== undefined) &&
+      (s.farm?.watch || r.watch || r.firstWarning !== undefined) &&
       r.watch?.report.status !== "clear"
     )
       return this.observePhantom(r, s, w, now);

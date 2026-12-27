@@ -1,23 +1,32 @@
 package mcagent;
 
+import java.util.List;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.phys.Vec3;
 
-/** Authenticated login only. Keep the exact entity and the original player position. */
+import mcagent.PhantomWatch.Sight;
+
+/** Authenticated login only. Bind both identities once, never by proximity on later ticks. */
 final class FarmWatch {
-    record View(long since, int entity, String phase) {}
-    private final Phantom target;
+    record View(long since, int entity, Integer second, String phase) {}
+    private final Phantom target, second;
     private final Vec3 position;
     private final PhantomWatch watch;
 
-    private FarmWatch(ServerPlayer p, Phantom target, long now, long nano) {
+    private FarmWatch(ServerPlayer p, Phantom target, Phantom second, long now, long nano) {
         this.target = target;
+        this.second = second;
         position = p.position();
-        watch = new PhantomWatch(now, nano, p.distanceToSqr(target), target.getY() - p.getY());
+        watch = new PhantomWatch(now, nano, sight(p, target), sight(p, second));
+    }
+
+    private static Sight sight(ServerPlayer p, Phantom mob) {
+        return mob == null ? null : new Sight(p.distanceToSqr(mob), mob.getY() - p.getY());
     }
 
     private static boolean ordinary(Phantom mob) {
@@ -27,26 +36,52 @@ final class FarmWatch {
             !mob.isInvisible() && !mob.isInvulnerable() && !mob.isNoGravity() && !mob.isSilent();
     }
 
-    static FarmWatch begin(ServerPlayer p, Phantom target, long now, long nano) {
+    // Retain every corner of the previous guard box and cover the entire
+    // 17-block sphere, including a companion directly above the player.
+    private static List<Entity> others(MinecraftServer server, ServerPlayer p, Phantom target, Phantom second) {
+        var box = p.getBoundingBox().inflate(16);
+        return server.overworld().getEntities(p, box.inflate(1),
+            e -> e != target && e != second && e instanceof Enemy && e.isAlive() &&
+                (box.intersects(e.getBoundingBox()) || p.distanceToSqr(e) <= 17 * 17));
+    }
+
+    static FarmWatch begin(MinecraftServer server, ServerPlayer p, Phantom target, boolean pair,
+                           long now, long nano) {
         if (!ordinary(target) || !PhantomWatch.eligible(p.distanceToSqr(target), target.getY() - p.getY()))
             return null;
-        return new FarmWatch(p, target, now, nano);
+        Phantom second = null;
+        if (pair) {
+            var extra = others(server, p, target, null);
+            if (extra.size() == 1 && extra.getFirst() instanceof Phantom other &&
+                other.getId() != target.getId() && ordinary(other) && sight(p, other).eligibleSecond())
+                second = other;
+        }
+        // interruption runs on this same tick. Any unbound enemy, including
+        // an ineligible second phantom, ends the login as "additional".
+        return new FarmWatch(p, target, second, now, nano);
     }
 
     boolean clear() { return watch.clear(); }
     boolean allows(long issuedAt) { return watch.allows(issuedAt); }
-    View view() { return new View(watch.since(), target.getId(), watch.phase()); }
+    View view() {
+        return new View(watch.since(), target.getId(), second == null ? null : second.getId(), watch.phase());
+    }
+
+    private static String lost(MinecraftServer server, ServerPlayer p, Phantom mob) {
+        var level = server.overworld();
+        if (mob.level() != level || level.getEntity(mob.getId()) != mob || !ordinary(mob) ||
+            !level.hasChunkAt(mob.blockPosition()) || !sight(p, mob).trackable()) return "watchMissing";
+        return p.hasLineOfSight(mob) ? null : "watchOccluded";
+    }
 
     String interruption(MinecraftServer server, ServerPlayer p, long now, long nano, String ready) {
-        var level = server.overworld();
         if (!position.equals(p.position()) || !FarmSafety.fit(p)) return "environment";
-        if (target.level() != level || level.getEntity(target.getId()) != target ||
-            !ordinary(target) || !level.hasChunkAt(target.blockPosition()) ||
-            p.distanceToSqr(target) > 32 * 32 || !p.hasLineOfSight(target)) return "watchLost";
-        if (!level.getEntities(p, p.getBoundingBox().inflate(16),
-            e -> e != target && e instanceof Enemy && e.isAlive()).isEmpty()) return "additional";
+        String failure = lost(server, p, target);
+        if (failure == null && second != null) failure = lost(server, p, second);
+        if (failure != null) return failure;
+        if (!others(server, p, target, second).isEmpty()) return "additional";
         var cell = new RetreatPath.Cell(p.getBlockX(), p.getBlockY(), p.getBlockZ());
-        if (!FarmSafety.passable(server, p, target, cell)) return "environment";
-        return watch.observe(now, nano, p.distanceToSqr(target), target.getY() - p.getY(), ready);
+        if (!FarmSafety.passable(server, p, target, second, cell)) return "environment";
+        return watch.observe(now, nano, sight(p, target), sight(p, second), ready);
     }
 }

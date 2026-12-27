@@ -1,5 +1,6 @@
 import mineflayer, { type Bot } from "mineflayer";
 import mcData from "minecraft-data";
+import protocol from "minecraft-protocol";
 import pf from "mineflayer-pathfinder";
 import { Vec3 } from "vec3";
 import { setTimeout as delay } from "node:timers/promises";
@@ -116,6 +117,20 @@ const tracked = [
   "soul_fire",
   "sweet_berry_bush",
 ];
+// Compile Mineflayer's packet formats before a timed login. No client, socket,
+// credentials or world state are involved. The protocol cache is per version.
+function prepareFarmProtocol(version: string) {
+  const { HANDSHAKING, LOGIN, CONFIGURATION, PLAY } = protocol.states;
+  const phases = [HANDSHAKING, LOGIN, PLAY];
+  if (mcData(version).supportFeature("hasConfigurationState"))
+    phases.push(CONFIGURATION);
+  for (const state of phases) {
+    const options = { version, state, customPackets: undefined };
+    protocol.createSerializer(options).destroy();
+    protocol.createDeserializer(options).destroy();
+  }
+}
+
 export class MineflayerAdapter implements MinecraftAdapter {
   mode = "minecraft" as const;
   events = new GameEvents();
@@ -151,6 +166,7 @@ export class MineflayerAdapter implements MinecraftAdapter {
       )
     )
       throw Error("Unsupported Java protocol version " + cfg.MC_VERSION);
+    if (cfg.farmShift) prepareFarmProtocol(cfg.MC_VERSION);
     this.cfg = cfg;
   }
   start() {
@@ -352,24 +368,19 @@ export class MineflayerAdapter implements MinecraftAdapter {
       distance(pos(e.position), at) === 0
     );
   }
-  phantomSight() {
+  hostileSight() {
     const b = this.bot;
     if (!this.live || !b?.entity) return;
     const origin = b.entity.position;
-    const nearby = Object.values(b.entities).filter(
-      (e) => hostileMob(e.type, e.name) && distance(origin, e.position) <= 32,
-    );
-    const target = nearby.find((e) => e.name === "phantom");
-    if (
-      !target ||
-      nearby.some((e) => e !== target && distance(origin, e.position) <= 17)
-    )
-      return;
-    return {
-      entity: target.id,
-      range: distance(origin, target.position),
-      height: target.position.y - origin.y,
-    };
+    return Object.values(b.entities)
+      .filter((e) => hostileMob(e.type, e.name))
+      .map((e) => ({
+        entity: e.id,
+        phantom: e.name === "phantom",
+        range: distance(origin, e.position),
+        height: e.position.y - origin.y,
+      }))
+      .filter((e) => !(e.range > 32));
   }
   settled() {
     const entity = this.bot?.entity;

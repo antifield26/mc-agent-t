@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -19,7 +20,7 @@ import { Store } from "../../packages/engine/memory/store.ts";
 import { createApi } from "../../apps/server/api.ts";
 import { fixtureEnv } from "../../scripts/fixture-env.ts";
 import { FixturePorts } from "../../scripts/fixture-ports.ts";
-import { fixtureUpgrade } from "../../scripts/fixture-upgrade.ts";
+import { fixturePair, fixtureUpgrade } from "../../scripts/fixture-upgrade.ts";
 
 test("published upgrade commands select their own paired release", () => {
   const scripts: Record<string, string> = JSON.parse(
@@ -30,6 +31,11 @@ test("published upgrade commands select their own paired release", () => {
     expect([runtime, script]).toEqual(["node", "scripts/orders-test.ts"]);
     return fixtureUpgrade(args);
   };
+  expect(select("upgrade-v0210")).toEqual({
+    version: "0.21.0",
+    kind: "cooperation",
+    revision: 12,
+  });
   expect(select("upgrade-v0200")).toEqual({
     version: "0.20.0",
     kind: "cooperation",
@@ -55,12 +61,57 @@ test("unknown and conflicting upgrade selectors cannot run a different scenario"
   for (const other of [
     "--upgrade",
     "--upgrade-v0190",
+    "--upgrade-v0210",
     "--garden-upgrade",
     "--camp",
   ])
     expect(() => fixtureUpgrade([other, "--upgrade-v0200"])).toThrow(
       "one upgrade fixture",
     );
+});
+
+test("upgrade and rollback use the original tag and the accepted Fabric bytes", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "mc-upgrade-pair-"));
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+  try {
+    const upgrade = fixtureUpgrade(["--upgrade-v0210"])!;
+    const name = "mc-agent-orders-0.21.0.jar";
+    const env = { MC_V0210_FABRIC_JAR: "older.jar" };
+    const source = join(cwd, env.MC_V0210_FABRIC_JAR);
+    const jar = Buffer.from("accepted mod");
+    const sha256 = createHash("sha256").update(jar).digest("hex");
+    const evidence = join(cwd, "docs/releases/v0.21.0-evidence.json");
+    git("init", "--quiet");
+    git("config", "user.name", "fixture");
+    git("config", "user.email", "fixture@example.invalid");
+    git("config", "commit.gpgsign", "false");
+    git("commit", "--allow-empty", "-qm", "previous");
+    const commit = git("rev-parse", "HEAD");
+    git("tag", "-a", "v0.21.0", "-m", "previous");
+    mkdirSync(join(cwd, "docs/releases"), { recursive: true });
+    writeFileSync(
+      evidence,
+      JSON.stringify({
+        version: upgrade.version,
+        candidate: commit,
+        artifacts: [{ file: name, sha256 }],
+      }),
+    );
+    git("add", "docs");
+    git("commit", "-qm", "acceptance");
+    writeFileSync(evidence, "{}");
+    writeFileSync(source, jar);
+    const pair = fixturePair(upgrade, cwd, env);
+    writeFileSync(source, "different mod");
+    expect(pair).toEqual({ commit, name, jar });
+    expect(() => fixturePair(upgrade, cwd, env)).toThrow("JAR differs");
+    writeFileSync(source, jar);
+    git("tag", "-fa", "v0.21.0", "-m", "different commit");
+    expect(() => fixturePair(upgrade, cwd, env)).toThrow("tag differs");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("isolated processes inherit tooling without parent credentials or production policies", () => {

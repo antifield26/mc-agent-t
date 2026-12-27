@@ -46,14 +46,15 @@ To authorize planting wheat on vacant waterside soil, enable the garden, set `CA
 
 With wheat enabled, set `AUTONOMY=true` and use the same [Beijing schedule](reference/configuration.md#空服农务) for `CAMP_FARM_SHIFT` and Fabric's `farmShift`. Allow up to four windows per day, each with one attempt lasting at most 20 minutes. Solo play advances the world clock and exposes lofii to hazards. It allows movement, eating carried food and wheat care. Chest access, other jobs and model calls are disabled. A player joining, a restart or a lost heartbeat ends the session.
 
-Danger normally ends the session. Operators can enable either option or both in the matching schedules.
+Danger normally ends the session. Operators can opt into specific responses on both sides.
 
 - `"retreat":true` allows a retreat of up to 12 steps on verified level ground from one ordinary creeper 7–9 blocks away, neither ignited nor priming.
-- `"phantomWatch":true` allows the worker to stand still at login when one ordinary phantom is 8–9 blocks away and at least five blocks higher. A safety check begins once that same phantom is at least 12 blocks away. If it gets closer, flies too low or disappears, the worker leaves.
+- `"phantomWatch":true` allows stationary observation at login when one ordinary phantom is 8–9 blocks away and at least five blocks higher.
+- With `"phantomWatch":true`, operators can also set `"phantomPair":true` to track a second ordinary phantom at login. It must be 12–17 blocks away and at least eight blocks higher. This option defaults to off. Both phantoms must stay visible, maintain their respective minimum heights and never get closer. The safety check starts only when both are at least 12 blocks away.
 
-Both options share a single attempt per window and a 15-second limit. Work can resume only after both sides confirm at least four continuous seconds of safety. Damage, an additional threat or lost observations end the session. Solo farming cannot resume a paused cabin order.
+Retreat and phantom observation share one attempt per window and a 15-second limit. The worker stands still during phantom observation. The worker leaves if either phantom approaches, drops below its minimum height or disappears. Damage or an additional threat also ends the attempt. Work can resume only after both sides confirm at least four continuous seconds of safety. Solo farming cannot resume a paused cabin order.
 
-Use `pnpm cli farm` to inspect the latest attempt and up to three earlier results. Players can ask privately with `/lofii 空服农务` about recent harvests and repeated safety stops. Use `pnpm cli farm-pause` to stop and `pnpm cli farm-resume` to allow future scheduled attempts.
+Use `pnpm cli farm` to inspect the latest attempt and up to three earlier results. A two-phantom observation has `last.watch.targets` set to `2`. Check `last.reason` and [`last.exit`](reference/api.md#空服农务) for local and server observations. Players can ask privately with `/lofii 空服农务` about recent harvests and repeated safety stops. To switch back to single-target observation, pause with `pnpm cli farm-pause`, remove `phantomPair` from both schedules during offline maintenance and verify the settings after restart. Use `pnpm cli farm-resume` to allow future scheduled attempts.
 
 ## Camp progress
 

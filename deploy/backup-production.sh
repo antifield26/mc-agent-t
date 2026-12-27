@@ -74,13 +74,15 @@ def valid_farm(data):
         return False
     policy, stamp = data["policy"], data["stamp"]
     fields = {"hours", "minute", "duration", "requireSync"}
-    if (not isinstance(policy, dict) or set(policy) - {"retreat", "phantomWatch"} != fields
+    switches = {"retreat", "phantomWatch", "phantomPair"}
+    if (not isinstance(policy, dict) or set(policy) - switches != fields
             or not isinstance(stamp, dict) or set(stamp) != {"start", "count"}):
         return False
     hours, minute, duration = policy["hours"], policy["minute"], policy["duration"]
     start, count = stamp["start"], stamp["count"]
     # Check the saved schedule, which may predate the current configuration.
-    return (all(type(policy.get(k, False)) is bool for k in ("requireSync", "retreat", "phantomWatch"))
+    return (all(type(policy.get(k, False)) is bool for k in switches | {"requireSync"})
+            and (not policy.get("phantomPair") or policy.get("phantomWatch") is True)
             and isinstance(hours, list) and 1 <= len(hours) <= 4
             and all(type(h) is int and 0 <= h < 24 for h in hours) and sorted(set(hours)) == hours
             and type(minute) is int and type(duration) is int and 1 <= duration <= 20
@@ -142,6 +144,8 @@ with tarfile.open(fileobj=sys.stdin.buffer, mode="r|*") as game:
             required.remove(m.name)
         if name.parts and name.parts[0] == "mc-agent-orders":
             found = True
+            if name.as_posix() == "mc-agent-orders/farm-shift.json" and (not m.isfile() or m.size > 4096):
+                sys.exit("invalid Fabric farm shift marker file")
             if m.isdir() and name.as_posix() == "mc-agent-orders/garden":
                 garden["exists"] = True
             if m.isfile() and name.suffix == ".json":
@@ -176,6 +180,7 @@ test "$(systemctl --user show mc-agent-t -p MainPID --value)" = 0
 python3 - "$db" <<'PY'
 import json, sqlite3, sys
 from contextlib import closing
+from pathlib import Path
 
 
 def check_shift(report):
@@ -187,7 +192,8 @@ def check_shift(report):
         sys.exit("unsettled farm shift")
     if "exit" in report and report["exit"] not in (
             "arrival", "unsafe", "hurt", "environment", "hostile", "hostiles", "phantom",
-            "approaching", "watchLost", "watchTimeout", "noRoute", "interrupted",
+            "approaching", "watchLost", "watchOccluded", "watchMissing", "watchStale",
+            "watchTimeout", "noRoute", "interrupted",
             "targetLost", "additional", "deviation", "corridor", "again"):
         sys.exit("unsettled farm shift exit")
     if "watch" in report and "retreat" in report:
@@ -196,6 +202,11 @@ def check_shift(report):
         if kind not in report:
             continue
         r = report[kind]
+        # Single-target reports omit the count. Never persist either entity ID.
+        if kind == "watch" and isinstance(r, dict) and "targets" in r:
+            if type(r["targets"]) is not int or r["targets"] != 2:
+                sys.exit("unsettled farm shift watch targets")
+            fields.add("targets")
         if (not isinstance(r, dict) or set(r) != fields or r["status"] not in ("stopped", "clear")
                 or type(r["since"]) is not int or not report["start"] <= r["since"] < report["until"]
                 or type(report.get("steps")) is not int or report["steps"] < 0):
@@ -221,7 +232,7 @@ def check_farm(state):
             previous = report["start"]
 
 
-with closing(sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)) as db:
+with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True)) as db:
     if db.execute("select 1 from sqlite_master where type='table' and name='settings'").fetchone():
         for key, value in db.execute("select key, json from settings where key like ?", ('["camp.farm",%',)):
             check_farm(json.loads(value))
@@ -264,7 +275,8 @@ date -Is > "$backup/stopped-at"
 python3 - "$db" <<'PY'
 import sqlite3, sys
 from contextlib import closing
-with closing(sqlite3.connect("file:" + sys.argv[1] + "?mode=rw", uri=True)) as db:
+from pathlib import Path
+with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=rw", uri=True)) as db:
     if db.execute("pragma wal_checkpoint(truncate)").fetchone()[0] != 0:
         sys.exit("SQLite checkpoint busy")
 PY
@@ -287,6 +299,12 @@ shared = Path.cwd() / "shared"
 for path in chain((shared,), shared.rglob("*")):
     if path.is_symlink():
         sys.exit("shared backup contains an unverified symlink: " + str(path.relative_to(Path.cwd())))
+    if not (path.is_file() or path.is_dir()):
+        sys.exit("shared backup contains a special file: " + str(path.relative_to(Path.cwd())))
+# The systemd unit loads both files, including an empty credentials.env.
+for name in ("agent.env", "credentials.env"):
+    if not (shared / name).is_file():
+        sys.exit("missing shared configuration: " + name)
 from contextlib import closing
 with closing(sqlite3.connect(Path(dbpath).as_uri() + "?mode=ro", uri=True)) as db:
     if db.execute("pragma integrity_check").fetchall() != [("ok",)]:
