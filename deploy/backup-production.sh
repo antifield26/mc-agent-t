@@ -74,7 +74,7 @@ def valid_farm(data):
         return False
     policy, stamp = data["policy"], data["stamp"]
     fields = {"hours", "minute", "duration", "requireSync"}
-    switches = {"retreat", "phantomWatch", "phantomPair"}
+    switches = {"retreat", "phantomWatch", "phantomPair", "phantomRecheck"}
     if (not isinstance(policy, dict) or set(policy) - switches != fields
             or not isinstance(stamp, dict) or set(stamp) != {"start", "count"}):
         return False
@@ -82,7 +82,8 @@ def valid_farm(data):
     start, count = stamp["start"], stamp["count"]
     # Check the saved schedule, which may predate the current configuration.
     return (all(type(policy.get(k, False)) is bool for k in switches | {"requireSync"})
-            and (not policy.get("phantomPair") or policy.get("phantomWatch") is True)
+            and (policy.get("phantomWatch") is True or
+                 not (policy.get("phantomPair") or policy.get("phantomRecheck")))
             and isinstance(hours, list) and 1 <= len(hours) <= 4
             and all(type(h) is int and 0 <= h < 24 for h in hours) and sorted(set(hours)) == hours
             and type(minute) is int and type(duration) is int and 1 <= duration <= 20
@@ -190,12 +191,24 @@ def check_shift(report):
             or any(k in report and (type(report[k]) is not int or not 1 <= report[k] <= 4)
                    for k in ("count", "serverCount"))):
         sys.exit("unsettled farm shift")
-    if "exit" in report and report["exit"] not in (
-            "arrival", "unsafe", "hurt", "environment", "hostile", "hostiles", "phantom",
-            "approaching", "watchLost", "watchOccluded", "watchMissing", "watchStale",
-            "watchTimeout", "noRoute", "interrupted",
-            "targetLost", "additional", "deviation", "corridor", "again"):
+    incidents = ("unsafe", "hurt", "environment", "hostile", "hostiles", "phantom",
+                 "approaching", "watchLost", "watchOccluded", "watchMissing", "watchStale",
+                 "watchTimeout", "noRoute", "interrupted",
+                 "targetLost", "additional", "deviation", "corridor", "again")
+    if "exit" in report and report["exit"] not in ("arrival", *incidents):
         sys.exit("unsettled farm shift exit")
+    growth = report.get("growthMs", 0)
+    if type(growth) is not int or not 0 <= growth <= report["until"] - report["start"]:
+        sys.exit("unsettled farm shift growth")
+    # The triggering report may have rotated out of the three-entry history.
+    # Check the saved facts, never reconstruct them from the current policy.
+    recovery = report.get("recovery")
+    if "recovery" in report and (
+            not isinstance(recovery, dict) or set(recovery) != {"from", "cause", "status"}
+            or type(recovery["from"]) is not int or recovery["from"] <= 0 or recovery["from"] % 60000
+            or not 0 < report["start"] - recovery["from"] <= 86400000
+            or recovery["cause"] not in incidents or recovery["status"] not in ("ready", "stopped")):
+        sys.exit("unsettled farm shift recovery")
     if "watch" in report and "retreat" in report:
         sys.exit("unsettled farm shift with conflicting responses")
     for kind, fields in (("watch", {"since", "status"}), ("retreat", {"since", "status", "moved"})):
@@ -207,10 +220,19 @@ def check_shift(report):
             if type(r["targets"]) is not int or r["targets"] != 2:
                 sys.exit("unsettled farm shift watch targets")
             fields.add("targets")
+        if kind == "watch" and isinstance(r, dict) and "recheck" in r:
+            if (r["recheck"] is not True or "targets" in r
+                    or not recovery or recovery["cause"] != "watchOccluded"):
+                sys.exit("unsettled farm shift visibility recheck")
+            fields.add("recheck")
         if (not isinstance(r, dict) or set(r) != fields or r["status"] not in ("stopped", "clear")
                 or type(r["since"]) is not int or not report["start"] <= r["since"] < report["until"]
                 or type(report.get("steps")) is not int or report["steps"] < 0):
             sys.exit("unsettled farm shift " + kind)
+        # A watch can start only on login. Retreat can occur later, after
+        # a clear login has already passed its recovery check.
+        if kind == "watch" and recovery and recovery["status"] == "ready" and r["status"] != "clear":
+            sys.exit("unsettled farm shift recovery watch")
         if kind == "retreat" and (type(r["moved"]) is not int
                 or not 0 <= r["moved"] <= min(12, report["steps"])
                 or (r["status"] == "clear" and not r["moved"])):

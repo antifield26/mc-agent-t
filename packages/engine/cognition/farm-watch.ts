@@ -13,6 +13,7 @@ import { careLimits, exposed, threats } from "./survival.ts";
 
 // A matching server disconnect cannot explain a more specific local failure.
 export const watchProblems = {
+  occluded: "本地未能持续确认幻翼视线，已收工",
   view: "本地无法核实登录点或身体状态，已收工",
   stock: "观察时背包或位置与服务端不一致，已收工",
   identity: "幻翼观察许可或目标不一致，已收工",
@@ -93,6 +94,14 @@ export class PhantomWatch {
   private readonly origin: Pos;
   private readonly ranges = new Map<number, number>();
   private complete = false;
+  private localVisible = false;
+  private serverVisible = false;
+  get waitingForSight() {
+    return !!this.first.recheck && !(this.localVisible && this.serverVisible);
+  }
+  get visibilityDeadline() {
+    return this.deadline - careLimits.retreatMs + 3000;
+  }
   constructor(
     first: WatchSample,
     origin: Pos,
@@ -107,9 +116,14 @@ export class PhantomWatch {
     this.report = {
       since: first.since,
       status: "watching",
+      ...(first.recheck ? { recheck: true as const } : {}),
       ...(first.second !== undefined ? { targets: 2 as const } : {}),
     };
-    for (const e of warning ?? []) this.ranges.set(e.entity, e.range);
+    for (const e of warning ?? []) {
+      this.ranges.set(e.entity, e.range);
+      if (first.recheck && e.entity === first.entity && e.visible)
+        this.localVisible = true;
+    }
   }
 
   matches(next?: WatchSample) {
@@ -117,7 +131,9 @@ export class PhantomWatch {
       !!next &&
       next.since === this.first.since &&
       next.entity === this.first.entity &&
-      next.second === this.first.second
+      next.second === this.first.second &&
+      next.recheck === this.first.recheck &&
+      (next.phase !== "occluded" || (!!next.recheck && !this.serverVisible))
     );
   }
   get acquired() {
@@ -129,8 +145,25 @@ export class PhantomWatch {
       return watchProblems.timeout;
     if (now < this.first.since || mono < this.seen || mono - this.seen > 1000)
       return watchProblems.stale;
-    if (!this.complete && now - this.first.since >= 2000)
+    if (
+      !this.complete &&
+      (now - this.first.since >= 2000 ||
+        mono >= this.deadline - careLimits.retreatMs + 2000)
+    )
       return watchProblems.first;
+    if (this.first.recheck) {
+      if (
+        !cfg.farmShift?.phantomRecheck ||
+        !cfg.farmShift.phantomWatch ||
+        this.first.second !== undefined
+      )
+        return watchProblems.identity;
+      if (
+        this.waitingForSight &&
+        (now - this.first.since >= 3000 || mono >= this.visibilityDeadline)
+      )
+        return watchProblems.occluded;
+    }
     const contacts = frame(cfg, a, w);
     if (!contacts || !same(w.at, this.origin)) return watchProblems.view;
     const { entity, second } = this.first;
@@ -162,6 +195,13 @@ export class PhantomWatch {
         e.range < (id === entity ? 8 : 12)
       )
         return watchProblems.low;
+      if (this.first.recheck) {
+        // Unknown geometry is not evidence of an obstruction. Never allow
+        // an already visible local target to disappear behind a block again.
+        if (typeof e.visible !== "boolean" || (this.localVisible && !e.visible))
+          return watchProblems.occluded;
+        this.localVisible = e.visible;
+      }
       this.ranges.set(id, e.range);
     }
     this.complete =
@@ -185,8 +225,16 @@ export class PhantomWatch {
   }
 
   observe(plan: WatchSample, time: number, mono: number) {
+    if (!this.matches(plan)) return false;
+    if (
+      this.waitingForSight &&
+      (time - plan.since >= 3000 || mono >= this.visibilityDeadline)
+    )
+      return false;
+    if (plan.phase !== "occluded") this.serverVisible = true;
     this.seen = mono;
     if (
+      this.waitingForSight ||
       !this.complete ||
       [...this.ranges.values()].some((x) => x < 12) ||
       plan.phase === "watching"

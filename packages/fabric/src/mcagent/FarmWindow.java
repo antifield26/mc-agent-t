@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Only one login attempt per selected Beijing hour, up to four per day. */
 record FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync,
-                  Boolean retreat, Boolean phantomWatch, Boolean phantomPair) {
+                  Boolean retreat, Boolean phantomWatch, Boolean phantomPair, Boolean phantomRecheck) {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     record Stamp(long start, int count) {
         Stamp {
@@ -16,19 +16,29 @@ record FarmWindow(List<Integer> hours, int minute, int duration, boolean require
     }
     // Keep absent options absent when round-tripping earlier attempt markers.
     FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync) {
-        this(hours, minute, duration, requireSync, null, null, null);
+        this(hours, minute, duration, requireSync, null, null, null, null);
     }
     FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync,
                Boolean retreat, Boolean phantomWatch) {
-        this(hours, minute, duration, requireSync, retreat, phantomWatch, null);
+        this(hours, minute, duration, requireSync, retreat, phantomWatch, null, null);
+    }
+    FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync,
+               Boolean retreat, Boolean phantomWatch, Boolean phantomPair) {
+        this(hours, minute, duration, requireSync, retreat, phantomWatch, phantomPair, null);
     }
     boolean allowRetreat() { return Boolean.TRUE.equals(retreat); }
     boolean allowWatch() { return Boolean.TRUE.equals(phantomWatch); }
     boolean allowPair() { return Boolean.TRUE.equals(phantomPair); }
+    boolean allowRecheck() { return Boolean.TRUE.equals(phantomRecheck); }
+    boolean canRecheck(Stamp prior, Stamp next) {
+        return allowRecheck() && prior != null && next.start() > prior.start() &&
+            next.start() - prior.start() <= 86_400_000L && attempt(prior.start(), null) != null &&
+            prior.count() <= hours.size() && next.equals(attempt(next.start(), prior));
+    }
     FarmWindow {
         hours = List.copyOf(hours);
-        if (Boolean.TRUE.equals(phantomPair) && !Boolean.TRUE.equals(phantomWatch))
-            throw new IllegalArgumentException("A paired observation requires phantomWatch");
+        if ((Boolean.TRUE.equals(phantomPair) || Boolean.TRUE.equals(phantomRecheck)) && !Boolean.TRUE.equals(phantomWatch))
+            throw new IllegalArgumentException("Extended observation requires phantomWatch");
         if (hours.isEmpty() || hours.size() > 4 || minute < 0 || minute >= 60 || duration < 1 ||
             duration > 20 || minute + duration > 60)
             throw new IllegalArgumentException("Invalid farm schedule");

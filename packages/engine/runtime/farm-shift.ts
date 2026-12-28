@@ -6,6 +6,7 @@ import {
   farmRecord,
   farmView,
   rememberFarm,
+  recoveryPlan,
   type FarmRecord,
   type FarmReport,
 } from "../cognition/farm-report.ts";
@@ -49,6 +50,17 @@ type Run = {
   record: FarmReport;
   timer?: NodeJS.Timeout;
   flightTimer?: NodeJS.Timeout;
+  sightTimer?: NodeJS.Timeout;
+  waiting?: { mono: number; time: number; server: number };
+  survey?: {
+    at: Pos;
+    began: number;
+    server: number;
+    wall: number;
+    last: number;
+    checked: number;
+    sampled: number;
+  };
   flight?: Retreat;
   warning?: number;
   initialSight?: RetreatSample;
@@ -59,6 +71,8 @@ type Run = {
 
 const clockReady = (p: FarmPolicy) =>
   !p.requireSync || existsSync("/run/systemd/timesync/synchronized");
+const surveyHazard = "重新核实安全时遇险，已收工";
+const surveyLost = "受阻后的安全复查中断，已收工";
 const arrival = "有玩家进入，结束空服农务";
 const restart = "服务曾中断，本时段不补跑";
 
@@ -96,6 +110,8 @@ export class FarmShift {
     if (this.state.last && !this.state.last.finished) {
       this.state.last.finished = Date.now();
       this.state.last.reason = restart;
+      const { recovery } = this.state.last;
+      if (recovery && recovery.status !== "ready") recovery.status = "stopped";
       if (this.state.last.watch && this.state.last.watch.status !== "clear")
         this.state.last.watch.status = "stopped";
       if (this.state.last.retreat && this.state.last.retreat.status !== "clear")
@@ -275,6 +291,11 @@ export class FarmShift {
   }
 
   accepts(s: Presence) {
+    const recovery = this.current?.record.recovery;
+    return (!recovery || recovery.status === "ready") && this.safeSession(s);
+  }
+
+  private safeSession(s: Presence) {
     const watch = this.current?.watch;
     if (
       watch
@@ -506,7 +527,8 @@ export class FarmShift {
         prior !== flight.report.status &&
         !this.save(next === "clear" ? "farm.retreatClear" : "farm.retreatCheck")
       )
-        this.stop("无法保存撤离结果，已收工");
+        return this.stop("无法保存撤离结果，已收工");
+      if (next === "clear") this.recovered(r);
       return;
     }
     try {
@@ -518,6 +540,7 @@ export class FarmShift {
 
   hazard(): void {
     const r = this.current;
+    if (r?.survey) return this.stop(surveyHazard);
     if (
       r?.opened &&
       this.policy?.phantomWatch &&
@@ -544,7 +567,13 @@ export class FarmShift {
           ))
       ) {
         // Never retain mutable positions returned by an adapter across frames.
-        r.firstWarning = warning.map((e) => ({ ...e }));
+        const earlier = r.firstWarning;
+        r.firstWarning = warning.map((e, i) => ({
+          ...e,
+          // Preserve a sighting even if another alarm arrived before the
+          // bridge identified the target. Only rechecks read this latch.
+          ...(earlier?.[i]?.visible ? { visible: true } : {}),
+        }));
         return;
       }
     }
@@ -589,6 +618,13 @@ export class FarmShift {
       return this.stop("未及时核实角色身份");
     if (!r.worker) return;
     const w = this.h.adapter.snapshot();
+    if (
+      r.survey &&
+      (!same(w.at, r.survey.at) ||
+        !this.safe(w) ||
+        performance.now() - r.survey.last > 1000)
+    )
+      return this.stop(surveyLost);
     if (r.watch && r.watch.report.status !== "clear") {
       const reason = r.watch.check(
         this.h.cfg,
@@ -635,6 +671,9 @@ export class FarmShift {
     if (!r) return;
     this.current = undefined;
     clearTimeout(r.timer);
+    clearTimeout(r.sightTimer);
+    const recovery = r.record.recovery;
+    if (recovery && recovery.status !== "ready") recovery.status = "stopped";
     clearTimeout(r.flightTimer);
     if (r.record.retreat && r.record.retreat.status !== "clear")
       r.record.retreat.status = "stopped";
@@ -715,6 +754,8 @@ export class FarmShift {
         !last.exit &&
         (localWatchProblem(last.reason) ||
           [
+            surveyHazard,
+            surveyLost,
             "遇险，已结束空服农务",
             "身体、区域或安全条件已变化",
             "安全、库存或授权条件不足",
@@ -754,7 +795,8 @@ export class FarmShift {
           current.worker = s.workerSession;
           if (
             !s.garden &&
-            (current.firstWarning ||
+            (current.survey ||
+              current.firstWarning ||
               current.flight ||
               current.initialSight ||
               s.farm?.retreat ||
@@ -834,6 +876,12 @@ export class FarmShift {
       harvested: 0,
       bread: 0,
     };
+    const recovery = recoveryPlan(this.state.last, s.farm!, at.start);
+    if (recovery) record.recovery = recovery;
+    const recheck =
+      recovery?.cause === "watchOccluded" && p.phantomRecheck
+        ? { ...s.farm!.last! }
+        : undefined;
     rememberFarm(this.state);
     this.state.last = record;
     if (!this.save("farm.attempt")) return false;
@@ -864,6 +912,7 @@ export class FarmShift {
           version: cfg.pilot!.version,
           policy: p,
           stamp: server,
+          ...(recheck && { recheck }),
         },
         AbortSignal.any([r.cancel.signal, AbortSignal.timeout(2000)]),
       );
@@ -913,6 +962,10 @@ export class FarmShift {
       r.record.steps ||
       !this.sessionValid(s) ||
       now + 3500 >= r.record.until ||
+      (plan.recheck &&
+        (!this.policy.phantomRecheck ||
+          r.record.recovery?.cause !== "watchOccluded" ||
+          plan.second !== undefined)) ||
       (plan.second !== undefined && !this.policy.phantomPair)
     )
       return fail();
@@ -953,7 +1006,8 @@ export class FarmShift {
       );
     }
     const watch = r.watch,
-      before = watch.report.status;
+      before = watch.report.status,
+      waiting = watch.waitingForSight;
     if (!watch.matches(plan)) return fail();
     const reason = watch.check(h.cfg, h.adapter, w, now, mono);
     if (reason) return this.stop(reason);
@@ -971,8 +1025,25 @@ export class FarmShift {
           ? "在登录点原地观察幻翼"
           : "在登录点原地观察两只幻翼";
       if (!this.save("farm.watch")) return fail();
+      if (plan.recheck) {
+        r.record.reason = "上次幻翼被挡，原地等视线恢复";
+        if (!this.save("farm.visibilityWait")) return fail();
+        r.sightTimer = setTimeout(
+          () => {
+            if (this.current === r && watch.waitingForSight)
+              this.stop(watchProblems.occluded);
+          },
+          Math.max(0, watch.visibilityDeadline - performance.now()),
+        );
+      }
     }
     if (!watch.observe(plan, s.farm.time, mono)) return fail();
+    if (plan.recheck && !watch.waitingForSight && (waiting || r.sightTimer)) {
+      clearTimeout(r.sightTimer);
+      r.sightTimer = undefined;
+      r.record.reason = "双端视线已恢复，继续原地观察";
+      if (!this.save("farm.visibilityRestored")) return fail();
+    }
     const status = watch.report.status;
     if (before === status) return;
     if (!this.safe(w)) return fail();
@@ -982,7 +1053,60 @@ export class FarmShift {
       r.record.reason = "幻翼远离后连续安全至少 4 秒，重新核实农务";
     } else r.record.reason = "幻翼已远离，原地复查安全";
     if (!this.save(status === "clear" ? "farm.watchClear" : "farm.watchCheck"))
-      fail();
+      return fail();
+    if (status === "clear") this.recovered(r);
+  }
+
+  private recovered(r: Run) {
+    const recovery = r.record.recovery;
+    if (!recovery || recovery.status === "ready") return;
+    recovery.status = "ready";
+    r.survey = undefined;
+    r.progress = Date.now();
+    if (!this.save("farm.recoveryReady")) this.stop("无法保存复查结果，已收工");
+  }
+
+  // A clear login after a blocked attempt still needs consecutive fresh
+  // samples. Existing watch/retreat paths already have their own quiet hold.
+  private survey(r: Run, at: Pos, now: number, server: number) {
+    const mono = performance.now(),
+      prior = r.survey;
+    if (!prior) {
+      r.survey = {
+        at: { ...at },
+        began: mono,
+        server,
+        wall: now,
+        last: mono,
+        checked: server,
+        sampled: now,
+      };
+      r.record.recovery!.status = "checking";
+      r.record.reason = "上次遇险，原地复查登录点、身体和农务条件";
+      if (!this.save("farm.recoveryCheck"))
+        this.stop("无法保存复查记录，已收工");
+      return;
+    }
+    if (
+      !same(at, prior.at) ||
+      mono < prior.last ||
+      mono - prior.last > 1000 ||
+      server < prior.checked ||
+      server - prior.checked > 1000 ||
+      now < prior.sampled ||
+      now - prior.sampled > 1000
+    )
+      return this.stop(surveyLost);
+    prior.last = mono;
+    prior.checked = server;
+    prior.sampled = now;
+    if (
+      Math.min(mono - prior.began, server - prior.server, now - prior.wall) >=
+      careLimits.clearMs
+    ) {
+      r.record.reason = "受阻后已连续安全至少 4 秒，按当前库存和麦地续办";
+      this.recovered(r);
+    }
   }
 
   private async step(r: Run, s: Presence) {
@@ -990,6 +1114,13 @@ export class FarmShift {
       w = h.adapter.snapshot(),
       g = s.garden,
       now = Date.now();
+    const waiting = r.waiting;
+    r.waiting = undefined;
+    if (
+      r.survey &&
+      (s.farm?.watch || s.farm?.retreat || r.warning !== undefined)
+    )
+      return this.stop(surveyHazard);
     if (
       (s.farm?.watch || r.watch || r.firstWarning !== undefined) &&
       r.watch?.report.status !== "clear"
@@ -1002,16 +1133,19 @@ export class FarmShift {
       r.flight?.report.status !== "clear"
     )
       return this.withdraw(r, s, w);
-    if (!this.accepts(s) || !g || g.blocked || !g.stock?.grain)
+    if (!this.safeSession(s) || !g || g.blocked || !g.stock?.grain)
       return this.stop("安全、库存或授权条件不足");
     r.health = w.health;
     if (r.record.steps >= h.cfg.MAX_STEPS) return this.stop("本次步数已用完");
     if (now + 3500 >= r.record.until) return this.stop("即将到点，提前收工");
     if (!s.workerAt || !same(s.workerAt, w.at) || !matchesStock(w, g)) {
+      if (r.survey) return this.stop("复查期间位置或库存未对齐");
       if (now - r.progress >= 15000) this.stop("位置或库存未对齐");
       return;
     }
     const risk = assess(w, 4);
+    if (r.record.recovery && r.record.recovery.status !== "ready")
+      return this.survey(r, w.at, now, s.farm!.time);
     const signal = AbortSignal.any([
       r.cancel.signal,
       AbortSignal.timeout(15_000),
@@ -1068,6 +1202,19 @@ export class FarmShift {
         !r.travel.spent &&
         h.garden.waitingForGrowth
       ) {
+        const mono = performance.now(),
+          server = s.farm!.time;
+        if (waiting) {
+          const elapsed = [
+            mono - waiting.mono,
+            now - waiting.time,
+            server - waiting.server,
+          ];
+          if (elapsed.every((n) => n >= 0 && n <= 1000))
+            r.record.growthMs =
+              (r.record.growthMs ?? 0) + Math.floor(Math.min(...elapsed));
+        }
+        r.waiting = { mono, time: now, server };
         r.progress = now;
         return;
       }

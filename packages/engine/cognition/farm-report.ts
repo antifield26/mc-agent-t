@@ -13,6 +13,7 @@ import { retreatReport } from "./farm-retreat.ts";
 const total = z.int().nonnegative();
 export const watchReport = z.strictObject({
   targets: z.literal(2).optional(),
+  recheck: z.literal(true).optional(),
   since: z.int().positive(),
   status: z.enum(["watching", "checking", "clear", "stopped"]),
 });
@@ -34,24 +35,66 @@ const report = farmStamp
     retreat: retreatReport.optional(),
     watch: watchReport.optional(),
     exit: farmExit.optional(),
+    growthMs: total.optional(),
+    recovery: z
+      .strictObject({
+        from: farmStamp.shape.start,
+        cause: farmExit.exclude(["arrival"]),
+        status: z.enum(["planned", "checking", "ready", "stopped"]),
+      })
+      .optional(),
     reason: z.string().max(160),
   })
-  .refine(({ start, until, steps, finished, retreat, watch, exit }) => {
-    if ((exit && !finished) || (retreat && watch)) return false;
-    const response = watch ?? retreat;
-    if (!response) return true;
-    return (
-      response.since >= start &&
-      response.since < until &&
-      (!finished ||
-        response.status === "clear" ||
-        response.status === "stopped") &&
-      (!retreat ||
-        (retreat.moved <= steps &&
-          ((retreat.status !== "clear" && retreat.status !== "checking") ||
-            retreat.moved > 0)))
-    );
-  });
+  .refine(
+    ({
+      start,
+      until,
+      steps,
+      finished,
+      retreat,
+      watch,
+      exit,
+      growthMs,
+      recovery,
+    }) => {
+      if (
+        until <= start ||
+        (growthMs !== undefined && growthMs > until - start)
+      )
+        return false;
+      if (
+        watch?.recheck &&
+        (watch.targets || recovery?.cause !== "watchOccluded")
+      )
+        return false;
+      if (
+        recovery &&
+        (recovery.from >= start ||
+          start - recovery.from > 86_400_000 ||
+          (finished &&
+            recovery.status !== "ready" &&
+            recovery.status !== "stopped") ||
+          (!finished && recovery.status === "stopped") ||
+          (recovery.status === "ready" && watch && watch.status !== "clear") ||
+          (recovery.status === "checking" && (retreat || watch)))
+      )
+        return false;
+      if ((exit && !finished) || (retreat && watch)) return false;
+      const response = watch ?? retreat;
+      if (!response) return true;
+      return (
+        response.since >= start &&
+        response.since < until &&
+        (!finished ||
+          response.status === "clear" ||
+          response.status === "stopped") &&
+        (!retreat ||
+          (retreat.moved <= steps &&
+            ((retreat.status !== "clear" && retreat.status !== "checking") ||
+              retreat.moved > 0)))
+      );
+    },
+  );
 export type FarmReport = z.infer<typeof report>;
 const skip = z.strictObject({
   start: farmStamp.shape.start,
@@ -89,6 +132,40 @@ export function rememberFarm(state: FarmRecord): void {
     structuredClone(last),
     ...[...older.values()].sort((a, b) => b.start - a.start),
   ].slice(0, historyLimit);
+}
+
+// The previous *actual* attempt is evidence. A missing scheduled window
+// does not create a second incident and prose never grants a permission.
+export function recoveryPlan(
+  last: FarmReport | undefined,
+  server: z.infer<typeof farmPresence>,
+  start: number,
+): FarmReport["recovery"] {
+  if (
+    !last?.finished ||
+    !last.exit ||
+    last.exit === "arrival" ||
+    last.finished < last.start ||
+    last.finished > start ||
+    last.start >= start ||
+    start - last.start > 86_400_000 ||
+    farmWindow(server.policy, last.start).start !== last.start ||
+    last.start !== server.last?.start ||
+    (last.serverCount ?? last.count) !== server.last.count ||
+    server.last.count > server.policy.hours.length ||
+    (server.ended && server.ended !== last.exit) ||
+    last.steps ||
+    last.meals ||
+    last.cleared ||
+    last.planted ||
+    last.harvested ||
+    last.bread ||
+    last.recovered ||
+    last.growthMs ||
+    last.retreat
+  )
+    return;
+  return { from: last.start, cause: last.exit, status: "planned" };
 }
 
 type Context = {
@@ -191,6 +268,26 @@ export function farmView(
   }
   const completed = last?.finished ? [last, ...recent] : recent;
   const previous = completed[0];
+  const recovery = last?.recovery;
+  const progress =
+    recovery?.status === "ready"
+      ? "受阻后已通过复查。"
+      : recovery?.status === "checking"
+        ? "上次遇险，正在原地复查。"
+        : recovery?.status === "planned"
+          ? "上次遇险，开工前先核实安全。"
+          : recovery && last?.finished
+            ? "续办前已收工。"
+            : "";
+  const advice =
+    previous?.exit && previous.exit !== "arrival" && !previous.steps && !active
+      ? previous.exit === "watchOccluded"
+        ? "请上线检查登录点上方的遮挡和幻翼。"
+        : "请上线检查登录点和麦地通路是否安全。"
+      : "";
+  const growth = previous?.growthMs
+    ? `已核实安全等麦 ${previous.growthMs < 1000 ? "不足 1" : Math.floor(previous.growthMs / 1000)} 秒。`
+    : "";
   const past = previous
     ? `上次打草 ${previous.cleared} 次，播种 ${previous.planted} 格，收麦 ${previous.harvested} 株，做了 ${previous.bread} 个面包，进食 ${previous.meals} 次。` +
       outcome(previous) +
@@ -227,6 +324,9 @@ export function farmView(
     skipped: skipped && { ...skipped },
     last: last && structuredClone(last),
     recent: structuredClone(recent),
-    summary: brief(status() + missed + past + streak + harvest, 256),
+    summary: brief(
+      status() + progress + advice + missed + growth + past + streak + harvest,
+      256,
+    ),
   };
 }

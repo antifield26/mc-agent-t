@@ -15,10 +15,11 @@ export const farmPolicy = z
     retreat: z.boolean().optional(),
     phantomWatch: z.boolean().optional(),
     phantomPair: z.boolean().optional(),
+    phantomRecheck: z.boolean().optional(),
   })
   .refine(
-    (p) => !p.phantomPair || p.phantomWatch === true,
-    "Two targets require phantomWatch",
+    (p) => (!p.phantomRecheck && !p.phantomPair) || p.phantomWatch === true,
+    "Extended observation requires phantomWatch",
   )
   .refine(
     (p) =>
@@ -60,8 +61,14 @@ export const watchSample = z
     since: z.int().positive(),
     entity: z.int().nonnegative(),
     second: z.int().nonnegative().optional(),
-    phase: z.enum(["watching", "checking", "clear"]),
+    recheck: z.literal(true).optional(),
+    phase: z.enum(["occluded", "watching", "checking", "clear"]),
   })
+  .refine(
+    (s) =>
+      (!s.recheck || s.second === undefined) &&
+      (s.phase !== "occluded" || s.recheck),
+  )
   .refine((s) => s.entity !== s.second, "Distinct phantom targets required");
 export type WatchSample = z.infer<typeof watchSample>;
 export const farmPresence = z.strictObject({

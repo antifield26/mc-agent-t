@@ -15,6 +15,8 @@ final class PhantomWatch {
     }
     private Sight previous, previousSecond;
     private String failure;
+    final boolean recheck;
+    private boolean occluded;
 
     static boolean eligible(double squared, double height) {
         return squared >= 8 * 8 && squared <= 9 * 9 && height >= 5 && Double.isFinite(height);
@@ -25,7 +27,12 @@ final class PhantomWatch {
     }
 
     PhantomWatch(long now, long nanos, Sight first, Sight second) {
-        if (!eligible(first.squared(), first.height()) || second != null && !second.eligibleSecond())
+        this(now, nanos, first, second, false);
+    }
+
+    PhantomWatch(long now, long nanos, Sight first, Sight second, boolean recheck) {
+        this.recheck = occluded = recheck;
+        if (!eligible(first.squared(), first.height()) || second != null && (recheck || !second.eligibleSecond()))
             throw new IllegalArgumentException("Invalid initial phantom observation");
         since = observedAt = now;
         began = observed = nanos;
@@ -35,7 +42,7 @@ final class PhantomWatch {
 
     long since() { return since; }
     boolean clear() { return clearedAt != 0; }
-    String phase() { return clear() ? "clear" : checkingAt == 0 ? "watching" : "checking"; }
+    String phase() { return occluded ? "occluded" : clear() ? "clear" : checkingAt == 0 ? "watching" : "checking"; }
     boolean allows(long issuedAt) { return clear() && issuedAt > clearedAt; }
 
     // Both clocks must cover the full quiet interval. Either can veto a late
@@ -51,6 +58,10 @@ final class PhantomWatch {
     // Both identities share one deadline and one quiet interval. Neither an
     // early acknowledgement nor one receding target can clear the other.
     String observe(long now, long nanos, Sight first, Sight second, String ready) {
+        return observe(now, nanos, first, second, ready, true);
+    }
+
+    String observe(long now, long nanos, Sight first, Sight second, String ready, boolean visible) {
         if (failure != null || clear()) return failure;
         if (now - since >= DEADLINE || nanos - began >= DEADLINE * MS)
             return failure = "watchTimeout";
@@ -69,6 +80,14 @@ final class PhantomWatch {
         previousSecond = second;
         observedAt = now;
         observed = nanos;
+        // A blind sample never earns quiet time. Both clocks start at
+        // login. Once visibility returns, even one obstruction is terminal.
+        if (occluded) {
+            if (now - since >= 3000 || nanos - began >= 3000 * MS)
+                return failure = "watchOccluded";
+            if (!visible) return null;
+            occluded = false;
+        } else if (!visible) return failure = "watchOccluded";
         if (first.squared() >= 12 * 12 && (second == null || second.squared() >= 12 * 12)) {
             if (checkingAt == 0) {
                 checkingAt = now;

@@ -7,7 +7,12 @@ import { randomUUID } from "node:crypto";
 import type { GardenFixture } from "./garden-test.ts";
 import { ask } from "./supply-test.ts";
 import { prepareRetreat, observeRetreat } from "./farm-retreat-test.ts";
-import { prepareWatch, observeWatch, watchPolicy } from "./farm-watch-test.ts";
+import {
+  prepareWatch,
+  observeWatch,
+  seedWatchHistory,
+  watchPolicy,
+} from "./farm-watch-test.ts";
 import type { GardenTerms } from "../packages/engine/cognition/garden.ts";
 import type { Presence } from "../packages/engine/runtime/session.ts";
 
@@ -163,6 +168,7 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
     );
     return;
   }
+  const prior = watch ? await seedWatchHistory(f, open, policy) : undefined;
   await h.boot();
   // Server reload recreates loot streams. Reset them on this boot, before the first worker arrives.
   command("random reset minecraft:blocks/short_grass 14 false false");
@@ -175,6 +181,12 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
   );
   assert(!standby.world.online && !standby.supplies.garden.farm.mismatch);
   assert.equal(standby.supplies.garden.farm.next, open);
+  if (prior) {
+    const previous = standby.supplies.garden.farm.last;
+    assert.equal(previous?.start, prior.start);
+    assert.equal(previous?.count, prior.count);
+    assert.equal(previous?.exit, "watchOccluded");
+  }
   assert(Date.now() < open - 2000, "fixture missed the scheduled minute");
   await h.control("pause");
   assert(
@@ -185,6 +197,7 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
   await delay(Math.max(0, open - Date.now() - 1000));
   const noLease = (await f.send("presence", {})) as Presence;
   assert(!noLease.worker && !noLease.farm?.occupied && !noLease.farm?.active);
+  if (prior) assert.deepEqual(noLease.farm?.last, prior);
   if (retreat || watch) {
     await (watch ? observeWatch : observeRetreat)(f, open, h.enter);
     check();

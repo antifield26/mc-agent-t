@@ -13,16 +13,17 @@ import mcagent.PhantomWatch.Sight;
 
 /** Authenticated login only. Bind both identities once, never by proximity on later ticks. */
 final class FarmWatch {
-    record View(long since, int entity, Integer second, String phase) {}
+    record View(long since, int entity, Integer second, String phase, Boolean recheck) {}
     private final Phantom target, second;
     private final Vec3 position;
     private final PhantomWatch watch;
 
-    private FarmWatch(ServerPlayer p, Phantom target, Phantom second, long now, long nano) {
+    private FarmWatch(ServerPlayer p, Phantom target, Phantom second, boolean recheck, long now, long nano) {
         this.target = target;
         this.second = second;
         position = p.position();
-        watch = new PhantomWatch(now, nano, sight(p, target), sight(p, second));
+        watch = new PhantomWatch(now, nano, sight(p, target), sight(p, second),
+            recheck && second == null && !p.hasLineOfSight(target));
     }
 
     private static Sight sight(ServerPlayer p, Phantom mob) {
@@ -45,7 +46,7 @@ final class FarmWatch {
                 (box.intersects(e.getBoundingBox()) || p.distanceToSqr(e) <= 17 * 17));
     }
 
-    static FarmWatch begin(MinecraftServer server, ServerPlayer p, Phantom target, boolean pair,
+    static FarmWatch begin(MinecraftServer server, ServerPlayer p, Phantom target, boolean pair, boolean recheck,
                            long now, long nano) {
         if (!ordinary(target) || !PhantomWatch.eligible(p.distanceToSqr(target), target.getY() - p.getY()))
             return null;
@@ -58,20 +59,21 @@ final class FarmWatch {
         }
         // interruption runs on this same tick. Any unbound enemy, including
         // an ineligible second phantom, ends the login as "additional".
-        return new FarmWatch(p, target, second, now, nano);
+        return new FarmWatch(p, target, second, recheck, now, nano);
     }
 
     boolean clear() { return watch.clear(); }
     boolean allows(long issuedAt) { return watch.allows(issuedAt); }
     View view() {
-        return new View(watch.since(), target.getId(), second == null ? null : second.getId(), watch.phase());
+        return new View(watch.since(), target.getId(), second == null ? null : second.getId(),
+            watch.phase(), watch.recheck ? Boolean.TRUE : null);
     }
 
     private static String lost(MinecraftServer server, ServerPlayer p, Phantom mob) {
         var level = server.overworld();
         if (mob.level() != level || level.getEntity(mob.getId()) != mob || !ordinary(mob) ||
             !level.hasChunkAt(mob.blockPosition()) || !sight(p, mob).trackable()) return "watchMissing";
-        return p.hasLineOfSight(mob) ? null : "watchOccluded";
+        return null;
     }
 
     String interruption(MinecraftServer server, ServerPlayer p, long now, long nano, String ready) {
@@ -82,6 +84,7 @@ final class FarmWatch {
         if (!others(server, p, target, second).isEmpty()) return "additional";
         var cell = new RetreatPath.Cell(p.getBlockX(), p.getBlockY(), p.getBlockZ());
         if (!FarmSafety.passable(server, p, target, second, cell)) return "environment";
-        return watch.observe(now, nano, sight(p, target), sight(p, second), ready);
+        return watch.observe(now, nano, sight(p, target), sight(p, second), ready,
+            p.hasLineOfSight(target) && (second == null || p.hasLineOfSight(second)));
     }
 }

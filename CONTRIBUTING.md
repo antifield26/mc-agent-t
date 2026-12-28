@@ -51,6 +51,7 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 
 | 变更 | 隔离验收 |
 | --- | --- |
+| 遇险后的下一窗 | `pnpm e2e:farm-watch --watch-case=recovery` 从上次零作业遇险的记录启动，核对视线恢复、连续复查、采种回执和再次遇险。`recovery-safe` 验证无威胁时先复查。用 `recovery-disabled`、`recovery-unarmed`、`recovery-timeout`、`recovery-closing`、`recovery-again` 检查拒绝与中断。 |
 | 登录时遇到幻翼 | `pnpm e2e:farm-watch` 验证原地观察、安全复查后采种与再次遇险退出。追加 `--watch-case=pair` 检查同时追踪两只，`pair-closing`、`pair-disabled` 分别核对接近和未授权。其余场景见[幻翼夹具](scripts/farm-watch-test.ts)。 |
 | 空服短撤 | `pnpm e2e:farm-retreat` 验证逐格远离、复查后采种和再次遇险退出。追加 `--retreat-case=near` 验证近敌退出。其他可选值为 `powered`、`lit`、`blast`、`pickup`、`two`、`blocked`、`obstacle`、`join`、`hurt`、`closing`、`lost`、`second`、`further`。 |
 | 空服农务 | `pnpm e2e:farm` 验证空背包到面包。另跑 `pnpm e2e:farm-join`、`pnpm e2e:farm-danger`、`pnpm e2e:farm-deadline`、`pnpm e2e:farm-loss`、`pnpm e2e:farm-watchdog`、`pnpm e2e:farm-logout`，分别验证玩家进入、受伤、进食与到点退服、提交后断线、服务端心跳保护和角色主动注销。夹具只在独立服设置时间表、地形、掉落序列与作物年龄。使用真实时钟，接近整点时可能等到下一个小时。 |
@@ -69,9 +70,9 @@ Java 验收需要 JDK 25、Minecraft 26.1.2 官方服务端 JAR 和运营者已�
 | 庇护所、重新选址与断线续建 | `pnpm e2e:shelter` 与 `pnpm e2e:shelter-rollback` 分别在第一处放置的施工事务提交后和提交前中断，复核原火把只结算一次。真实模型复验用 `node --env-file-if-exists=.env scripts/orders-test.ts --shelter --real-model`。 |
 | 出生圈自主建造 | `pnpm e2e:pilot` 读取 `MC_TRIAL_WORLD` 指定的停服世界副本。可用 `MC_TRIAL_OFFSET` 指定相对出生点的整数数组 `[dx,dy,dz]`，各轴偏移至多 16 格。夹具检查落点支撑和净空，只在临时副本调整背包，核实选址、合成和用料。 |
 | 值守、探路、工作选择和恢复 | `pnpm e2e:patrol`、`pnpm e2e:duty`、`pnpm e2e:duty --station-edge`（采煤后站在第四格远端）、`pnpm e2e:duty-reconnect`、`pnpm e2e:exploration`、`pnpm e2e:route-memory`、`pnpm e2e:work-choice`。真实模型另跑 `pnpm e2e:duty-model` 和 `pnpm e2e:work-model`。 |
-| 升级与回退 | `pnpm e2e:upgrade-v0210` 从 `v0.21.0` 的 Agent 与 Fabric 模组启动，在独立副本中升级、重启和回退。核对 SQLite、原单、地点、路线、待发私信、箱存和服务端回执。 |
+| 升级与回退 | `pnpm e2e:upgrade-v0220` 从 `v0.22.0` 的 Agent 与 Fabric 模组启动，在独立副本中升级、重启和回退。核对 SQLite、原单、地点、路线、待发私信、箱存和服务端回执。 |
 
-升级命令见[夹具版本表](scripts/fixture-upgrade.ts)。每次只选一个版本，未知版本或混用其他场景会报错。旧模组默认从 `artifacts/mc-agent-orders-<版本号>.jar` 读取，可用环境变量指定路径，例如 `MC_V0210_FABRIC_JAR`。v0.13.0 起，夹具在创建世界前按已提交的验收记录核对标签对应的提交和旧 JAR 的 SHA-256，再用同一份 JAR 启动旧服和回退副本。更早版本的复现范围见[验收索引](docs/validation.md)。
+升级命令见[夹具版本表](scripts/fixture-upgrade.ts)。每次只选一个版本，未知版本或混用其他场景会报错。旧模组默认从 `artifacts/mc-agent-orders-<版本号>.jar` 读取，可用环境变量指定路径，例如 `MC_V0220_FABRIC_JAR`。夹具在创建世界前按验收记录核对 v0.13.0 起的提交和旧 JAR 的 SHA-256，v0.17.0 起还要求附注标签。旧服和回退副本使用同一份已核实的 JAR。更早版本的复现范围见[验收索引](docs/validation.md)。
 
 新增生产入口时应验证配置缺失、认证失败、正常响应和关闭流程。修改游戏动作时，在隔离世界核对实际的方块或背包变化。
 

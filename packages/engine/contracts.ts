@@ -215,6 +215,8 @@ export type HostileSight = {
   phantom: boolean;
   range: number;
   height: number;
+  // A wall can hide a tracked entity. A missing observation means unknown.
+  visible?: boolean;
 };
 export interface MinecraftAdapter {
   events: GameEvents;

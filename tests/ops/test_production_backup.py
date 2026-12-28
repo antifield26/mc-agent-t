@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import sqlite3
 import subprocess
 import sys
@@ -14,6 +15,86 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "backup-production.sh"
+
+
+class FarmBackupChecks(unittest.TestCase):
+    """Run the embedded validators directly, including on non-systemd hosts."""
+
+    def test_recheck_policy_in_saved_marker(self):
+        body = SCRIPT.read_text(encoding="utf-8").split("check_world() {", 1)[1].split("\n}", 1)[0]
+        python, flag, validator, args = shlex.split(body)
+        self.assertEqual((python, flag, args), ("python3", "-c", "$@"))
+        schedule = {"hours": [9, 13], "minute": 15, "duration": 20, "requireSync": True}
+        valid = [{"phantomRecheck": False}, {"phantomWatch": True, "phantomRecheck": True},
+                 {"phantomWatch": True, "phantomPair": True, "phantomRecheck": True}]
+        invalid = [{"phantomRecheck": True}, {"phantomWatch": False, "phantomRecheck": True}]
+        invalid.extend({"phantomWatch": True, "phantomRecheck": value}
+                       for value in (None, 0, 1, "true", "false"))
+        for expected, cases in ((True, valid), (False, invalid)):
+            for options in cases:
+                with self.subTest(options=options):
+                    marker = {"id": "a52037b1-c152-4438-8b1d-abbcd744cc21", "world": "fixture",
+                              "agent": "worker", "version": "garden", "policy": schedule | options,
+                              "stamp": {"count": 1, "start": 1800062100000}}
+                    archive = io.BytesIO()
+                    with tarfile.open(fileobj=archive, mode="w") as tar:
+                        entry = tarfile.TarInfo("mc-agent-orders/farm-shift.json")
+                        data = json.dumps(marker).encode()
+                        entry.size = len(data)
+                        tar.addfile(entry, io.BytesIO(data))
+                    result = subprocess.run([sys.executable, "-I", "-c", validator],
+                                            input=archive.getvalue(), capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode == 0, expected, result.stderr)
+                    if not expected:
+                        self.assertIn(b"invalid Fabric farm shift marker", result.stderr)
+
+    def check_report(self, report, valid):
+        script = SCRIPT.read_text(encoding="utf-8")
+        body = script.split("""python3 - "$db" <<'PY'""", 1)[1].split("\nPY\n", 1)[0]
+        with tempfile.TemporaryDirectory(prefix="farm#") as directory:
+            path = Path(directory).resolve() / "agent.sqlite"
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("create table goals (json text)")
+                db.execute("create table settings (key text, json text)")
+                record = {"paused": False, "last": BackupGuards.watch_record(), "recent": [report]}
+                db.execute("insert into settings values (?, ?)", (
+                    '["camp.farm","fixture","worker"]', json.dumps(record)))
+            result = subprocess.run([sys.executable, "-I", "-", str(path)], input=body,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode == 0, valid, result.stderr)
+            if not valid:
+                self.assertIn("unsettled farm shift", result.stderr)
+
+    def test_stored_recovery_and_growth_survive_history_rotation(self):
+        report = BackupGuards.watch_record(4, "clear")
+        report["watch"]["recheck"] = True
+        report["recovery"] = {"from": report["start"] - 86400000, "cause": "watchOccluded", "status": "ready"}
+        self.check_report({**report, "growthMs": 1200}, True)
+        stopped = BackupGuards.watch_record(4)
+        stopped["watch"]["recheck"] = True
+        self.check_report({**stopped, "recovery": {**report["recovery"], "status": "stopped"}}, True)
+        self.check_report({**stopped, "recovery": report["recovery"]}, False)
+        del stopped["watch"]
+        retreat = {"since": stopped["start"] + 6000, "status": "stopped", "moved": 0}
+        self.check_report({**stopped, "exit": "noRoute", "recovery": report["recovery"], "retreat": retreat}, True)
+        for growth in (-1, 1200001, None, False, "100"):
+            with self.subTest(growth=growth):
+                self.check_report({**report, "growthMs": growth}, False)
+
+    def test_rejects_unsettled_or_malformed_recovery(self):
+        report = BackupGuards.watch_record(4)
+        report["watch"]["recheck"] = True
+        recovery = {"from": report["start"] - 14400000, "cause": "watchOccluded", "status": "stopped"}
+        self.check_report(report, False)
+        for changes in ({"status": "planned"}, {"status": "checking"}, {"status": "unknown"},
+                        {"cause": "arrival"}, {"cause": "watchMissing"}, {"cause": "unknown"},
+                        {"from": report["start"]}, {"from": report["start"] - 1},
+                        {"from": report["start"] - 86460000}, {"from": True}, {"entity": 7}):
+            with self.subTest(changes=changes):
+                self.check_report({**report, "recovery": recovery | changes}, False)
+        for changes in ({"targets": 2}, {"recheck": 1}, {"recheck": False}, {"recheck": "true"}):
+            with self.subTest(watch=changes):
+                self.check_report({**report, "recovery": recovery, "watch": report["watch"] | changes}, False)
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "production uses Linux systemd")
@@ -296,7 +377,8 @@ fi""",
                         {"phantomWatch": False, "phantomPair": True},
                         {"phantomWatch": True, "phantomPair": 1},
                         {"phantomWatch": True, "phantomPair": "false"},
-                        {"phantomWatch": True, "phantomPair": None}):
+                        {"phantomWatch": True, "phantomPair": None},
+                        {"phantomPair": False, "phantomRecheck": True}):
             with self.subTest(options=options):
                 self.run_backup("fabric farm options", farm_options=options)
 
@@ -310,7 +392,8 @@ fi""",
 
     def test_finished_observations_and_older_history_are_recoverable(self):
         for options in ({"phantomWatch": True}, {"phantomWatch": False, "retreat": True},
-                        {"phantomWatch": True, "retreat": True}, {"phantomPair": False}):
+                        {"phantomWatch": True, "retreat": True}, {"phantomPair": False},
+                        {"phantomWatch": True, "phantomPair": True, "phantomRecheck": True}):
             with self.subTest(options=options):
                 state = {"paused": False, "last": self.watch_record(),
                          "recent": [self.watch_record(4, "clear"), self.watch_record(16),
@@ -325,6 +408,17 @@ fi""",
             report["watch"]["targets"] = 2
         state = {"paused": False, "last": last, "recent": [previous, older, clear]}
         self.run_backup("complete", farm_record=state, farm_options={"phantomWatch": True, "phantomPair": True})
+
+    def test_recheck_snapshot_is_complete_only_after_settlement(self):
+        policy = {"phantomWatch": True, "phantomPair": True, "phantomRecheck": True}
+        last, prior = self.watch_record(), self.watch_record(4)
+        prior["exit"] = "watchOccluded"
+        last["watch"]["recheck"] = True
+        last["recovery"] = {"from": prior["start"], "cause": prior["exit"], "status": "stopped"}
+        state = {"paused": False, "last": last, "recent": [prior]}
+        self.run_backup("complete", farm_record=state, farm_options=policy)
+        last["recovery"]["status"] = "checking"
+        self.run_backup("invalid watch", farm_record=state, farm_options=policy)
 
     def test_pair_reports_reject_invalid_counts_and_identifiers(self):
         for fields in ({"targets": 1}, {"targets": 3}, {"targets": "2"}, {"targets": 2.0},

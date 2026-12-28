@@ -20,6 +20,7 @@ import {
   type BeforeWrite,
   type BerryPickup,
   type DoorObservation,
+  type HostileSight,
   type MinecraftAdapter,
   type Pos,
   type World,
@@ -46,6 +47,53 @@ const pos = (p: Pos) => ({
   z: Math.floor(p.z),
 });
 const vec = (p: Pos) => new Vec3(p.x, p.y, p.z);
+
+// Mineflayer updates the player's eyeHeight with posture, but only supplies
+// the mob's body height. Fabric admits ordinary, size-zero phantoms only.
+function phantomVisible(b: Bot, target: Bot["entity"]): boolean | undefined {
+  const eye = "eyeHeight" in b.entity && b.entity.eyeHeight;
+  if (
+    typeof eye !== "number" ||
+    !(eye > 0 && eye <= b.entity.height) ||
+    target.height !== 0.5
+  )
+    return;
+  const from = b.entity.position.offset(0, Math.fround(eye), 0);
+  const to = target.position.offset(0, Math.fround(0.175), 0);
+  const length = from.distanceTo(to);
+  if (!Number.isFinite(length) || length <= 0) return;
+  const game = b.game as Bot["game"] & { minY: number; height: number };
+  if (
+    !game ||
+    !(
+      Math.min(from.y, to.y) >= game.minY &&
+      Math.max(from.y, to.y) < game.minY + game.height
+    )
+  )
+    return;
+  // Prismarine WorldSync.raycast silently skips missing columns. Check the
+  // entire bounding rectangle (at most three chunks across) synchronously.
+  const cx = Math.floor(Math.min(from.x, to.x) / 16),
+    cz = Math.floor(Math.min(from.z, to.z) / 16);
+  const width = Math.floor(Math.max(from.x, to.x) / 16) - cx,
+    depth = Math.floor(Math.max(from.z, to.z) / 16) - cz;
+  try {
+    for (let i = 0; i <= width; i++)
+      for (let j = 0; j <= depth; j++)
+        if (!b.world.getColumn(cx + i, cz + j)) return;
+    const hit = b.world.raycast(
+      from,
+      to.minus(from).scaled(1 / length),
+      length,
+    );
+    if (hit === null) return true;
+    if (hit?.intersect) return false;
+  } catch {
+    // The world can be incomplete on the first login frame.
+    return;
+  }
+}
+
 // A partial path is centred in-place by mineflayer-pathfinder. The next
 // slice tests that same node again. Accept only the original cell or its
 // exact centre. Actual arrival still needs a separate position check.
@@ -368,18 +416,27 @@ export class MineflayerAdapter implements MinecraftAdapter {
       distance(pos(e.position), at) === 0
     );
   }
-  hostileSight() {
+  hostileSight(): HostileSight[] | undefined {
     const b = this.bot;
     if (!this.live || !b?.entity) return;
     const origin = b.entity.position;
     return Object.values(b.entities)
       .filter((e) => hostileMob(e.type, e.name))
-      .map((e) => ({
-        entity: e.id,
-        phantom: e.name === "phantom",
-        range: distance(origin, e.position),
-        height: e.position.y - origin.y,
-      }))
+      .map((e) => {
+        const sight: HostileSight = {
+          entity: e.id,
+          phantom: e.name === "phantom",
+          range: distance(origin, e.position),
+          height: e.position.y - origin.y,
+        };
+        if (
+          this.cfg.farmShift?.phantomRecheck &&
+          sight.phantom &&
+          sight.range <= 32
+        )
+          sight.visible = phantomVisible(b, e);
+        return sight;
+      })
       .filter((e) => !(e.range > 32));
   }
   settled() {

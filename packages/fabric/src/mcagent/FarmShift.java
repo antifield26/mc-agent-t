@@ -33,6 +33,7 @@ final class FarmShift {
     private float health;
     private FarmRetreat retreat;
     private FarmWatch watch;
+    private boolean recheck;
 
     FarmShift(MinecraftServer server, OrdersMod.Settings config) {
         this.server = server;
@@ -71,8 +72,14 @@ final class FarmShift {
     JsonObject begin(JsonObject request) {
         long now = System.currentTimeMillis();
         var expected = config.farmShift().attempt(now, last == null ? null : last.stamp());
-        if (expected == null || boot >= expected.start() || blocked() || open ||
+        if (request == null || expected == null || boot >= expected.start() || blocked() || open ||
             !server.getPlayerList().getPlayers().isEmpty()) return status("changed");
+        // One-use request, tied to the previous durable attempt. Never save
+        // a grant on disk or accept a stale or mismatched stamp after restart.
+        var evidence = request.remove("recheck");
+        if (evidence != null && (last == null || !JSON.toJsonTree(last.stamp()).equals(evidence) ||
+            !config.farmShift().canRecheck(last.stamp(), expected) ||
+            ended != null && !"watchOccluded".equals(ended))) return status("changed");
         Attempt a;
         try { a = JSON.fromJson(request, Attempt.class); }
         catch (RuntimeException malformed) { return status("changed"); }
@@ -88,6 +95,7 @@ final class FarmShift {
             ended = null;
             retreat = null;
             watch = null;
+            recheck = evidence != null;
             open = true;
             var reply = status("reserved");
             reply.addProperty("id", a.id().toString());
@@ -157,7 +165,7 @@ final class FarmShift {
             if (near.size() != 1) { end("hostiles"); return; }
             if (near.getFirst() instanceof Phantom phantom) {
                 if (login && config.farmShift().allowWatch() && until - now > RetreatPath.HOLD)
-                    watch = FarmWatch.begin(server, w, phantom, config.farmShift().allowPair(), now, nano);
+                    watch = FarmWatch.begin(server, w, phantom, config.farmShift().allowPair(), recheck, now, nano);
                 if (watch == null) { end("phantom"); return; }
                 String cause = watch.interruption(server, w, now, nano, null);
                 if (cause != null) end(cause);

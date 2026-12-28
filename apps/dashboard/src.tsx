@@ -356,6 +356,12 @@ function Garden({
                       : "立即收工"
                 }
               />
+              {g.farm.policy.phantomRecheck && (
+                <Field
+                  title="遮挡复查策略"
+                  value="若上次因遮挡未开工，再次登录遇到符合条件的单只幻翼时，原地等视线恢复，最多 3 秒"
+                />
+              )}
             </>
           )}
           <p role="status">{g.farm.summary}</p>

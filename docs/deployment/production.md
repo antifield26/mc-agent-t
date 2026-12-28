@@ -4,11 +4,11 @@
 
 ## 准备版本目录
 
-在含有[验收记录](../validation.md)及附注标签的主分支检出中核验发行件。以下以部署 v0.22.0 为例。
+在含有[验收记录](../validation.md)及附注标签的主分支检出中核验发行件。以下以部署 v0.23.0 为例。
 
 1. 从 Release 下载命名的源码包、模组、各自的 `.sha256` 和 JSON 清单共五个附件，放入 `artifacts/`。GitHub 自动生成的源码归档格式不同。
-2. 运行 `python scripts/verify-release.py 0.22.0`（Python 3.11+）。核验通过后，把输出的两行保存为 `accepted.sha256`，把 `git rev-parse 'v0.22.0^{commit}'` 的输出保存为 `accepted.commit`。两者均使用 UTF-8 无 BOM、LF 换行。
-3. 先核对 SSH 主机指纹，再把上述两份校验依据、五个附件和同版 [backup-production.sh](../../deploy/backup-production.sh) 上传到树莓派的 `~/.local/share/mc-agent-t/incoming/v0.22.0-<提交前七位>/`。保留原版本的上传目录和程序，备份脚本会读取其中的回退件。
+2. 运行 `python scripts/verify-release.py 0.23.0`（Python 3.11+）。核验通过后，把输出的两行保存为 `accepted.sha256`，把 `git rev-parse 'v0.23.0^{commit}'` 的输出保存为 `accepted.commit`。两者均使用 UTF-8 无 BOM、LF 换行。
+3. 先核对 SSH 主机指纹，再把上述两份校验依据、五个附件和同版 [backup-production.sh](../../deploy/backup-production.sh) 上传到树莓派的 `~/.local/share/mc-agent-t/incoming/v0.23.0-<提交前七位>/`。保留原版本的上传目录和程序，备份脚本会读取其中的回退件。
 
 以下命令从树莓派的 incoming 版本目录运行。首次安装可用 `npm install --prefix "$HOME/.local/share/mc-agent-t/tools" --no-save --ignore-scripts pnpm@10.34.9` 准备 pnpm。生产主机已缓存锁文件依赖时可离线构建。首次填充缓存时改用 `pnpm install --frozen-lockfile --prod=false`。
 
@@ -16,7 +16,7 @@
 set -euo pipefail
 umask 077
 root="$HOME/.local/share/mc-agent-t"
-version=0.22.0
+version=0.23.0
 mkdir -p "$root"/{releases,shared/data,incoming,tools} "$HOME/.config/systemd/user"
 export PATH="/usr/local/bin:$root/tools/node_modules/.bin:$PATH"
 archive="mc-agent-t-$version.tar.gz"
@@ -70,7 +70,7 @@ systemctl --user status mc-agent-t.service --no-pager
 
 1. 按前文构建新版本目录，在旧服务仍运行时核对发行件和生产数据链接。核对 `timedatectl status` 的时间同步状态、当前北京日、可用磁盘和备份任务。时钟跳变会影响每日额度、复勘时间、登录确认和定时器。与同机云备份错开停服窗口。
 2. 进入空服维护窗口，避开已授权和即将启用的[空服农务](../reference/configuration.md#空服农务)时段。执行[备份、回退与恢复](#备份回退与恢复)中的停服备份，确认两份校验清单通过，记录快照路径。
-3. 停稳后逐字段对照 Agent 的 `shared/agent.env` 和 Fabric 的 `config/mc-agent-orders.json`。默认保留原配置，包括身份、世界、试点版本、作业范围、额度、原单和凭据。仅在获准时配对修改[额度](../reference/configuration.md#分项额度)或[避险开关](../reference/configuration.md#空服农务)。允许同时观察两只幻翼时，两端时间表都要有 `"phantomWatch":true` 和 `"phantomPair":true`。
+3. 停稳后逐字段对照 Agent 的 `shared/agent.env` 和 Fabric 的 `config/mc-agent-orders.json`。默认保留原配置，包括身份、世界、试点版本、作业范围、额度、原单和凭据。仅在获准时配对修改[额度](../reference/configuration.md#分项额度)或[避险开关](../reference/configuration.md#空服农务)。授权遮挡后的短暂等待时，向两端已有的时间表加入 `"phantomRecheck":true`，同时确认 `"phantomWatch":true`。保留原有时段及其他开关。
 4. 将旧 `mc-agent-orders` JAR 移出 `mods/`，安装 `$incoming/$mod`，保留其余模组。比对已安装 JAR 与发行件的 SHA-256，再按上文的 `current.next` 和 `mv -Tf` 两步切换程序目录。如有 unit 更新，安装后执行 `systemctl --user daemon-reload`。
 5. 先启动 Minecraft，等状态握手成功后启动 Agent，按下节验收。`shared/data` 保存 SQLite、管理令牌及可选的 Microsoft 缓存。
 
@@ -99,13 +99,15 @@ journalctl --user -u mc-agent-t.service -n 40 --no-pager
 | 验收时机 | 要核实的状态 |
 | --- | --- |
 | 启动后 | 核对 Minecraft 对外状态、当前进程实际加载的模组版本、Agent 版本、游戏身份及模型探测结果。确认桥接和时钟同步有效。动态空服且不在农务窗口时应为 `dynamic / empty`，角色离线，体力和口粮读数未知，不能承诺递交。 |
-| 升级后 | 从 v0.21.0 升级时，SQLite 仍为修订 12。比对原单、私信、个人路线、公共路段、地标、复勘次数、原箱凭证、补货规则及余额。用 `limits` 逐项核对日限、累计上限、已用、补额与预占。用 `supplies`、`garden` 核实双端开关、既有地块、用量和待核请求。 |
+| 升级后 | 从 v0.22.0 升级时，SQLite 仍为修订 12。比对原单、私信、个人路线、公共路段、地标、复勘次数、原箱凭证、补货规则及余额。用 `limits` 逐项核对日限、累计上限、已用、补额与预占。用 `supplies`、`garden` 核实双端开关、既有地块、用量和待核请求。 |
 | 首位玩家认证后 | 对照游戏进退服日志、实际用户名、随身物资和箱存。在 EasyAuth 认证超时窗口结束后复查。按自我照料和领粮授权核对 `survival.enabled`、`rations.policy` 及领粮凭证。 |
 | 自然农务窗口 | 用 `agentctl farm` 核实时间表、下一窗口和最新尝试。`dynamic / farming` 仅允许小麦自给。检查真实连接、时段标记、进食、动作和菜圃回执。其他任务和模型用量应无变化，退出后空服应恢复 `dynamic / empty`。 |
 
-**避险复核**　核对 `policy.retreat`、`policy.phantomWatch` 和 `policy.phantomPair`。观察时检查 `last.watch`、目标数量和事件时间，确认没有移动。短撤时比对 `last.retreat` 和 `last.steps`。两种情况下，复查通过前均不得采收、合成、进食或扣账。核对[服务端退出码和本地原因](../reference/api.md#空服农务)以及同窗没有重复登录。旧时间表可能留在上次尝试标记中。不要更改标记、主机时钟、游戏时间或掉落来触发复测。
+**遇险后的复查**　用 `agentctl farm` 对照 `policy`、`recent` 和 [`last`](../reference/api.md#空服农务)。`last.recovery.from` 应与上次尝试起点相同，`cause` 应与上次服务端退出码相同。若有 `last.watch.recheck`，确认只观察一只幻翼、等待期间没有移动、视线恢复后才开始连续安全计时。对照 `farm.visibilityWait` 和 `farm.visibilityRestored`。3 秒上限自 `last.watch.since` 起算，不能用退出记录的落盘时刻替代。短撤时比对 `last.retreat` 和步数。复查通过前不得进食、采收、合成或扣账。
 
-**停用**　执行 `agentctl farm-pause` 暂停农务。待角色离线、账目核清后，在停服窗口同步移除两端 `phantomPair` 即可恢复单只观察范围。要停用全部幻翼观察，同时移除 `phantomWatch`。按需保留 `retreat`。启动并对照两端配置后，用 `agentctl farm-resume` 恢复后续授权窗口。
+**核实成果**　核对作业时间、回执及 `last.harvested`、`last.bread`。`last.growthMs` 只计等麦时间。`ready` 后仍可能再次遇险。核实同一时段没有重复登录。上次尝试标记可能保留当时的时间表。不要为触发复测而更改标记、时钟、游戏时间或掉落。
+
+**停用**　执行 `agentctl farm-pause`，待角色离线、账目核清后停服。两端同步移除 `phantomRecheck` 可停用遮挡等待，移除 `phantomPair` 可停用双目标观察。停用所有幻翼观察时移除上述两项和 `phantomWatch`。启动并对照两端配置后，用 `agentctl farm-resume` 恢复后续授权窗口。
 
 | 症状 | 检查与处理 |
 | --- | --- |
@@ -142,7 +144,7 @@ backup=$(bash ./backup-production.sh "$version")
 ### 成套回退
 
 1. 先确认切换后有无玩家或角色进度。恢复旧世界会撤销该时点之后的变更。空服时停稳两项服务，另存当前世界、角色存档、配置、账本与数据库，核对需保留的进度。
-2. 找到本次升级前的 `pre-v0.22.0-*` 快照并核实两份校验清单和 `release-path` 指向的旧程序。即使 SQLite 修订号相同，旧程序也可能无法读取新的时间表字段、观测记录或收工原因。
+2. 找到本次升级前的 `pre-v0.23.0-*` 快照并核实两份校验清单和 `release-path` 指向的旧程序。即使 SQLite 修订号相同，旧程序也可能无法读取 `phantomRecheck`、复查记录或等麦时间。
 3. 成套替换 `shared`、世界、模组、EasyAuth、游戏配置和账本，避免混入新收据或新数据库。恢复同一时点的玩家与角色背包、种植格、交付和领粮凭据。
 4. 还原快照中的 systemd 用户单元，执行 `systemctl --user daemon-reload`，将 `current` 原子指向 `release-path` 记录的旧目录。先启动 Minecraft，再启动 Agent，按[值班与验收](#值班与验收)核对旧版本、实物、凭据和服务状态。
 

@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 // Each release uses its own paired server and agent. The cooperation fixture
 // also checks the SQLite revision of the original and restored snapshots.
 const releases = [
+  { version: "0.22.0", kind: "cooperation", revision: 12 },
   { version: "0.21.0", kind: "cooperation", revision: 12 },
   { version: "0.20.0", kind: "cooperation", revision: 12 },
   { version: "0.19.0", kind: "cooperation", revision: 12 },
@@ -64,6 +65,8 @@ export function fixturePair(
   const jar = readFileSync(resolve(cwd, path ?? "artifacts/" + name));
   // Releases before the public snapshot need a private checkout to replay.
   const [major, minor] = version.split(".").map(Number);
+  if ((major > 0 || minor >= 17) && git("cat-file", "-t", ref) !== "tag")
+    throw Error(`Expected an annotated upgrade tag for v${version}`);
   if (major > 0 || minor >= 13) {
     const record: {
       version: string;

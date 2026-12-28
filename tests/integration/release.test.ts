@@ -31,6 +31,11 @@ test("published upgrade commands select their own paired release", () => {
     expect([runtime, script]).toEqual(["node", "scripts/orders-test.ts"]);
     return fixtureUpgrade(args);
   };
+  expect(select("upgrade-v0220")).toEqual({
+    version: "0.22.0",
+    kind: "cooperation",
+    revision: 12,
+  });
   expect(select("upgrade-v0210")).toEqual({
     version: "0.21.0",
     kind: "cooperation",
@@ -62,6 +67,7 @@ test("unknown and conflicting upgrade selectors cannot run a different scenario"
     "--upgrade",
     "--upgrade-v0190",
     "--upgrade-v0210",
+    "--upgrade-v0220",
     "--garden-upgrade",
     "--camp",
   ])
@@ -75,20 +81,21 @@ test("upgrade and rollback use the original tag and the accepted Fabric bytes", 
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
   try {
-    const upgrade = fixtureUpgrade(["--upgrade-v0210"])!;
-    const name = "mc-agent-orders-0.21.0.jar";
-    const env = { MC_V0210_FABRIC_JAR: "older.jar" };
-    const source = join(cwd, env.MC_V0210_FABRIC_JAR);
+    const upgrade = fixtureUpgrade(["--upgrade-v0220"])!;
+    const tag = "v" + upgrade.version;
+    const name = `mc-agent-orders-${upgrade.version}.jar`;
+    const env = { MC_V0220_FABRIC_JAR: "older.jar" };
+    const source = join(cwd, env.MC_V0220_FABRIC_JAR);
     const jar = Buffer.from("accepted mod");
     const sha256 = createHash("sha256").update(jar).digest("hex");
-    const evidence = join(cwd, "docs/releases/v0.21.0-evidence.json");
+    const evidence = join(cwd, `docs/releases/${tag}-evidence.json`);
     git("init", "--quiet");
     git("config", "user.name", "fixture");
     git("config", "user.email", "fixture@example.invalid");
     git("config", "commit.gpgsign", "false");
     git("commit", "--allow-empty", "-qm", "previous");
     const commit = git("rev-parse", "HEAD");
-    git("tag", "-a", "v0.21.0", "-m", "previous");
+    git("tag", "-a", tag, "-m", "previous");
     mkdirSync(join(cwd, "docs/releases"), { recursive: true });
     writeFileSync(
       evidence,
@@ -107,7 +114,9 @@ test("upgrade and rollback use the original tag and the accepted Fabric bytes", 
     expect(pair).toEqual({ commit, name, jar });
     expect(() => fixturePair(upgrade, cwd, env)).toThrow("JAR differs");
     writeFileSync(source, jar);
-    git("tag", "-fa", "v0.21.0", "-m", "different commit");
+    git("tag", "-f", tag, commit);
+    expect(() => fixturePair(upgrade, cwd, env)).toThrow("annotated");
+    git("tag", "-fa", tag, "-m", "different commit");
     expect(() => fixturePair(upgrade, cwd, env)).toThrow("tag differs");
   } finally {
     rmSync(cwd, { recursive: true, force: true });

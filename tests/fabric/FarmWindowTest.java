@@ -66,6 +66,18 @@ public final class FarmWindowTest {
         long opening = time("2028-02-29T09:15:00");
         assert POLICY.attempt(opening - 1, null) == null;
         var first = POLICY.attempt(opening + 4999, null);
+        var option = new FarmWindow(POLICY.hours(), 15, 20, true, null, true, true, true);
+        var second = option.attempt(opening + 14400000L, first);
+        assert !POLICY.canRecheck(first, second) && option.canRecheck(first, second);
+        assert !option.canRecheck(null, second) && !option.canRecheck(second, first);
+        assert !option.canRecheck(new FarmWindow.Stamp(opening - 60000, 1), second);
+        assert !option.canRecheck(first, new FarmWindow.Stamp(second.start(), 1));
+        assert !option.canRecheck(first, option.attempt(opening + 100800000L, first));
+        assert option.canRecheck(first, option.attempt(opening + 86400000L, first));
+        try {
+            new FarmWindow(POLICY.hours(), 15, 20, true, null, false, null, true);
+            throw new AssertionError("recheck without observation");
+        } catch (IllegalArgumentException expected) {}
         assert first.count() == 1 && first.start() == opening && POLICY.end(first) == time("2028-02-29T09:35:00");
         assert POLICY.attempt(opening + 5000, null) == null;
         assert POLICY.attempt(opening, first) == null;

@@ -18,7 +18,50 @@ public final class PhantomWatchTest {
         return new PhantomWatch(LOGIN, 0, new Sight(81, 5), new Sight(144, 8));
     }
 
+    private static void visibility() {
+        var near = new Sight(64, 5);
+        var far = new Sight(144, 8);
+        try {
+            new PhantomWatch(LOGIN, 0, near, far, true);
+            throw new AssertionError("blind pair accepted");
+        } catch (IllegalArgumentException expected) {}
+        assert "watchOccluded".equals(start().observe(LOGIN, 0, near, null, READY, false));
+        assert "watchOccluded".equals(pair().observe(LOGIN, 0, new Sight(81, 5), far, READY, false));
+        for (int i = 0; i < 8; i++) {
+            var w = new PhantomWatch(LOGIN, 0, near, null, true);
+            for (int ms : new int[]{0, 1000, 2000}) {
+                assert w.observe(LOGIN + ms, ms * MS, near, null, READY, false) == null;
+                assert w.phase().equals("occluded") && !w.allows(LOGIN + ms);
+            }
+            switch (i) {
+                case 0, 1 -> {
+                    var result = w.observe(LOGIN + (i == 0 ? 3000 : 2999),
+                        (i == 0 ? 2999 : 3000) * MS, far, null, READY, true);
+                    assert "watchOccluded".equals(result);
+                    assert w.observe(LOGIN + 3001, 3001 * MS, far, null, READY, true).equals(result);
+                }
+                case 2 -> {
+                    assert w.observe(LOGIN + 2100, 2100 * MS, near, null, null, true) == null;
+                    assert "watchOccluded".equals(w.observe(LOGIN + 2200, 2200 * MS, near, null, READY, false));
+                }
+                case 3 -> {
+                    assert w.observe(LOGIN + 2999, 2999 * MS, far, null, READY, true) == null;
+                    for (int ms : new int[]{3900, 4900, 5900, 6898, 6998}) {
+                        assert w.observe(LOGIN + ms, ms * MS, far, null, READY, true) == null;
+                        assert w.phase().equals("checking") && !w.clear();
+                    }
+                    assert w.observe(LOGIN + 6999, 6999 * MS, far, null, READY, true) == null && w.clear();
+                }
+                case 4 -> { assert "watchMissing".equals(w.observe(LOGIN + 2100, 2100 * MS, null, null, null, false)); }
+                case 5 -> { assert "approaching".equals(w.observe(LOGIN + 2100, 2100 * MS, new Sight(63, 5), null, null, false)); }
+                case 6 -> { assert "additional".equals(w.observe(LOGIN + 2100, 2100 * MS, near, far, null, false)); }
+                case 7 -> { assert "approaching".equals(w.observe(LOGIN + 2100, 2100 * MS, new Sight(64, 4), null, null, false)); }
+            }
+        }
+    }
+
     private static void pairedWatch() {
+        visibility();
         var near = new Sight(64, 5);
         var far = new Sight(144, 8);
         assert far.eligibleSecond() && new Sight(289, 8).eligibleSecond();

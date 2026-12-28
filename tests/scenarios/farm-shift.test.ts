@@ -16,6 +16,11 @@ import {
   loneCreeper,
   verifyCorridor,
 } from "../../packages/engine/cognition/farm-retreat.ts";
+import {
+  farmRecord,
+  recoveryPlan,
+  type FarmReport,
+} from "../../packages/engine/cognition/farm-report.ts";
 import { phantomWarning } from "../../packages/engine/cognition/farm-watch.ts";
 import { config } from "../../packages/engine/config.ts";
 import { MockAdapter } from "../../packages/engine/embodiment/mock.ts";
@@ -150,6 +155,10 @@ test("only an explicit bounded schedule with all prerequisites can opt in", () =
     { phantomPair: "true", phantomWatch: true },
     { phantomPair: 1, phantomWatch: true },
     { phantomPair: null },
+    { phantomRecheck: true },
+    { phantomRecheck: true, phantomWatch: false },
+    { phantomRecheck: "true", phantomWatch: true },
+    { phantomRecheck: null, phantomWatch: true },
     { phantomWatch: 1 },
     { phantomWatch: "true" },
     { phantomWatch: null },
@@ -164,6 +173,7 @@ function fixture(
         retreat?: boolean;
         phantomWatch?: boolean;
         phantomPair?: boolean;
+        phantomRecheck?: boolean;
       })
     | undefined = policy,
 ) {
@@ -237,6 +247,7 @@ function fixture(
     slowLogin: 0,
     arrival: false,
     refuse: false,
+    recheck: undefined as unknown,
     offline: false,
     hold: false,
     lose: false,
@@ -273,6 +284,7 @@ function fixture(
     if (path === "/farm/start") {
       if (effect.refuse) return Response.json({ status: "changed" });
       if (effect.arrival) farm.occupied = true;
+      effect.recheck = input.recheck;
       farm.active = input.id;
       farm.busy = true;
       farm.last = input.stamp;
@@ -711,6 +723,7 @@ test("an immature crop may grow until the deadline but no wider session opens", 
     const skills = vi.spyOn(f.a, "act");
     f.s.start();
     await tick(57500);
+    expect(f.s.farm.view().last?.growthMs).toBeGreaterThan(50000);
     expect(f.a.world.online).toBe(true);
     expect(f.s.farm.view().last?.reason).toContain("成熟");
     await tick(4500);
@@ -1991,3 +2004,329 @@ test.each([
     }
   },
 );
+
+const priorStamp = { start: start - 12 * 3600000, count: 2 };
+const incident: FarmReport = {
+  ...priorStamp,
+  until: priorStamp.start + 1200000,
+  finished: priorStamp.start + 3800,
+  steps: 0,
+  meals: 0,
+  cleared: 0,
+  planted: 0,
+  harvested: 0,
+  bread: 0,
+  exit: "watchOccluded",
+  reason: "上次收工",
+};
+
+test("only a matching recent incident can arm recovery", () => {
+  const peer = {
+    policy,
+    last: priorStamp,
+    time: start,
+    occupied: false,
+    busy: false,
+    account: false,
+    blocked: false,
+  };
+  expect(recoveryPlan(incident, peer, start)).toEqual({
+    from: priorStamp.start,
+    cause: "watchOccluded",
+    status: "planned",
+  });
+  for (const patch of [
+    { exit: undefined, reason: "watchOccluded" },
+    { exit: "arrival" },
+    { finished: undefined },
+    { finished: start + 1 },
+    { steps: 1 },
+    { meals: 1 },
+    { cleared: 1 },
+    { planted: 1 },
+    { harvested: 1 },
+    { recovered: 1 },
+    { bread: 1 },
+    { growthMs: 100 },
+    { serverCount: 1 },
+  ] as Partial<FarmReport>[])
+    expect(
+      recoveryPlan({ ...incident, ...patch }, peer, start),
+    ).toBeUndefined();
+  expect(
+    recoveryPlan(incident, { ...peer, ended: "hurt" }, start),
+  ).toBeUndefined();
+  expect(
+    recoveryPlan(incident, { ...peer, last: undefined }, start),
+  ).toBeUndefined();
+  expect(recoveryPlan(incident, peer, start + 86400000)).toBeUndefined();
+  expect(
+    recoveryPlan(
+      incident,
+      { ...peer, policy: { ...policy, hours: [9, 13] } },
+      start,
+    ),
+  ).toBeUndefined();
+  const recovery = {
+    from: incident.start - 60000,
+    cause: incident.exit,
+    status: "stopped",
+  };
+  const watch = { since: incident.start, status: "stopped", recheck: true };
+  for (const patch of [
+    { until: incident.start - 1 },
+    { watch, recovery: { ...recovery, status: "ready" } },
+    { growthMs: -1 },
+    { growthMs: 1200001 },
+    { recovery: { ...recovery, from: incident.start } },
+    { recovery: { ...recovery, status: "checking" } },
+    { recovery: { ...recovery, cause: "arrival" } },
+    { watch },
+    { watch, recovery: { ...recovery, cause: "hurt" } },
+    { watch: { ...watch, targets: 2 }, recovery },
+  ])
+    expect(
+      farmRecord.safeParse({ paused: false, last: { ...incident, ...patch } })
+        .success,
+    ).toBe(false);
+  const sample = { since: start, entity: 2, phase: "occluded" };
+  expect(watchSample.safeParse(sample).success).toBe(false);
+  expect(
+    watchSample.safeParse({ ...sample, recheck: true, second: 1 }).success,
+  ).toBe(false);
+});
+
+function blockedLogin(recheck = true, prior: FarmReport = incident) {
+  const db = new Store(":memory:");
+  db.set(JSON.stringify(["camp.farm", pilot.world, "MCAgentT"]), {
+    paused: false,
+    last: prior,
+  });
+  const f = fixture(db, {
+    ...policy,
+    phantomWatch: true,
+    phantomRecheck: recheck,
+  });
+  f.farm.last = priorStamp;
+  const sight: {
+    phantom: boolean;
+    entity: number;
+    range: number;
+    height: number;
+    visible?: boolean;
+  } = { phantom: true, entity: 81, range: 8.5, height: 6, visible: false };
+  const plan: NonNullable<typeof f.farm.watch> = {
+    since: start,
+    entity: 81,
+    phase: "occluded",
+    recheck: true,
+  };
+  f.s.adapter.hostileSight = () => [sight];
+  f.farm.watch = plan;
+  return { ...f, sight, plan };
+}
+
+test("a safe return earns a fresh four seconds before resuming with the live plot", async () => {
+  const f = blockedLogin(false, { ...incident, exit: "hurt" });
+  delete f.farm.watch;
+  f.s.adapter.hostileSight = () => [];
+  try {
+    f.s.start();
+    await tick(6000);
+    expect(f.s.farm.view().last?.recovery?.status).toBe("checking");
+    expect(f.actions).toEqual([]);
+    expect(f.s.farm.accepts(f.sample)).toBe(false);
+    f.bed();
+    await tick(3000);
+    const v = f.s.farm.view();
+    expect(v.last?.recovery?.status).toBe("ready");
+    expect(v.last?.growthMs).toBeGreaterThan(0);
+    expect(f.actions).toEqual([]);
+    expect(f.effect.recheck).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test("recovery requires both sightlines, then fresh dual clearance before one verified action", async () => {
+  const f = blockedLogin();
+  try {
+    f.s.start();
+    await tick(2500);
+    expect(f.effect.recheck).toEqual(priorStamp);
+    expect(f.s.farm.view().last?.watch?.recheck).toBe(true);
+    f.sight.range = 12;
+    f.plan.phase = "checking";
+    await tick();
+    expect(f.s.farm.view().last?.watch?.status).toBe("watching");
+    f.sight.visible = true;
+    await tick();
+    expect(f.s.farm.view().last?.watch?.status).toBe("checking");
+    f.plan.phase = "clear";
+    await tick(3999);
+    expect(f.s.farm.view().last?.recovery?.status).toBe("planned");
+    expect(f.actions).toEqual([]);
+    await tick(501);
+    expect(f.s.farm.view().last?.recovery?.status).toBe("ready");
+    expect(f.actions.map((t) => t.action)).toEqual(["seed"]);
+    expect(f.s.farm.view().recent[0].exit).toBe("watchOccluded");
+    expect(JSON.stringify(f.s.farm.view())).not.toContain("entity");
+  } finally {
+    await f.close();
+  }
+});
+
+for (const [name, mutate] of Object.entries<
+  (f: ReturnType<typeof blockedLogin>) => void
+>({
+  "missing target": (f) => (f.s.adapter.hostileSight = () => []),
+  "unknown geometry": (f) => delete f.sight.visible,
+  "local approach": (f) => (f.sight.range -= 0.01),
+  "local height": (f) => (f.sight.height = 4.9),
+  drift: (f) => (f.a.world.at = at(2)),
+  hurt: (f) => f.a.world.health--,
+  "new arrival": (f) => (f.farm.occupied = true),
+  "lost grant": (f) => delete f.plan.recheck,
+  "local target changed": (f) => f.sight.entity++,
+  "server target changed": (f) => f.plan.entity++,
+  "second hostile": (f) =>
+    (f.s.adapter.hostileSight = () => [
+      f.sight,
+      { ...f.sight, entity: 89, range: 16 },
+    ]),
+  "visibility timeout": () => {},
+}))
+  test("blind hold fails closed on " + name, async () => {
+    const f = blockedLogin();
+    try {
+      f.s.start();
+      await tick(2500);
+      expect(f.s.farm.view().last?.watch?.status).toBe("watching");
+      mutate(f);
+      await tick(name === "visibility timeout" ? 2500 : 500);
+      expect(f.s.farm.view().last?.recovery?.status).toBe("stopped");
+      expect(f.a.world.online).toBe(false);
+      expect(f.actions).toEqual([]);
+      expect(f.login).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  });
+
+test.each(["local", "server"])(
+  "an obstruction on the %s side never gets a second wait",
+  async (side) => {
+    const f = blockedLogin();
+    try {
+      f.s.start();
+      await tick(2500);
+      f.plan.phase = "watching";
+      f.sight.visible = true;
+      await tick();
+      if (side === "local") f.sight.visible = false;
+      else f.plan.phase = "occluded";
+      await tick();
+      expect(f.a.world.online).toBe(false);
+      expect(f.s.farm.view().last?.recovery?.status).toBe("stopped");
+      expect(f.actions).toEqual([]);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("initial packet ordering spends the existing login budget and never restarts the visibility deadline", async () => {
+  const f = blockedLogin();
+  try {
+    let delivered = false;
+    f.s.adapter.hostileSight = () => (delivered ? [f.sight] : []);
+    f.s.start();
+    await tick(2500);
+    expect(f.s.farm.view().last?.watch).toBeUndefined();
+    delivered = true;
+    await tick(500);
+    expect(f.s.farm.view().last?.watch?.recheck).toBe(true);
+    await tick(2000);
+    expect(f.a.world.online).toBe(false);
+    expect(f.actions).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(["off", "mismatch", "worked", "other"])(
+  "a recheck offered without a matching grant is refused (%s)",
+  async (which) => {
+    const f = blockedLogin(which !== "off", {
+      ...incident,
+      ...(which === "worked" ? { steps: 1 } : {}),
+      exit: which === "other" ? "hurt" : "watchOccluded",
+    });
+    if (which === "mismatch") f.farm.last = { ...priorStamp, count: 1 };
+    try {
+      f.s.start();
+      await tick(3000);
+      expect(f.effect.recheck).toBeUndefined();
+      expect(f.a.world.online).toBe(false);
+      expect(f.actions).toEqual([]);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("a restart cancels the survey and never resumes that permit", async () => {
+  const db = new Store(":memory:");
+  db.set(JSON.stringify(["camp.farm", pilot.world, "MCAgentT"]), {
+    paused: false,
+    last: {
+      ...incident,
+      start,
+      count: 1,
+      until: start + 1200000,
+      finished: undefined,
+      exit: undefined,
+      recovery: { from: priorStamp.start, cause: "hurt", status: "checking" },
+    },
+  });
+  const f = fixture(db);
+  try {
+    f.s.start();
+    await tick(7000);
+    const v = f.s.farm.view();
+    expect(v.last?.recovery?.status).toBe("stopped");
+    expect(v.blocked).toBe(false);
+    expect(f.login).not.toHaveBeenCalled();
+  } finally {
+    await f.close();
+  }
+});
+
+test("a late matching server exit after an interrupted survey affects the next attempt", async () => {
+  const f = blockedLogin();
+  delete f.farm.watch;
+  f.s.adapter.hostileSight = () => [];
+  try {
+    f.s.start();
+    await tick(3500);
+    expect(f.s.farm.view().last?.recovery?.status).toBe("checking");
+    f.a.events.emit("hazard");
+    expect(f.a.world.online).toBe(false);
+    f.farm.busy = false;
+    delete f.farm.active;
+    f.farm.ended = "hurt";
+    await tick();
+    expect(f.s.farm.view().last?.exit).toBe("hurt");
+    vi.setSystemTime(start + 4 * 3600000 - 2000);
+    await tick(3000);
+    expect(f.s.farm.view().last?.recovery).toEqual({
+      from: start,
+      cause: "hurt",
+      status: "checking",
+    });
+    expect(f.effect.recheck).toBeUndefined();
+    expect(f.actions).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
