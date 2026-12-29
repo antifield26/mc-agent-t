@@ -8,7 +8,7 @@
 
 | 版本 | 隔离服与工程验收 | 生产切换 |
 | --- | --- | --- |
-| v0.24.0 | [安全等麦与面包续办](releases/v0.24.0.md) | 待验收 |
+| v0.24.0 | [安全等麦与面包续办](releases/v0.24.0.md#验收结果) · [证据](releases/v0.24.0-evidence.json) | 待切换 |
 | v0.23.0 | [生存连续性与受阻恢复](releases/v0.23.0.md#验收结果) · [证据](releases/v0.23.0-evidence.json) | [从 v0.22.0 升级，2026-12-28](releases/v0.23.0.md#生产切换) · [首窗](releases/v0.23.0.md#首个自然窗口) |
 | v0.22.0 | [双目标观察与收工诊断](releases/v0.22.0.md#验收结果) · [证据](releases/v0.22.0-evidence.json) | [从 v0.21.0 升级，2026-12-27](releases/v0.22.0.md#生产切换) |
 | v0.21.0 | [幻翼观察、跨窗记忆与麦地等待](releases/v0.21.0.md#验收结果) · [证据](releases/v0.21.0-evidence.json) | [从 v0.20.0 升级，2026-12-26](releases/v0.21.0.md#生产切换) |

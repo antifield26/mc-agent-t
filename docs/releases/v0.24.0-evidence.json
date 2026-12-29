@@ -1,0 +1,1098 @@
+{
+  "version": "0.24.0",
+  "candidate": "f021f85aa6f89a0ebc03dc5c5d3129307f278736",
+  "manifestSha256": "9f2061f7d2afc54c6c42e45d645b6c1a0ffbe83e8e677475fe828822706671d9",
+  "platform": {
+    "minecraft": "26.1.2",
+    "fabricLoader": "0.20.1",
+    "fabricApi": "0.155.3+26.1.2",
+    "easyAuth": "3.5.2",
+    "jdk": 25
+  },
+  "artifacts": [
+    {
+      "file": "mc-agent-t-0.24.0.tar.gz",
+      "sha256": "7a651ec86a8e14328ad8d1277e479a7818bf39818e536f40676095325c7d0d77"
+    },
+    {
+      "file": "mc-agent-orders-0.24.0.jar",
+      "sha256": "45bd440850d0842a3a224f6ec294d304e51f751f0330a87941e74cf6be41d629"
+    }
+  ],
+  "engineering": {
+    "windows": {
+      "node": "v26.15.1",
+      "testFiles": 37,
+      "unitPassed": 1143,
+      "opsPassed": 9,
+      "opsSkipped": 38
+    },
+    "linuxArm64": {
+      "node": "v26.14.0",
+      "unitPassed": 1143,
+      "opsPassed": 47
+    },
+    "archive": {
+      "files": 288,
+      "bytes": 3147463,
+      "commit": "f021f85aa6f89a0ebc03dc5c5d3129307f278736",
+      "identical": 5
+    },
+    "javaOfflineSuites": 6,
+    "javaTypescriptScheduleComparisons": 93708,
+    "javaTerrainComparisons": 6000,
+    "typescriptScenarios": [
+      {
+        "seed": 130014,
+        "cases": 6000,
+        "fullyEscaped": 2344,
+        "partialOnly": 2752,
+        "noExit": 904,
+        "knownFirst": 2447,
+        "hotOrigin": 1096,
+        "secondThreat": 1988
+      },
+      {
+        "seed": 150014,
+        "samples": 3000,
+        "reachable": 2048,
+        "reused": 1068,
+        "detours": 697
+      },
+      {
+        "seed": 160017,
+        "samples": 4000,
+        "reachable": 689,
+        "visits": 301,
+        "detours": 420
+      },
+      {
+        "seed": 170019,
+        "resources": 11,
+        "transitions": 6000,
+        "denied": 1900,
+        "rolledBack": 257,
+        "settled": 1286,
+        "withPriorDayHolds": 927
+      }
+    ],
+    "pairedBuild": {
+      "agentFiles": 79,
+      "dashboardFiles": 3,
+      "byteIdentical": true
+    }
+  },
+  "isolatedFabric": {
+    "windows": {
+      "passed": 82,
+      "scenarios": [
+        "upgrade-v0230",
+        "upgrade-v0220",
+        "upgrade-v0210",
+        "upgrade-v0200",
+        "station-edge",
+        "watch-pair",
+        "watch-pair-closing",
+        "watch-pair-disabled",
+        "watch-pair-low",
+        "watch-pair-close",
+        "watch-pair-three",
+        "watch-pair-missing",
+        "watch-pair-occluded",
+        "watch-pair-third",
+        "watch-pair-return",
+        "watch-pair-timeout",
+        "watch-pair-hurt",
+        "watch-pair-join",
+        "watch-resume",
+        "watch-timeout",
+        "watch-closing",
+        "watch-lost",
+        "watch-low",
+        "watch-near",
+        "watch-two",
+        "watch-join",
+        "watch-disabled",
+        "watch-late",
+        "watch-hurt",
+        "watch-additional",
+        "watch-return",
+        "farm-retreat",
+        "farm",
+        "farm-danger",
+        "farm-deadline",
+        "farm-loss",
+        "farm-join",
+        "farm-logout",
+        "farm-watchdog",
+        "wheat",
+        "wheat-duty",
+        "garden-upgrade",
+        "retreat-closing",
+        "retreat-further",
+        "retreat-second",
+        "retreat-two",
+        "retreat-near",
+        "retreat-blocked",
+        "retreat-join",
+        "retreat-lost",
+        "retreat-hurt",
+        "retreat-blast",
+        "retreat-obstacle",
+        "retreat-pickup",
+        "retreat-powered",
+        "retreat-lit",
+        "limits",
+        "garden",
+        "restock",
+        "survival",
+        "foraging",
+        "food-choice",
+        "handoff",
+        "session",
+        "upgrade-v0190",
+        "route-memory",
+        "orders",
+        "duty-reconnect",
+        "protected-survival",
+        "refill",
+        "garden-care",
+        "watch-recovery-safe",
+        "watch-recovery-disabled",
+        "watch-recovery",
+        "watch-recovery-timeout",
+        "watch-recovery-closing",
+        "watch-recovery-again",
+        "watch-recovery-unarmed",
+        "canopy-resume",
+        "canopy-disabled",
+        "canopy-blocked",
+        "canopy-danger"
+      ],
+      "verifiedLogDigests": 82,
+      "independentFixtures": 82,
+      "watch": {
+        "resume": {
+          "exit": "again",
+          "watch": "clear",
+          "steps": 6,
+          "seedReceipts": 1,
+          "targets": 1,
+          "safeMs": 4047,
+          "msToClear": 6557
+        },
+        "timeout": {
+          "exit": "watchLost",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "reason": "timeout",
+          "targets": 1,
+          "msToFinishRecord": 15005
+        },
+        "closing": {
+          "exit": "approaching",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 1,
+          "msToFinishRecord": 1736
+        },
+        "lost": {
+          "exit": "watchMissing",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 1,
+          "msToFinishRecord": 2032
+        },
+        "low": {
+          "exit": "phantom",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "near": {
+          "exit": "phantom",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "two": {
+          "exit": "hostiles",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "join": {
+          "exit": "arrival",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 1,
+          "msToFinishRecord": 2141
+        },
+        "disabled": {
+          "exit": "phantom",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "late": {
+          "exit": "phantom",
+          "watch": null,
+          "steps": 6,
+          "seedReceipts": 1
+        },
+        "hurt": {
+          "exit": "hurt",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 1,
+          "msToFinishRecord": 2045
+        },
+        "additional": {
+          "exit": "additional",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 1,
+          "msToFinishRecord": 1966
+        },
+        "return": {
+          "exit": "approaching",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 1,
+          "msToFinishRecord": 3785
+        },
+        "pair": {
+          "exit": "again",
+          "watch": "clear",
+          "steps": 6,
+          "seedReceipts": 1,
+          "targets": 2,
+          "safeMs": 4052,
+          "msToClear": 6644
+        },
+        "pair-closing": {
+          "exit": "approaching",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 2,
+          "msToFinishRecord": 1994
+        },
+        "pair-disabled": {
+          "exit": "additional",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "pair-low": {
+          "exit": "additional",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "pair-close": {
+          "exit": "additional",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "pair-three": {
+          "exit": "additional",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0
+        },
+        "pair-missing": {
+          "exit": "watchMissing",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 2,
+          "msToFinishRecord": 2005
+        },
+        "pair-occluded": {
+          "exit": "watchOccluded",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 2,
+          "msToFinishRecord": 2138
+        },
+        "pair-third": {
+          "exit": "additional",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 2,
+          "msToFinishRecord": 2040
+        },
+        "pair-return": {
+          "exit": "approaching",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 2,
+          "msToFinishRecord": 4165
+        },
+        "pair-timeout": {
+          "exit": "watchLost",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "reason": "timeout",
+          "targets": 2,
+          "msToFinishRecord": 15009
+        },
+        "pair-hurt": {
+          "exit": "hurt",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 2,
+          "msToFinishRecord": 1974
+        },
+        "pair-join": {
+          "exit": "arrival",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 2,
+          "msToFinishRecord": 2188
+        }
+      },
+      "retreat": {
+        "resume": {
+          "moves": 4,
+          "heldMs": 4022,
+          "elapsedMs": 7235,
+          "receipts": 1,
+          "end": "角色断线，本时段不重连"
+        },
+        "further": {
+          "moves": 4,
+          "heldMs": 4050,
+          "elapsedMs": 7340,
+          "receipts": 1,
+          "end": "角色断线，本时段不重连"
+        },
+        "near": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "powered": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "lit": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "blast": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "pickup": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "two": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "blocked": {
+          "moves": 0,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "当前威胁或退路不符合短撤条件，已收工"
+        },
+        "obstacle": {
+          "moves": 1,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "短撤路上或落点附近出现障碍或危险，已收工"
+        },
+        "join": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "有玩家进入，结束空服农务"
+        },
+        "hurt": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "生命过低或受伤，已收工"
+        },
+        "closing": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "短撤落点、距离或耗时不再安全，已收工"
+        },
+        "lost": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "无法继续确认原先的普通苦力怕，已收工"
+        },
+        "second": {
+          "moves": 4,
+          "heldMs": null,
+          "elapsedMs": null,
+          "receipts": 0,
+          "end": "避险期间出现其他敌对生物，已收工"
+        }
+      },
+      "farm": {
+        "farm": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 38669,
+          "harvested": 3,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "reason": "收获额度已用完",
+          "recovered": 0,
+          "steps": 68,
+          "verified": 10
+        },
+        "farm-danger": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 27116,
+          "harvested": 0,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "生命过低或受伤，已收工",
+          "recovered": 0,
+          "steps": 45,
+          "verified": 5
+        },
+        "farm-deadline": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 116854,
+          "harvested": 0,
+          "meals": 1,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 1,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "即将到点，提前收工",
+          "recovered": 0,
+          "steps": 46,
+          "verified": 5
+        },
+        "farm-join": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 27147,
+          "harvested": 0,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 0,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 0
+          },
+          "reason": "有玩家进入，结束空服农务",
+          "recovered": 0,
+          "steps": 45,
+          "verified": 5
+        },
+        "farm-logout": {
+          "agent": false,
+          "logoutToExitObservedMs": 285
+        },
+        "farm-loss": {
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "endMs": 30545,
+          "harvested": 1,
+          "meals": 0,
+          "physical": {
+            "ages": [
+              0
+            ],
+            "bread": 0,
+            "seeds": 1,
+            "sticks": 2,
+            "wear": 1,
+            "wheat": 1
+          },
+          "reason": "服务曾中断，本时段不补跑",
+          "recovered": 1,
+          "steps": 45,
+          "verified": 6
+        },
+        "farm-watchdog": {
+          "agent": false,
+          "lossToExitObservedMs": 4057
+        }
+      },
+      "recovery": {
+        "recovery-safe": {
+          "priorExit": "watchOccluded",
+          "enabled": true,
+          "recovery": "ready",
+          "exit": "phantom",
+          "steps": 6,
+          "receipts": 1,
+          "interval": 4128
+        },
+        "recovery-disabled": {
+          "priorExit": "watchOccluded",
+          "enabled": false,
+          "recovery": "stopped",
+          "exit": "watchOccluded",
+          "steps": 0,
+          "receipts": 0
+        },
+        "recovery": {
+          "priorExit": "watchOccluded",
+          "enabled": true,
+          "recovery": "ready",
+          "exit": "again",
+          "steps": 6,
+          "receipts": 1,
+          "visibilityMs": 1469,
+          "interval": 4090
+        },
+        "recovery-timeout": {
+          "priorExit": "watchOccluded",
+          "enabled": true,
+          "recovery": "stopped",
+          "exit": "watchLost",
+          "steps": 0,
+          "receipts": 0,
+          "msToFinishRecord": 3001
+        },
+        "recovery-closing": {
+          "priorExit": "watchOccluded",
+          "enabled": true,
+          "recovery": "stopped",
+          "exit": "approaching",
+          "steps": 0,
+          "receipts": 0,
+          "msToFinishRecord": 1300
+        },
+        "recovery-again": {
+          "priorExit": "watchOccluded",
+          "enabled": true,
+          "recovery": "stopped",
+          "exit": "watchOccluded",
+          "steps": 0,
+          "receipts": 0,
+          "visibilityMs": 1565
+        },
+        "recovery-unarmed": {
+          "priorExit": null,
+          "enabled": true,
+          "recovery": null,
+          "exit": "watchOccluded",
+          "steps": 0,
+          "receipts": 0
+        }
+      },
+      "canopy": {
+        "canopy-blocked": {
+          "bread": 1,
+          "canopy": "none",
+          "canopySteps": 0,
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "enabled": true,
+          "exit": null,
+          "growthMs": 7081,
+          "harvested": 3,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "planEvents": 0,
+          "reason": "收获额度已用完",
+          "restart": true,
+          "shelteredEvents": 0,
+          "steps": 68,
+          "verified": 10
+        },
+        "canopy-danger": {
+          "bread": 0,
+          "canopy": "sheltered",
+          "canopySteps": 1,
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "enabled": true,
+          "exit": "hostile",
+          "growthMs": 4514,
+          "harvested": 2,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 0,
+            "seeds": 2,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 2
+          },
+          "planEvents": 1,
+          "reason": "附近出现其他敌对生物，已收工",
+          "restart": true,
+          "shelteredEvents": 1,
+          "steps": 53,
+          "verified": 8
+        },
+        "canopy-disabled": {
+          "bread": 1,
+          "canopy": "none",
+          "canopySteps": 0,
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "enabled": false,
+          "exit": null,
+          "growthMs": 7094,
+          "harvested": 3,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "planEvents": 0,
+          "reason": "收获额度已用完",
+          "restart": true,
+          "shelteredEvents": 0,
+          "steps": 68,
+          "verified": 10
+        },
+        "canopy-resume": {
+          "bread": 1,
+          "canopy": "sheltered",
+          "canopySteps": 1,
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "enabled": true,
+          "exit": null,
+          "growthMs": 4559,
+          "harvested": 3,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "planEvents": 1,
+          "reason": "收获额度已用完",
+          "restart": true,
+          "shelteredEvents": 1,
+          "steps": 70,
+          "verified": 10
+        }
+      },
+      "upgradeFrom0230": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedGoals": 3,
+        "preservedOrderReferences": 1,
+        "restockUsed": 2
+      },
+      "upgradeFrom0220": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedGoals": 3,
+        "preservedOrderReferences": 1,
+        "restockUsed": 2
+      },
+      "upgradeFrom0210": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedGoals": 3,
+        "preservedOrderReferences": 1,
+        "restockUsed": 2
+      },
+      "upgradeFrom0200": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedGoals": 3,
+        "preservedOrderReferences": 1,
+        "restockUsed": 2
+      },
+      "upgradeFrom0190": {
+        "schema": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "preservedPlaces": 2,
+        "preservedPrivateRoutes": 1,
+        "preservedGoals": 3,
+        "preservedOrderReferences": 1,
+        "restockUsed": 2
+      }
+    },
+    "linuxArm64": {
+      "passed": 10,
+      "privateNetwork": true,
+      "watch": {
+        "pair": {
+          "exit": "again",
+          "watch": "clear",
+          "steps": 6,
+          "seedReceipts": 1,
+          "targets": 2,
+          "safeMs": 4482,
+          "msToClear": 6647
+        },
+        "pair-closing": {
+          "exit": "approaching",
+          "watch": "stopped",
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 2,
+          "msToFinishRecord": 1651
+        },
+        "pair-disabled": {
+          "exit": "additional",
+          "watch": null,
+          "steps": 0,
+          "seedReceipts": 0,
+          "targets": 0
+        },
+        "resume": {
+          "exit": "again",
+          "watch": "clear",
+          "steps": 6,
+          "seedReceipts": 1,
+          "targets": 1,
+          "safeMs": 4404,
+          "msToClear": 6620
+        }
+      },
+      "recovery": {
+        "recovery": {
+          "priorExit": "watchOccluded",
+          "enabled": true,
+          "recovery": "ready",
+          "exit": "again",
+          "steps": 6,
+          "receipts": 1,
+          "interval": 4504,
+          "visibilityMs": 1586
+        },
+        "recovery-timeout": {
+          "priorExit": "watchOccluded",
+          "enabled": true,
+          "recovery": "stopped",
+          "exit": "watchOccluded",
+          "steps": 0,
+          "receipts": 0,
+          "msToFinishRecord": 3001
+        },
+        "recovery-safe": {
+          "priorExit": "watchOccluded",
+          "enabled": true,
+          "recovery": "ready",
+          "exit": "phantom",
+          "steps": 6,
+          "receipts": 1,
+          "interval": 4308
+        },
+        "recovery-disabled": {
+          "priorExit": "watchOccluded",
+          "enabled": false,
+          "recovery": "stopped",
+          "exit": "watchOccluded",
+          "steps": 0,
+          "receipts": 0
+        }
+      },
+      "canopy": {
+        "canopy-disabled": {
+          "bread": 1,
+          "canopy": "none",
+          "canopySteps": 0,
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "enabled": false,
+          "exit": null,
+          "growthMs": 7491,
+          "harvested": 3,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "planEvents": 0,
+          "reason": "收获额度已用完",
+          "restart": true,
+          "shelteredEvents": 0,
+          "steps": 68,
+          "verified": 10
+        },
+        "canopy-resume": {
+          "bread": 1,
+          "canopy": "sheltered",
+          "canopySteps": 1,
+          "charged": [
+            [
+              "clearing",
+              "spent",
+              2
+            ],
+            [
+              "logs",
+              "spent",
+              1
+            ]
+          ],
+          "enabled": true,
+          "exit": null,
+          "growthMs": 4504,
+          "harvested": 3,
+          "physical": {
+            "ages": [
+              0,
+              0
+            ],
+            "bread": 1,
+            "seeds": 5,
+            "sticks": 2,
+            "wear": 2,
+            "wheat": 0
+          },
+          "planEvents": 1,
+          "reason": "收获额度已用完",
+          "restart": true,
+          "shelteredEvents": 1,
+          "steps": 70,
+          "verified": 10
+        }
+      }
+    }
+  },
+  "rehearsal": {
+    "schema": [
+      12,
+      12
+    ],
+    "unchangedTables": 16,
+    "comparedDutySettings": 14,
+    "rollbackSimulation": [
+      "both",
+      "refused",
+      "drift",
+      "dbdrift",
+      "booted"
+    ]
+  }
+}
