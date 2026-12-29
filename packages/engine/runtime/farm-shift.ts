@@ -66,6 +66,7 @@ type Run = {
   warning?: number;
   initialSight?: RetreatSample;
   watch?: PhantomWatch;
+  checkLogged?: number;
   assessed?: boolean;
   firstWarning?: ReturnType<typeof phantomWarning>;
 };
@@ -141,7 +142,12 @@ export class FarmShift {
     const r = this.current;
     if (r?.watch?.report.status === "checking" && this.allowed()) {
       this.watch();
-      if (this.current === r) return r.watch.ready(performance.now());
+      if (
+        this.current === r &&
+        r.checkLogged !== undefined &&
+        Date.now() - r.checkLogged >= careLimits.clearMs
+      )
+        return r.watch.ready(performance.now());
     }
   }
   get exclusive() {
@@ -303,7 +309,7 @@ export class FarmShift {
     return (!recovery || recovery.status === "ready") && this.safeSession(s);
   }
 
-  private safeSession(s: Presence) {
+  private cleared(s: Presence) {
     const edge = this.current?.canopy,
       observed = s.farm?.canopy;
     if (
@@ -328,13 +334,18 @@ export class FarmShift {
       return false;
     const flight = this.current?.flight,
       plan = s.farm?.retreat;
-    const ordinary = flight
+    return flight
       ? flight.report.status === "clear" &&
-        plan?.phase === "clear" &&
-        flight.matches(plan)
+          plan?.phase === "clear" &&
+          flight.matches(plan)
       : !plan;
+  }
+
+  private safeSession(s: Presence) {
     return (
-      ordinary && this.sessionValid(s) && this.safe(this.h.adapter.snapshot())
+      this.cleared(s) &&
+      this.sessionValid(s) &&
+      this.safe(this.h.adapter.snapshot())
     );
   }
 
@@ -732,7 +743,7 @@ export class FarmShift {
 
   // Observe both sides of the boundary. Starting the process in the middle
   // of a window, a stale sample or a jump in system time cannot trigger it.
-  observe(s: Presence, idle: boolean, worldReady: boolean) {
+  observe(s: Presence, idle: boolean, worldReady: boolean, superseded = false) {
     const p = this.policy;
     if (!p) return false;
     const now = Date.now(),
@@ -830,6 +841,17 @@ export class FarmShift {
           current.worker = s.workerSession;
           if (
             !s.garden &&
+            // After a completed watch or retreat a poll can race our own
+            // write. Ignore only that obsolete inventory and wait for a
+            // fresh poll. A truly missing sample or changed plan still ends it.
+            !(
+              superseded &&
+              !current.survey &&
+              (current.watch || current.flight) &&
+              s.farm.account &&
+              this.cleared(s) &&
+              this.safe(this.h.adapter.snapshot())
+            ) &&
             (current.survey ||
               current.firstWarning ||
               current.flight ||
@@ -1089,6 +1111,9 @@ export class FarmShift {
     } else r.record.reason = "幻翼已远离，原地复查安全";
     if (!this.save(status === "clear" ? "farm.watchClear" : "farm.watchCheck"))
       return fail();
+    // Anchor release to the durable check event as well as both clocks.
+    // A slow SQLite commit must not shorten the auditable quiet interval.
+    if (status === "checking") r.checkLogged = Date.now();
     if (status === "clear") this.recovered(r);
   }
 

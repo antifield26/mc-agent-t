@@ -2554,3 +2554,40 @@ test("canopy: attach a delayed matching server stop without releasing the charge
     await f.close();
   }
 });
+
+test.each(["superseded", "missing", "unsafe", "wrong-target"])(
+  "after a verified write, handle a %s garden poll without replay",
+  async (mode) => {
+    const f = watchFixture();
+    try {
+      f.s.start();
+      await tick(2500);
+      f.sight.range = 12;
+      f.plan.phase = "checking";
+      await tick();
+      f.plan.phase = "clear";
+      await tick(4500);
+      expect(f.actions.map((a) => a.action)).toEqual(["seed"]);
+      f.effect.confirm = () => {
+        f.effect.confirm = undefined;
+        if (mode === "missing") delete f.sample.garden;
+        else f.s.session.invalidateGarden();
+        if (mode === "unsafe") f.farm.occupied = true;
+        if (mode === "wrong-target") f.plan.entity++;
+      };
+      await tick();
+      expect(f.s.session.gardenSample()).toBeUndefined();
+      expect(f.actions).toHaveLength(1);
+      expect(f.s.farm.exclusive).toBe(mode === "superseded");
+      if (mode === "superseded") {
+        f.bed();
+        await tick(1000);
+        expect(f.s.farm.view().last?.growthMs).toBeGreaterThan(0);
+        expect(f.s.farm.view().last?.cleared).toBe(1);
+        expect(f.actions).toHaveLength(1);
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);

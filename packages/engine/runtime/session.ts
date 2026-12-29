@@ -271,10 +271,19 @@ export class GameSession {
       signal.throwIfAborted();
       this.verifyWorld(data);
       if (generation !== this.generation) data.worker = false;
-      if (gardenRevision !== this.gardenRevision) delete data.garden;
+      // A response issued before a confirmed receipt still proves identity
+      // and occupancy. Its inventory cannot authorize the next action.
+      const stale = gardenRevision !== this.gardenRevision;
+      const superseded = !!(
+        stale &&
+        data.garden &&
+        !data.garden.blocked &&
+        !data.garden.grainMismatch
+      );
+      if (stale) delete data.garden;
       this.last = data;
       this.checked = Date.now();
-      if (this.farm?.observe(data, !this.wanted, this.worldReady)) {
+      if (this.farm?.observe(data, !this.wanted, this.worldReady, superseded)) {
         this.emptySince = undefined;
       } else if (data.players.length) {
         this.emptySince = undefined;
