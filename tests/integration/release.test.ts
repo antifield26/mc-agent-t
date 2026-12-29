@@ -31,21 +31,13 @@ test("published upgrade commands select their own paired release", () => {
     expect([runtime, script]).toEqual(["node", "scripts/orders-test.ts"]);
     return fixtureUpgrade(args);
   };
-  expect(select("upgrade-v0220")).toEqual({
-    version: "0.22.0",
-    kind: "cooperation",
-    revision: 12,
-  });
-  expect(select("upgrade-v0210")).toEqual({
-    version: "0.21.0",
-    kind: "cooperation",
-    revision: 12,
-  });
-  expect(select("upgrade-v0200")).toEqual({
-    version: "0.20.0",
-    kind: "cooperation",
-    revision: 12,
-  });
+  for (const minor of [19, 20, 21, 22, 23]) {
+    expect(select(`upgrade-v0${minor}0`)).toEqual({
+      version: `0.${minor}.0`,
+      kind: "cooperation",
+      revision: 12,
+    });
+  }
   expect(select("upgrade")).toEqual({ version: "0.2.0", kind: "orders" });
   expect(select("garden-upgrade")).toEqual({
     version: "0.17.0",
@@ -68,6 +60,7 @@ test("unknown and conflicting upgrade selectors cannot run a different scenario"
     "--upgrade-v0190",
     "--upgrade-v0210",
     "--upgrade-v0220",
+    "--upgrade-v0230",
     "--garden-upgrade",
     "--camp",
   ])
@@ -81,11 +74,11 @@ test("upgrade and rollback use the original tag and the accepted Fabric bytes", 
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
   try {
-    const upgrade = fixtureUpgrade(["--upgrade-v0220"])!;
+    const upgrade = fixtureUpgrade(["--upgrade-v0230"])!;
     const tag = "v" + upgrade.version;
     const name = `mc-agent-orders-${upgrade.version}.jar`;
-    const env = { MC_V0220_FABRIC_JAR: "older.jar" };
-    const source = join(cwd, env.MC_V0220_FABRIC_JAR);
+    const env = { MC_V0230_FABRIC_JAR: "older.jar" };
+    const source = join(cwd, env.MC_V0230_FABRIC_JAR);
     const jar = Buffer.from("accepted mod");
     const sha256 = createHash("sha256").update(jar).digest("hex");
     const evidence = join(cwd, `docs/releases/${tag}-evidence.json`);

@@ -94,6 +94,7 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 | `stock`、`hoe`、`seeds` | 在线核实的库存、是否需要木锄与尚缺种用胡萝卜数。`stock.wear` 为专用木锄的已用耐久，-1 表示没有。`stock.seeds` 不计入口粮 |
 | `visiting`、`last`、`harvest`、`summary` | 看地邀请、最近确认的作业、最近胡萝卜收获和玩家可读摘要。收获保留毛数、净数与是否通过补查恢复 |
 | `wheatEnabled`、`wheatReason`、`bread` | 小麦自给开关、缺粮时最近 30 秒的作业说明和上次做成面包的凭证摘要 |
+| `breadPlan` | 能核实的自种麦数 `wheat`、距一份面包还差的麦数 `missing`、来源 `source` 和下一步 `next`。来源 `live` 为在线库存，`receipts` 为离线时从已核回执得到的上次结余。`harvest` 表示还需收麦，`table` 表示已收齐、须复查工作台和背包。证据不足或账目待核时省略 |
 | `plots[].crop` | 小麦格为 `wheat`，缺省表示原胡萝卜格。两者共用固定位置、`today` 和 `used` |
 | `stock.grain` | 角色上线后可见。专用种子 `seeds`、自种小麦 `wheat`、专用原木 `timber`、木锄损耗 `hoe`（-1 表示没有）、普通木棍 `sticks`、普通面包 `bread` 与空格数 `slots` |
 
@@ -114,8 +115,9 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 - `enabled` 表示本端有配置，`connected` 表示可见服务端农务观察。再检查 `mismatch`、`blocked`、`paused` 和 `summary`。时间表见[配置](configuration.md#空服农务)。
 - `active` 包含申请许可和登录过程。服务端可能尚在释放许可，见 `serverBusy`。时间戳为 Unix 毫秒。当前窗口内有 `windowEnds`，`next` 是下次计划开始，`skipped` 记录上次未尝试的时间与原因。
 - 双端最近一次尝试吻合、时钟及观察有效时，`unrecorded` 可标出按当前时间表最近一个已结束但没有尝试或跳过记录的窗口起点。它不写账、不归因，也不触发重试。
-- `last` 记录最近的尝试。含 `start`、当日尝试序号 `count`、最晚结束 `until`、实际结束 `finished`、步数 `steps`、进食 `meals`、清障 `cleared`、播种 `planted`、收麦 `harvested`、面包 `bread` 和 `reason`。`last.growthMs` 为等待麦株成熟的实测累计毫秒数，缺省时没有可报告的时长。补查成功时 `recovered` 给出补查回执数。进行中的短撤在派发每步前记录，其余步数在进食、凭证结算或收工时落盘。
+- `last` 记录最近的尝试。含 `start`、当日尝试序号 `count`、最晚结束 `until`、实际结束 `finished`、步数 `steps`、进食 `meals`、清障 `cleared`、播种 `planted`、收麦 `harvested`、面包 `bread` 和 `reason`。`last.growthMs` 为等待麦株成熟的实测累计毫秒数，缺省时没有可报告的时长。补查成功时 `recovered` 给出补查回执数。短撤和移到树下的步数在派发前记录，其余步数在进食、凭证结算或收工时落盘。
 - `last.recovery` 表示本次因上次未开工遇险而安排复查。`from` 为上次尝试的起点，`cause` 取自上次 `exit`。`status` 分为 `planned`（待复查）、`checking`（复查中）、`ready`（通过）和 `stopped`（未通过即收工）。`ready` 后仍须核实地块、物资和权限。实际成果看本次计数和回执。它与回执补查数 `last.recovered` 分开记录。
+- `policy.canopyWait` 允许空服等麦时移到相邻橡树叶下。可选的 `last.canopy` 包含开始时间 `since` 和状态 `status`。`planned` 表示已预留一步，`sheltered` 表示双端确认抵达，`stopped` 表示确认前结束。仅凭步数无法判断是否抵达。它不产生菜圃回执，不能据此推断作物成熟。
 - `policy.retreat` 为真仅表示本端允许尝试。实际开始后可见 `last.retreat`，含首次警报时间 `since`、双端已核实格数 `moved` 和 `status`。状态依次为 `moving`、`checking`、`clear`，中途退出为 `stopped`。复查通过后仍看 `last.reason` 和实际成果。路线与生物位置不会写入这份报告。
 - `policy.phantomWatch` 允许登录时原地观察幻翼。`policy.phantomPair` 和 `policy.phantomRecheck` 均依赖前者，分别允许同时观察两只和因前次遮挡等待单只恢复可见。客户端认齐目标后，`last.watch` 包含开始时间 `since` 和 `status`。同时观察两只时另有 `targets: 2`，使用遮挡等待时另有 `recheck: true`。初始观测未完成时可能只有 `last.reason` 或 `last.exit`。
 - `last.watch.status` 的 `watching` 表示观察中，`checking` 表示连续复查中，`clear` 表示通过，`stopped` 表示中断。桥接许可内的 `watch.phase` 另有 `occluded`，表示仍在等待视线恢复，这段时间不计入连续安全时间。报告不含实体编号或位置。同一次尝试最多有 `watch` 和 `retreat` 中的一项。
@@ -123,6 +125,8 @@ Fabric 的 `/rations/status`、`/rations/claim` 和 `/rations/receipt` 仅供回
 - `last.exit` 是与本次尝试匹配的服务端收工原因。断线时可能晚于 `finished` 出现。无匹配证据时省略，保留本地 `reason`。完整取值见[协议定义](../../packages/engine/cognition/farm-time.ts)。
 - `recent` 按开始时间从新到旧列出最多三次更早且已结束的尝试，字段同 `last`。跳过的时段单列在 `skipped`。私信和管理页的 `summary` 可提示连续安全收工次数及最近一次收麦或做面包的记录。
 - `session.state=farming` 表示控制权仅用于空服农务，即使 `world.online=true` 也不会开放普通任务。认证人数只计算真实玩家。没有即时强制上线接口。
+
+Fabric 私有回环桥的 `POST /farm/canopy` 核对本次许可 `farm`、起点 `from` 和目标 `to`。`reserved` 表示已预留一步。移动结果要结合双方位置和本次许可内的 `canopy.phase`（`moving` 或 `sheltered`）核实。管理接口不会返回许可和这两个坐标。
 
 | `exit` 取值 | 含义 |
 | --- | --- |

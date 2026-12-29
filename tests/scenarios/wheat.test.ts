@@ -25,6 +25,8 @@ import { beijingDay } from "../../packages/engine/memory/action-ledger.ts";
 import { Store } from "../../packages/engine/memory/store.ts";
 import { Scheduler } from "../../packages/engine/runtime/scheduler.ts";
 import type { Presence } from "../../packages/engine/runtime/session.ts";
+import { WheatDuty } from "../../packages/engine/runtime/wheat.ts";
+import { careLimits } from "../../packages/engine/cognition/survival.ts";
 
 const p = (x: number, z = 0, y = 64) => ({ x, y, z });
 const zone = {
@@ -225,6 +227,128 @@ test("select a sequence from observations, without creating a plot before sowing
     expect(f.plan()).toMatchObject({ action: "bread", at: table });
     f.carry({ bread: 4 });
     expect(f.plan()).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test("the third wheat favors the shorter complete trip and rechecks both legs", async () => {
+  const f = fixture();
+  try {
+    f.a.set(grass, "air");
+    f.sample.workerAt = f.a.world.at = p(6);
+    const near = f.plot(8);
+    const onward = f.plot(2);
+    f.carry({ wheat: 1 });
+    expect(f.plan()).toMatchObject({ id: near.id, cost: 1 });
+    f.carry({ wheat: 2 });
+    expect(f.plan()).toMatchObject({ id: onward.id, cost: 3 });
+    // The current trip still needs enough room for the chosen standing cell.
+    expect(f.plan(careLimits.supply - 1)).toMatchObject({
+      id: near.id,
+      cost: 1,
+    });
+    expect(f.plan(careLimits.supply)).toBeUndefined();
+    onward.condition = "danger";
+    expect(f.plan()).toMatchObject({ id: near.id });
+    onward.condition = "clear";
+    f.a.set(table, "air");
+    expect(f.plan()).toMatchObject({ id: near.id });
+    f.a.set(table, "crafting_table");
+    expect(f.plan()).toMatchObject({ id: onward.id });
+    f.sample.workerAt = f.a.world.at = p(3);
+    expect(f.plan()).toMatchObject({ id: onward.id, cost: 0 });
+    onward.age = 0;
+    f.carry({ wheat: 3 });
+    f.g.today = f.g.limits!.daily;
+    f.g.used = f.g.limits!.total;
+    expect(f.plan()).toMatchObject({ action: "bread", at: table, cost: 10 });
+    f.a.set(table, "air");
+    expect(f.plan()).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test("avoid a dead-end harvest side and converge on every fresh observation", async () => {
+  const f = fixture();
+  try {
+    f.a.set(grass, "air");
+    f.sample.workerAt = f.a.world.at = p(6);
+    const bed = f.plot(2);
+    for (const z of [-1, 1])
+      for (const y of [64, 65]) f.a.set(p(3, z, y), "dirt");
+    f.carry({ wheat: 1 });
+    expect(f.plan()).toMatchObject({ id: bed.id, cost: 3 });
+    f.carry({ wheat: 2 });
+    const seen = new Set<string>();
+    for (let spent = 0; spent <= 7; spent++) {
+      const here = JSON.stringify(f.a.world.at);
+      expect(seen.has(here)).toBe(false);
+      seen.add(here);
+      const pick = f.plan(spent);
+      expect(pick).toMatchObject({ id: bed.id, cost: 7 - spent });
+      expect(pick!.path.at(-1)!.x).toBe(2);
+      if (spent < 7) f.sample.workerAt = f.a.world.at = pick!.path[1];
+    }
+    f.carry({ wheat: 3 });
+    expect(f.plan()).toMatchObject({ action: "bread", cost: 8 });
+  } finally {
+    await f.close();
+  }
+});
+
+test("forecast from a proposed wait cell requires an onward route for wheat number three", async () => {
+  const f = fixture();
+  try {
+    f.a.set(grass, "air");
+    const duty = new WheatDuty(f.s);
+    const bed = f.plot(2);
+    bed.age = 6;
+    f.carry({ wheat: 2, slots: 3 });
+    const forecast = (room = 3, clear = true) => {
+      const w = f.a.snapshot();
+      const view = f.s.skills.spatial!.view(w, "supply", careLimits.supply)!;
+      return duty.growthRoute({ ...w, at: p(6) }, f.g, view, room, () => clear);
+    };
+    expect(forecast()).toMatchObject({
+      plot: { id: bed.id },
+      harvest: { cost: 3 },
+      bake: { cost: 10 },
+      total: 13,
+    });
+    expect(forecast()!.bake!.path[0]).toEqual(p(3));
+    expect(forecast(2)).toBeUndefined();
+    expect(forecast(3, false)).toBeUndefined();
+    f.a.world.hostiles = [p(-14, 9)];
+    expect(forecast()).toBeUndefined();
+    f.a.world.hostiles = [];
+    f.a.world.food = 6;
+    expect(forecast()).toBeUndefined();
+    expect(forecast(5)).toMatchObject({
+      harvest: { cost: 5 },
+      bake: { cost: 8 },
+      total: 13,
+    });
+    expect(forecast(careLimits.nearby + 1)).toBeUndefined();
+    f.a.world.food = 20;
+    f.g.today = f.g.limits!.daily;
+    expect(forecast()).toBeUndefined();
+    f.g.today = 0;
+    f.carry({ slots: 2 });
+    expect(forecast()).toBeUndefined();
+    f.carry({ slots: 3 });
+    f.db.set("disabled", ["moveTo"]);
+    expect(forecast()).toBeUndefined();
+    f.db.set("disabled", []);
+    f.a.set(table, "air");
+    expect(forecast()).toBeUndefined();
+    f.carry({ wheat: 1 });
+    expect(forecast()).toMatchObject({ total: 3 });
+    bed.age = 7;
+    expect(forecast()).toBeUndefined();
+    expect(duty.reason()).toBeUndefined();
+    expect(duty.waitingForGrowth).toBe(false);
   } finally {
     await f.close();
   }

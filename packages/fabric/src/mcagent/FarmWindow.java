@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Only one login attempt per selected Beijing hour, up to four per day. */
 record FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync,
-                  Boolean retreat, Boolean phantomWatch, Boolean phantomPair, Boolean phantomRecheck) {
+                  Boolean retreat, Boolean phantomWatch, Boolean phantomPair, Boolean phantomRecheck, Boolean canopyWait) {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     record Stamp(long start, int count) {
         Stamp {
@@ -26,6 +26,11 @@ record FarmWindow(List<Integer> hours, int minute, int duration, boolean require
                Boolean retreat, Boolean phantomWatch, Boolean phantomPair) {
         this(hours, minute, duration, requireSync, retreat, phantomWatch, phantomPair, null);
     }
+    FarmWindow(List<Integer> hours, int minute, int duration, boolean requireSync,
+               Boolean retreat, Boolean phantomWatch, Boolean phantomPair, Boolean phantomRecheck) {
+        this(hours, minute, duration, requireSync, retreat, phantomWatch, phantomPair, phantomRecheck, null);
+    }
+    boolean allowCanopy() { return Boolean.TRUE.equals(canopyWait); }
     boolean allowRetreat() { return Boolean.TRUE.equals(retreat); }
     boolean allowWatch() { return Boolean.TRUE.equals(phantomWatch); }
     boolean allowPair() { return Boolean.TRUE.equals(phantomPair); }

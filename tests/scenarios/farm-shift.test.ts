@@ -174,6 +174,7 @@ function fixture(
         phantomWatch?: boolean;
         phantomPair?: boolean;
         phantomRecheck?: boolean;
+        canopyWait?: boolean;
       })
     | undefined = policy,
 ) {
@@ -278,8 +279,16 @@ function fixture(
       farm.account = a.world.online;
       sample.worker = a.world.online && !effect.hold;
       sample.workerAt = a.world.at;
+      if (farm.canopy && a.world.at.z === farm.canopy.to.z)
+        farm.canopy.phase = "sheltered";
       if (farm.active && s.farm.view().last?.steps) effect.confirm?.();
       return Response.json(sample);
+    }
+    if (path === "/farm/canopy") {
+      if (input.farm !== farm.active || farm.canopy || effect.refuse)
+        return Response.json({ status: "changed" });
+      farm.canopy = { from: input.from, to: input.to, phase: "moving" };
+      return Response.json({ status: "reserved" });
     }
     if (path === "/farm/start") {
       if (effect.refuse) return Response.json({ status: "changed" });
@@ -2326,6 +2335,221 @@ test("a late matching server exit after an interrupted survey affects the next a
     });
     expect(f.effect.recheck).toBeUndefined();
     expect(f.actions).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+function underTree(canopyWait = true) {
+  const f = fixture(undefined, { ...policy, canopyWait });
+  f.bed();
+  f.a.set(at(9, 1), "wheat");
+  f.a.set(at(9, 1, 63), "farmland");
+  f.garden.plots.push({
+    ...f.garden.plots[0],
+    id: randomUUID(),
+    slot: 2,
+    at: at(9, 1),
+  });
+  f.a.set(at(-1), "air");
+  f.a.set(at(0, 1, 66), "oak_leaves");
+  f.a.set(at(0, 1), "leaf_litter");
+  f.s.adapter.hostileSight = () => [];
+  f.grain.wheat = 2;
+  f.a.world.inventory.wheat = 2;
+  return f;
+}
+
+test("canopy: one charged step with proof, then long safe growth and no replay", async () => {
+  const f = underTree();
+  try {
+    f.s.start();
+    await tick(7500);
+    const view = f.s.farm.view();
+    expect(view.last).toMatchObject({
+      steps: 1,
+      canopy: { status: "sheltered" },
+    });
+    expect(view.summary).toContain("相邻树冠");
+    expect(f.a.world.at).toEqual(at(0, 1));
+    expect(f.s.garden.view().breadPlan).toEqual({
+      source: "live",
+      wheat: 2,
+      missing: 1,
+      next: "harvest",
+    });
+    await tick(93000);
+    expect(f.s.farm.view().last?.growthMs).toBeGreaterThan(90000);
+    expect(f.s.farm.exclusive).toBe(true);
+    expect(f.log.filter((p) => p === "/farm/canopy")).toHaveLength(1);
+    expect(f.actions).toHaveLength(0);
+    f.s.farm.hazard();
+    expect(f.s.farm.view().last?.finished).toBeDefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test.each([
+  "disabled",
+  "head",
+  "crop",
+  "table",
+  "noSight",
+  "enemy",
+  "noRoute",
+  "paired",
+  "stock",
+  "skill",
+])("canopy refuses %s before asking to move", async (why) => {
+  const f = underTree(why !== "disabled");
+  try {
+    if (why === "head") f.a.set(at(0, 1, 65), "stone");
+    if (why === "crop") f.a.set(at(0, 1), "wheat");
+    if (why === "table") f.a.set(table, "air");
+    if (why === "noSight") f.s.adapter.hostileSight = () => undefined;
+    if (why === "enemy")
+      f.s.adapter.hostileSight = () => [
+        { entity: 1, range: 15, height: 4, phantom: true },
+      ];
+    if (why === "noRoute") f.a.set(at(0, 1, 63), "farmland");
+    if (why === "paired") delete f.farm.policy.canopyWait;
+    if (why === "stock") f.grain.slots = 2;
+    if (why === "skill") f.db.set("disabled", ["moveTo"]);
+    f.s.start();
+    await tick(7100);
+    expect(f.log).not.toContain("/farm/canopy");
+    expect(f.a.world.at).toEqual(at(0));
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(["refusal", "mismatch", "ripe", "arrival", "lostRoof"])(
+  "canopy stops with its only step consumed after %s",
+  async (why) => {
+    const f = underTree();
+    try {
+      f.s.start();
+      await tick(3100);
+      if (why === "refusal") f.effect.refuse = true;
+      f.effect.confirm = () => {
+        if (why === "mismatch" && f.farm.canopy) f.farm.canopy.to = at(0, -1);
+        if (why === "ripe") f.garden.plots[0].age = 7;
+        if (why === "arrival") f.farm.occupied = true;
+        if (why === "lostRoof") f.a.set(at(0, 1, 66), "air");
+      };
+      await tick(5700);
+      expect(f.log.filter((p) => p === "/farm/canopy")).toHaveLength(1);
+      expect(f.s.farm.view().last).toMatchObject({
+        steps: 1,
+        canopy: { status: "stopped" },
+        finished: expect.any(Number),
+      });
+      expect(f.a.world.at).toEqual(at(0));
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("canopy: a crash after charging stops the edge without relogin or coordinates", async () => {
+  const db = new Store(":memory:");
+  const key = JSON.stringify(["camp.farm", pilot.world, "MCAgentT"]);
+  const last = {
+    start,
+    count: 1,
+    until: start + 1200000,
+    steps: 1,
+    meals: 0,
+    cleared: 0,
+    planted: 0,
+    harvested: 0,
+    bread: 0,
+    growthMs: 2250,
+    canopy: { since: start + 6400, status: "planned" },
+    reason: "等待核实",
+  };
+  db.set(key, { paused: false, last });
+  vi.setSystemTime(start + 7000);
+  const f = fixture(db, { ...policy, canopyWait: true });
+  try {
+    const saved = f.s.farm.view().last;
+    expect(saved).toMatchObject({
+      steps: 1,
+      canopy: { status: "stopped" },
+      finished: expect.any(Number),
+    });
+    expect(farmRecord.safeParse(db.get(key, {})).success).toBe(true);
+    for (const bad of [
+      { steps: 0 },
+      { growthMs: 0 },
+      { finished: start + 8000 },
+      { canopy: { ...last.canopy, to: at(0, 1) } },
+    ])
+      expect(
+        farmRecord.safeParse({ paused: false, last: { ...last, ...bad } })
+          .success,
+      ).toBe(false);
+    f.s.start();
+    await tick(3000);
+    expect(f.login).not.toHaveBeenCalled();
+  } finally {
+    await f.close();
+  }
+});
+
+test.each([
+  [["reap", "sow", "reap", "sow", "hoe", "timber", "seed"], 2],
+  [["reap", "reap", "reap", "bread"], 3],
+  [["bread", "reap", "reap", "reap"], 0],
+  [["reap", "reap", "sow"], undefined],
+  [["reap", "reap", "reap", "reap", "seed"], undefined],
+] as const)(
+  "offline bread progress uses only a consistent receipt chain %j",
+  async (actions, expected) => {
+    const db = new Store(":memory:");
+    db.set(JSON.stringify(["camp.garden", pilot.world, "MCAgentT"]), {
+      history: actions.map((action) => ({ action, id: randomUUID() })),
+    });
+    const f = fixture(db);
+    try {
+      const info = f.s.garden.view();
+      if (expected === undefined) expect(info.breadPlan).toBeUndefined();
+      else {
+        expect(info.breadPlan).toEqual({
+          wheat: expected,
+          missing: 3 - expected,
+          source: "receipts",
+          next: expected === 3 ? "table" : "harvest",
+        });
+        expect(info.summary).toContain("按已核回执");
+      }
+      expect(info.stock).toBeUndefined();
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("canopy: attach a delayed matching server stop without releasing the charged step", async () => {
+  const f = underTree();
+  try {
+    f.s.start();
+    await tick(3100);
+    f.effect.refuse = true;
+    await tick(4100);
+    expect(f.s.farm.view().last?.canopy?.status).toBe("stopped");
+    f.farm.busy = false;
+    delete f.farm.active;
+    f.farm.ended = "environment";
+    await tick(1400);
+    expect(f.s.farm.view().last).toMatchObject({
+      exit: "environment",
+      steps: 1,
+      canopy: { status: "stopped" },
+    });
+    expect(f.login).toHaveBeenCalledTimes(1);
   } finally {
     await f.close();
   }

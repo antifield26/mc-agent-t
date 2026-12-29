@@ -74,7 +74,7 @@ def valid_farm(data):
         return False
     policy, stamp = data["policy"], data["stamp"]
     fields = {"hours", "minute", "duration", "requireSync"}
-    switches = {"retreat", "phantomWatch", "phantomPair", "phantomRecheck"}
+    switches = {"retreat", "phantomWatch", "phantomPair", "phantomRecheck", "canopyWait"}
     if (not isinstance(policy, dict) or set(policy) - switches != fields
             or not isinstance(stamp, dict) or set(stamp) != {"start", "count"}):
         return False
@@ -200,6 +200,15 @@ def check_shift(report):
     growth = report.get("growthMs", 0)
     if type(growth) is not int or not 0 <= growth <= report["until"] - report["start"]:
         sys.exit("unsettled farm shift growth")
+    if "canopy" in report:
+        edge = report["canopy"]
+        if (not isinstance(edge, dict) or set(edge) != {"since", "status"}
+                or edge["status"] not in ("stopped", "sheltered") or type(edge["since"]) is not int
+                or not report["start"] <= edge["since"] < report["until"] or not growth
+                or type(report.get("steps")) is not int or report["steps"] <= 0
+                or any(key in report and (not isinstance(report[key], dict) or report[key].get("status") != status)
+                       for key, status in (("watch", "clear"), ("retreat", "clear"), ("recovery", "ready")))):
+            sys.exit("unsettled farm shift canopy")
     # The triggering report may have rotated out of the three-entry history.
     # Check the saved facts, never reconstruct them from the current policy.
     recovery = report.get("recovery")
@@ -234,7 +243,7 @@ def check_shift(report):
         if kind == "watch" and recovery and recovery["status"] == "ready" and r["status"] != "clear":
             sys.exit("unsettled farm shift recovery watch")
         if kind == "retreat" and (type(r["moved"]) is not int
-                or not 0 <= r["moved"] <= min(12, report["steps"])
+                or not 0 <= r["moved"] <= min(12, report["steps"] - int("canopy" in report))
                 or (r["status"] == "clear" and not r["moved"])):
             sys.exit("unsettled farm shift retreat")
 

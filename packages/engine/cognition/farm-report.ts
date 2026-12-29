@@ -36,6 +36,12 @@ const report = farmStamp
     watch: watchReport.optional(),
     exit: farmExit.optional(),
     growthMs: total.optional(),
+    canopy: z
+      .strictObject({
+        since: z.int().positive(),
+        status: z.enum(["planned", "stopped", "sheltered"]),
+      })
+      .optional(),
     recovery: z
       .strictObject({
         from: farmStamp.shape.start,
@@ -55,6 +61,7 @@ const report = farmStamp
       watch,
       exit,
       growthMs,
+      canopy,
       recovery,
     }) => {
       if (
@@ -81,6 +88,19 @@ const report = farmStamp
         return false;
       if ((exit && !finished) || (retreat && watch)) return false;
       const response = watch ?? retreat;
+      if (
+        canopy &&
+        (canopy.since < start ||
+          canopy.since >= until ||
+          steps <= (retreat?.moved ?? 0) ||
+          !growthMs ||
+          (response && response.status !== "clear") ||
+          (recovery && recovery.status !== "ready") ||
+          (finished
+            ? canopy.status === "planned"
+            : canopy.status === "stopped"))
+      )
+        return false;
       if (!response) return true;
       return (
         response.since >= start &&
@@ -285,6 +305,15 @@ export function farmView(
         ? "请上线检查登录点上方的遮挡和幻翼。"
         : "请上线检查登录点和麦地通路是否安全。"
       : "";
+  const canopy = last?.canopy?.status;
+  const cover =
+    canopy === "sheltered"
+      ? "本次等麦时双端已确认走到相邻树冠下。"
+      : canopy === "planned"
+        ? "已预留一步，等待核实树冠下落点。"
+        : canopy === "stopped"
+          ? "移到树冠下未能确认，已收工。"
+          : "";
   const growth = previous?.growthMs
     ? `已核实安全等麦 ${previous.growthMs < 1000 ? "不足 1" : Math.floor(previous.growthMs / 1000)} 秒。`
     : "";
@@ -325,7 +354,15 @@ export function farmView(
     last: last && structuredClone(last),
     recent: structuredClone(recent),
     summary: brief(
-      status() + progress + advice + missed + growth + past + streak + harvest,
+      status() +
+        cover +
+        progress +
+        advice +
+        missed +
+        growth +
+        past +
+        streak +
+        harvest,
       256,
     ),
   };

@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 // Each release uses its own paired server and agent. The cooperation fixture
 // also checks the SQLite revision of the original and restored snapshots.
 const releases = [
+  { version: "0.23.0", kind: "cooperation", revision: 12 },
   { version: "0.22.0", kind: "cooperation", revision: 12 },
   { version: "0.21.0", kind: "cooperation", revision: 12 },
   { version: "0.20.0", kind: "cooperation", revision: 12 },

@@ -15,8 +15,9 @@ import {
   type GardenTerms,
   type Plot,
 } from "../cognition/garden.ts";
+import { neighbours } from "../cognition/inspection.ts";
 import { guideCost } from "../cognition/guide-path.ts";
-import { assess, careLimits } from "../cognition/survival.ts";
+import { assess, careLimits, exposed } from "../cognition/survival.ts";
 import {
   distance,
   inside,
@@ -41,6 +42,7 @@ type Entry = {
   net: number;
   time: number;
   recovered: boolean;
+  wheat?: number;
 };
 type State = {
   attempt?: number;
@@ -49,6 +51,30 @@ type State = {
   history: Entry[];
 };
 type Budget = { spent: number; since: number };
+
+// Only a display projection. Pre-upgrade receipts lack a final grain count.
+// Start at a known zero and abandon inconsistent or truncated histories.
+function wheatFromReceipts(history: Entry[]) {
+  const seen = new Set<string>();
+  let count = 0;
+  for (const entry of history) {
+    if (seen.has(entry.id)) return;
+    seen.add(entry.id);
+    if (entry.wheat !== undefined) {
+      const total = count + entry.wheat;
+      return Number.isInteger(entry.wheat) && entry.wheat >= 0 && total <= 3
+        ? total
+        : undefined;
+    }
+    if (entry.action === "bread") return count;
+    if (entry.action === "reap" && ++count > 3) return;
+  }
+  if (
+    history.length < 8 * 64 + 2 &&
+    history.findLast((e) => wheatAction(e.action))?.action === "seed"
+  )
+    return count;
+}
 const reason = {
   unloaded: "地块尚未加载",
   disabled: "服务器关闭了方块掉落",
@@ -312,6 +338,76 @@ export class Garden {
     );
   }
 
+  canopySpot(w: World, sample: Presence, farm: FarmShift, now: number) {
+    const { cfg, adapter, skills, store, goals } = this.h;
+    const g = this.permit(sample, w, farm);
+    const risk = assess(w, 4);
+    if (
+      !cfg.farmShift?.canopyWait ||
+      !this.waitingForGrowth ||
+      !this.free() ||
+      !g?.stock?.grain ||
+      g.stock.grain.wheat >= 3 ||
+      g.stock.food >= 4 ||
+      !risk.short ||
+      risk.needsFood ||
+      w.health < 18 ||
+      store.get<string[]>("disabled", []).includes("moveTo") ||
+      !adapter.hostileSight?.()?.every((e) => e.range > 17) ||
+      !isAir(adapter.blockAt({ ...w.at, y: w.at.y + 2 })) ||
+      g.plots.length !== 2 ||
+      g.plots.some(
+        (p) =>
+          p.crop !== "wheat" ||
+          p.stage !== "growing" ||
+          p.condition !== "clear" ||
+          p.age < 0 ||
+          p.age >= 7,
+      )
+    )
+      return;
+    const view = skills.spatial?.view(w, "supply", careLimits.supply);
+    if (!view) return;
+    const clear = (at: Pos) => {
+      const foot = adapter.blockAt(at);
+      const floor = adapter.blockAt({ ...at, y: at.y - 1 });
+      return (
+        inside(at, cfg.patrol?.supplyZone, w.dimension) &&
+        (floor === "grass_block" || floor === "dirt" || floor === "stone") &&
+        (isAir(foot) || foot === "leaf_litter") &&
+        isAir(adapter.blockAt({ ...at, y: at.y + 1 })) &&
+        !g.plots.some((p) => same(p.at, at)) &&
+        !exposed(at, risk.hazards) &&
+        !w.entities.some((e) => distance(at, e.at) <= 2) &&
+        ![...goals.values()].some((job) => {
+          const anchor = job.shelter?.plan?.site?.anchor;
+          return anchor && !terminal(job.state) && nearCabin(at, anchor);
+        })
+      );
+    };
+    if (!clear(w.at)) return;
+    let best: { at: Pos; cost: number } | undefined;
+    for (const at of neighbours(w.at)) {
+      if (
+        adapter.blockAt({ ...at, y: at.y + 2 }) !== "oak_leaves" ||
+        !clear(at) ||
+        !view.map.step(w.at, at)
+      )
+        continue;
+      const route = this.wheat.growthRoute(
+        { ...w, at },
+        g,
+        view,
+        careLimits.supply - 1,
+        (p, kind) => this.suitable(p, kind, sample, g),
+        now,
+      );
+      if (route && (!best || best.cost > route.total))
+        best = { at, cost: route.total };
+    }
+    return best?.at;
+  }
+
   get waitingForGrowth() {
     return this.wheat.waitingForGrowth;
   }
@@ -434,6 +530,7 @@ export class Garden {
             room,
             (at, kind) => this.suitable(at, kind, sample, g),
             now,
+            farm?.waitingUnderCover,
           )
         : undefined;
     if (
@@ -650,6 +747,7 @@ export class Garden {
       plot: t.plot,
       action: t.action,
       gross: r.gross,
+      ...(r.after.grain && { wheat: r.after.grain.wheat }),
       net: r.after.food - t.before.food,
       time: r.time,
       recovered,
@@ -729,7 +827,36 @@ export class Garden {
     const wheatEnabled = this.h.cfg.CAMP_WHEAT;
     const wheatReason =
       wheatEnabled && stock && stock.food < 4 ? this.wheat.reason() : undefined;
+    const wheat =
+      enabled &&
+      wheatEnabled &&
+      !this.held &&
+      !this.h.handoffs.pending &&
+      !this.h.store.ledger.pending().length
+        ? live?.worker
+          ? stock?.grain?.wheat
+          : wheatFromReceipts(this.state.history)
+        : undefined;
+    const breadPlan =
+      wheat === undefined
+        ? undefined
+        : {
+            wheat,
+            missing: 3 - wheat,
+            source: live?.worker ? "live" : "receipts",
+            next: wheat === 3 ? "table" : "harvest",
+          };
     const parts: string[] = [];
+    if (breadPlan?.source === "receipts") {
+      parts.push(
+        "按已核回执，上次自种小麦 " +
+          wheat +
+          "/3，" +
+          (breadPlan.missing
+            ? "还差 " + breadPlan.missing + " 份，等上线核实麦地。"
+            : "等上线核实背包和工作台通路后制面包。"),
+      );
+    }
     if (mismatch)
       parts.push(
         this.h.cfg.CAMP_WHEAT
@@ -806,6 +933,7 @@ export class Garden {
       wheatEnabled,
       farm: this.h.farm.view(),
       wheatReason,
+      breadPlan,
       bread,
       pending: this.state.pending?.id,
       plots,

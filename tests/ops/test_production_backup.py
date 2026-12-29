@@ -25,9 +25,9 @@ class FarmBackupChecks(unittest.TestCase):
         python, flag, validator, args = shlex.split(body)
         self.assertEqual((python, flag, args), ("python3", "-c", "$@"))
         schedule = {"hours": [9, 13], "minute": 15, "duration": 20, "requireSync": True}
-        valid = [{"phantomRecheck": False}, {"phantomWatch": True, "phantomRecheck": True},
+        valid = [{"canopyWait": True}, {"phantomRecheck": False}, {"phantomWatch": True, "phantomRecheck": True},
                  {"phantomWatch": True, "phantomPair": True, "phantomRecheck": True}]
-        invalid = [{"phantomRecheck": True}, {"phantomWatch": False, "phantomRecheck": True}]
+        invalid = [{"canopyWait": 1}, {"phantomRecheck": True}, {"phantomWatch": False, "phantomRecheck": True}]
         invalid.extend({"phantomWatch": True, "phantomRecheck": value}
                        for value in (None, 0, 1, "true", "false"))
         for expected, cases in ((True, valid), (False, invalid)):
@@ -64,6 +64,15 @@ class FarmBackupChecks(unittest.TestCase):
             self.assertEqual(result.returncode == 0, valid, result.stderr)
             if not valid:
                 self.assertIn("unsettled farm shift", result.stderr)
+
+    def test_canopy_requires_a_settled_charged_step(self):
+        report = {**BackupGuards.watch_record(4, "clear"), "steps": 1, "growthMs": 2400}
+        edge = {"since": report["start"] + 6000, "status": "sheltered"}
+        self.check_report({**report, "canopy": edge}, True)
+        self.check_report({**report, "canopy": {**edge, "status": "stopped"}}, True)
+        self.check_report({**report, "canopy": edge, "steps": 0}, False)
+        for bad in (None, {"status": "planned"}, {"since": report["until"]}, {"target": {}}):
+            self.check_report({**report, "canopy": bad and {**edge, **bad}}, False)
 
     def test_stored_recovery_and_growth_survive_history_rotation(self):
         report = BackupGuards.watch_record(4, "clear")

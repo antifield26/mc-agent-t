@@ -51,7 +51,8 @@ type Run = {
   timer?: NodeJS.Timeout;
   flightTimer?: NodeJS.Timeout;
   sightTimer?: NodeJS.Timeout;
-  waiting?: { mono: number; time: number; server: number };
+  waiting?: { mono: number; time: number; server: number; duration: number };
+  canopy?: { from: Pos; to: Pos; began: number; waiting: boolean };
   survey?: {
     at: Pos;
     began: number;
@@ -72,6 +73,7 @@ type Run = {
 const clockReady = (p: FarmPolicy) =>
   !p.requireSync || existsSync("/run/systemd/timesync/synchronized");
 const surveyHazard = "重新核实安全时遇险，已收工";
+const canopyLost = "等麦许可或落点未能双端确认，已收工";
 const surveyLost = "受阻后的安全复查中断，已收工";
 const arrival = "有玩家进入，结束空服农务";
 const restart = "服务曾中断，本时段不补跑";
@@ -116,8 +118,14 @@ export class FarmShift {
         this.state.last.watch.status = "stopped";
       if (this.state.last.retreat && this.state.last.retreat.status !== "clear")
         this.state.last.retreat.status = "stopped";
+      if (this.state.last.canopy?.status === "planned")
+        this.state.last.canopy.status = "stopped";
       this.save("farm.interrupted");
     }
+  }
+
+  get waitingUnderCover() {
+    return !!this.current?.canopy?.waiting;
   }
 
   get connecting() {
@@ -296,6 +304,18 @@ export class FarmShift {
   }
 
   private safeSession(s: Presence) {
+    const edge = this.current?.canopy,
+      observed = s.farm?.canopy;
+    if (
+      edge
+        ? !observed ||
+          !same(edge.from, observed.from) ||
+          !same(edge.to, observed.to) ||
+          (this.current?.record.canopy?.status === "sheltered" &&
+            observed.phase !== "sheltered")
+        : observed
+    )
+      return false;
     const watch = this.current?.watch;
     if (
       watch
@@ -541,6 +561,7 @@ export class FarmShift {
   hazard(): void {
     const r = this.current;
     if (r?.survey) return this.stop(surveyHazard);
+    if (r?.canopy) return this.stop("遇险，已结束空服农务");
     if (
       r?.opened &&
       this.policy?.phantomWatch &&
@@ -619,6 +640,17 @@ export class FarmShift {
     if (!r.worker) return;
     const w = this.h.adapter.snapshot();
     if (
+      r.canopy &&
+      r.record.canopy?.status === "planned" &&
+      (!this.safe(w) ||
+        w.health < 18 ||
+        w.food <= 16 ||
+        !this.h.adapter.hostileSight?.()?.every((e) => e.range > 17) ||
+        !(same(w.at, r.canopy.from) || same(w.at, r.canopy.to)) ||
+        performance.now() - r.canopy.began >= 4000)
+    )
+      return this.stop("身体、区域或安全条件已变化");
+    if (
       r.survey &&
       (!same(w.at, r.survey.at) ||
         !this.safe(w) ||
@@ -679,6 +711,8 @@ export class FarmShift {
       r.record.retreat.status = "stopped";
     if (r.record.watch && r.record.watch.status !== "clear")
       r.record.watch.status = "stopped";
+    if (r.record.canopy?.status === "planned")
+      r.record.canopy.status = "stopped";
     r.cancel.abort();
     if (r.opened) this.h.session.releaseFarm();
     r.record.reason = reason;
@@ -756,6 +790,7 @@ export class FarmShift {
           [
             surveyHazard,
             surveyLost,
+            canopyLost,
             "遇险，已结束空服农务",
             "身体、区域或安全条件已变化",
             "安全、库存或授权条件不足",
@@ -1109,6 +1144,78 @@ export class FarmShift {
     }
   }
 
+  private async shelter(r: Run, w: World, to: Pos, now: number) {
+    const h = this.h,
+      from = { ...w.at };
+    const signal = AbortSignal.any([
+      r.cancel.signal,
+      AbortSignal.timeout(3900),
+    ]);
+    r.canopy = { from, to, began: performance.now(), waiting: false };
+    r.record.canopy = { since: now, status: "planned" };
+    r.record.reason = "等麦，核实相邻树冠";
+    // Burn the only attempt and charge the normal step before any network I/O.
+    r.record.steps++;
+    if (!this.save("farm.canopyPlan")) return this.stop("无法保存等麦计划");
+    try {
+      const result = await bridge(
+        h.cfg,
+        "farm/canopy",
+        { farm: r.id, from, to },
+        signal,
+      );
+      if (
+        !isDeepStrictEqual(result, { status: "reserved" }) ||
+        this.current !== r
+      )
+        throw Error("等麦许可未核实");
+      await h.skills.farmCare(this, to, signal, (live, s) => {
+        const time = Date.now();
+        if (
+          !s ||
+          s.farm?.canopy?.phase !== "moving" ||
+          !same(live.at, from) ||
+          time + 4000 >= r.record.until ||
+          !isDeepStrictEqual(w.inventory, live.inventory) ||
+          h.garden.choose(live, r.travel, s, time, true, this) ||
+          !isDeepStrictEqual(h.garden.canopySpot(live, s, this, time), to)
+        )
+          throw Error("等麦条件有变");
+      });
+      // The adapter may observe the landing just before the next server tick.
+      for (let i = 0; i < 5; i++) {
+        if (i) await delay(60, undefined, { signal });
+        const s = await this.confirm(signal),
+          live = h.adapter.snapshot();
+        signal.throwIfAborted();
+        if (
+          this.current !== r ||
+          !same(live.at, to) ||
+          !s.workerAt ||
+          !s.garden ||
+          s.garden.blocked ||
+          !matchesStock(live, s.garden) ||
+          !isDeepStrictEqual(w.inventory, live.inventory) ||
+          !h.adapter.hostileSight?.()?.every((e) => e.range > 17) ||
+          h.adapter.blockAt({ ...to, y: to.y + 2 }) !== "oak_leaves"
+        )
+          break;
+        if (s.farm?.canopy?.phase === "sheltered" && same(s.workerAt, to)) {
+          r.record.canopy.status = "sheltered";
+          r.record.reason = "已到相邻树冠下，重新核实麦地";
+          r.progress = Date.now();
+          r.travel = { spent: 1, since: r.progress };
+          r.canopy.waiting = true;
+          if (!this.save("farm.canopySheltered")) this.stop("无法保存等麦结果");
+          return;
+        }
+      }
+    } catch {
+      // A lost reply never licenses a second movement.
+    }
+    if (this.current === r) this.stop(canopyLost);
+  }
+
   private async step(r: Run, s: Presence) {
     const h = this.h,
       w = h.adapter.snapshot(),
@@ -1188,6 +1295,9 @@ export class FarmShift {
         p.age >= 0 &&
         p.age < 7,
     );
+    // Waiting is not a supply trip. Preserve its cost through the first
+    // real trip and start the travel clock when that trip actually starts.
+    if (r.canopy?.waiting) r.travel.since = now;
     if (now - r.travel.since >= careLimits.supplyMs) {
       if (r.travel.spent) return this.stop("本次取料行程超时");
       r.travel = { since: now, spent: 0 };
@@ -1199,28 +1309,42 @@ export class FarmShift {
       if (
         growing &&
         g.stock.grain.wheat !== 3 &&
-        !r.travel.spent &&
+        (!r.travel.spent || r.canopy?.waiting) &&
         h.garden.waitingForGrowth
       ) {
         const mono = performance.now(),
           server = s.farm!.time;
+        let duration = 0;
         if (waiting) {
           const elapsed = [
             mono - waiting.mono,
             now - waiting.time,
             server - waiting.server,
           ];
-          if (elapsed.every((n) => n >= 0 && n <= 1000))
-            r.record.growthMs =
-              (r.record.growthMs ?? 0) + Math.floor(Math.min(...elapsed));
+          if (elapsed.every((n) => n >= 0 && n <= 1000)) {
+            const interval = Math.floor(Math.min(...elapsed));
+            duration = waiting.duration + interval;
+            r.record.growthMs = (r.record.growthMs ?? 0) + interval;
+          }
         }
-        r.waiting = { mono, time: now, server };
+        if (
+          this.policy?.canopyWait &&
+          !r.record.canopy &&
+          duration >= 2000 &&
+          r.record.steps + 1 < h.cfg.MAX_STEPS &&
+          now + 6000 < r.record.until
+        ) {
+          const to = h.garden.canopySpot(w, s, this, now);
+          if (to) return this.shelter(r, w, to, now);
+        }
+        r.waiting = { mono, time: now, server, duration };
         r.progress = now;
         return;
       }
       if (now - r.progress >= 30_000) this.stop(r.record.reason);
       return;
     }
+    if (r.canopy) r.canopy.waiting = false;
     if (!wheatAction(pick.action)) return this.stop("超出小麦作业范围");
     r.record.reason = h.garden.wheatReason() ?? "正在照料小麦";
     r.record.steps++;

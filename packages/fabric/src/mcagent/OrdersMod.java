@@ -331,6 +331,9 @@ public final class OrdersMod implements ModInitializer {
                 JsonObject response = CompletableFuture.supplyAsync(() -> {
                     if ("/farm/start".equals(path))
                         return farm == null || garden.blocked() || handoffs.blocked() ? status("changed") : farm.begin(request);
+                    if ("/farm/canopy".equals(path))
+                        return farm == null || garden.blocked() || handoffs.blocked() ? status("changed") :
+                            farm.canopy(request, garden);
                     if (path.startsWith("/garden/")) return garden.process(path, request, farm);
                     // Even a delayed ordinary dispatch cannot use a solo login.
                     if (farm != null && farm.exclusive() && !"/presence".equals(path))

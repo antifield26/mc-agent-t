@@ -747,6 +747,12 @@ fixtureTest: try {
               enter: (name = "TestOwner") => joinGame(name),
               authenticate,
               control: (op) => admin("farm/" + op, "POST", {}),
+              confirmTerrain: () =>
+                until(
+                  () => output.includes("[Server] canopy_fixture_ready"),
+                  "checked the canopy terrain in Fabric",
+                  5000,
+                ),
             });
           }
         : undefined,

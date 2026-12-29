@@ -34,6 +34,7 @@ final class FarmShift {
     private FarmRetreat retreat;
     private FarmWatch watch;
     private boolean recheck;
+    private FarmCanopy canopy;
 
     FarmShift(MinecraftServer server, OrdersMod.Settings config) {
         this.server = server;
@@ -95,6 +96,7 @@ final class FarmShift {
             ended = null;
             retreat = null;
             watch = null;
+            canopy = null;
             recheck = evidence != null;
             open = true;
             var reply = status("reserved");
@@ -119,6 +121,7 @@ final class FarmShift {
         bound = null;
         retreat = null;
         watch = null;
+        canopy = null;
         // A revoked login must also leave if the client has stopped responding.
         // Never disconnect a replacement connection with the same name.
         if (w != null && server.getPlayerList().getPlayerByName(config.agent()) == w)
@@ -152,6 +155,10 @@ final class FarmShift {
             end("environment"); return;
         }
         health = w.getHealth();
+        if (canopy != null && canopy.moving()) {
+            if (!canopy.advance(server, w)) end("environment");
+            return;
+        }
         if (watching) {
             String cause = watch.interruption(server, w, now, nano, watchReady);
             if (cause != null) end(cause);
@@ -171,7 +178,7 @@ final class FarmShift {
                 if (cause != null) end(cause);
                 return;
             }
-            if (!(near.getFirst() instanceof Creeper c)) { end("hostile"); return; }
+            if (canopy != null || !(near.getFirst() instanceof Creeper c)) { end("hostile"); return; }
             if (!config.farmShift().allowRetreat() || until - now <= RetreatPath.HOLD) {
                 end("unsafe"); return;
             }
@@ -181,6 +188,20 @@ final class FarmShift {
         String cause = retreat.interruption(server, w, nano, now);
         if (cause != null) end(cause);
     }
+    JsonObject canopy(JsonObject request, CampGarden garden) {
+        tick();
+        if (request == null || !open || bound == null || canopy != null || !config.farmShift().allowCanopy() ||
+            retreat != null && !retreat.clear() || watch != null && !watch.clear() ||
+            config.farmShift().end(last.stamp()) - System.currentTimeMillis() <= 5000) return status("changed");
+        FarmCanopy.Request step;
+        try { step = JSON.fromJson(request, FarmCanopy.Request.class); }
+        catch (RuntimeException malformed) { return status("changed"); }
+        if (step == null || !JSON.toJsonTree(step).equals(request) || !last.id().toString().equals(step.farm()) ||
+            !garden.growing(bound)) return status("changed");
+        canopy = FarmCanopy.offer(server, bound, step.from(), step.to());
+        return status(canopy == null ? "changed" : "reserved");
+    }
+
     JsonObject view(ServerPlayer w, JsonObject request) {
         var ticket = request == null ? null : request.get("farm");
         var ready = request == null ? null : request.get("watchReady");
@@ -204,6 +225,7 @@ final class FarmShift {
             data.addProperty("active", last.id().toString());
             if (retreat != null) data.add("retreat", JSON.toJsonTree(retreat.view()));
             if (watch != null) data.add("watch", JSON.toJsonTree(watch.view()));
+            if (canopy != null) data.add("canopy", JSON.toJsonTree(canopy.view()));
         }
         return data;
     }
@@ -213,6 +235,7 @@ final class FarmShift {
         return open && !blocked() && w != null && bound == w && last.id().toString().equals(id) &&
             (retreat == null || retreat.allows(issuedAt)) &&
             (watch == null || watch.allows(issuedAt)) &&
+            (canopy == null || canopy.allows(issuedAt)) &&
             issuedAt >= started && issuedAt < config.farmShift().end(last.stamp());
     }
 }

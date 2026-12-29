@@ -356,6 +356,12 @@ function Garden({
                       : "立即收工"
                 }
               />
+              {g.farm.policy.canopyWait && (
+                <Field
+                  title="安全等麦"
+                  value="两端核实后可平移到相邻橡树叶下，每窗至多一步，遇险收工"
+                />
+              )}
               {g.farm.policy.phantomRecheck && (
                 <Field
                   title="遮挡复查策略"

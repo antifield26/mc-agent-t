@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import type { GardenFixture } from "./garden-test.ts";
 import { ask } from "./supply-test.ts";
+import { canopyCase, observeCanopy } from "./farm-canopy-test.ts";
 import { prepareRetreat, observeRetreat } from "./farm-retreat-test.ts";
 import {
   prepareWatch,
@@ -23,6 +24,7 @@ type Hooks = {
   enter: (name?: string) => Promise<Session>;
   authenticate: (s: Session) => Promise<void>;
   control: (op: "pause" | "resume") => Promise<unknown>;
+  confirmTerrain: () => Promise<void>;
 };
 
 // The fixture runs the unmodified clock, agent and mod on loopback. Only its
@@ -35,6 +37,18 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
     lost = process.argv.includes("--loss");
   const retreat = process.argv.includes("--retreat");
   const watch = process.argv.includes("--watch");
+  const canopy = canopyCase();
+  if (canopy)
+    assert(
+      !retreat &&
+        !watch &&
+        !deadline &&
+        !visitor &&
+        !hazard &&
+        !lost &&
+        !process.argv.includes("--watchdog") &&
+        !process.argv.includes("--logout"),
+    );
   if (watch)
     assert(
       !retreat &&
@@ -55,6 +69,7 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
     requireSync: false,
     ...(retreat ? { retreat: true } : {}),
     ...(watch ? watchPolicy() : {}),
+    ...(canopy ? { canopyWait: canopy !== "disabled" } : {}),
   };
   const file = join(dir, "config", "mc-agent-orders.json");
   const cfg = JSON.parse(await readFile(file, "utf8"));
@@ -410,30 +425,40 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
           "sow the second plot",
           45000,
         );
+      if (n === 2 && canopy) {
+        await observeCanopy(f, canopy, marker.id, h.confirmTerrain);
+        if (canopy === "danger") break;
+      }
     }
-    const done = await wait(
-      (s) => !s.world.online && s.supplies.garden.farm.last?.bread === 1,
-      "one loaf and withdrawal at quota",
-      60000,
-    );
-    assert.equal(done.supplies.garden.farm.last?.harvested, 3);
-    assert.equal(done.supplies.garden.farm.last?.planted, 2);
-    const proofs = (await book()).receipts;
-    const last = proofs.at(-1)!;
-    assert.equal(last.terms.action, "bread");
-    assert.equal(proofs.filter((x) => x.terms.action === "reap").length, 3);
-    assert.equal(proofs.length, 10);
-    assert.equal(
-      (
-        (await f.send("garden/receipt", last.terms)) as {
-          after: { food: number };
-        }
-      ).after.food,
-      1,
-    );
-    console.log(
-      "F6 two plots, three harvests, one loaf, ten proofs, stopped at the original limit",
-    );
+    if (canopy === "danger") {
+      const receipts = (await book()).receipts;
+      assert.equal(receipts.filter((x) => x.terms.action === "reap").length, 2);
+      assert(!receipts.some((x) => x.terms.action === "bread"));
+    } else {
+      const done = await wait(
+        (s) => !s.world.online && s.supplies.garden.farm.last?.bread === 1,
+        "one loaf and withdrawal at quota",
+        60000,
+      );
+      assert.equal(done.supplies.garden.farm.last?.harvested, 3);
+      assert.equal(done.supplies.garden.farm.last?.planted, 2);
+      const proofs = (await book()).receipts;
+      const last = proofs.at(-1)!;
+      assert.equal(last.terms.action, "bread");
+      assert.equal(proofs.filter((x) => x.terms.action === "reap").length, 3);
+      assert.equal(proofs.length, 10);
+      assert.equal(
+        (
+          (await f.send("garden/receipt", last.terms)) as {
+            after: { food: number };
+          }
+        ).after.food,
+        1,
+      );
+      console.log(
+        "F6 two plots, three harvests, one loaf, ten proofs, stopped at the original limit",
+      );
+    }
   }
   check();
   const after = await book();
@@ -458,4 +483,30 @@ export async function runFarmTest(f: GardenFixture, h: Hooks) {
   console.log(
     "F7 both services restarted, same attempt and receipts, no extra login, model usage or unrelated jobs",
   );
+  if (canopy) {
+    const r = idle.supplies.garden.farm.last;
+    const status = r.canopy?.status ?? "none";
+    assert.deepEqual(idle.supplies.garden.breadPlan, {
+      wheat: canopy === "danger" ? 2 : 0,
+      missing: canopy === "danger" ? 1 : 3,
+      source: "receipts",
+      next: "harvest",
+    });
+    assert.equal(
+      status,
+      canopy === "resume" || canopy === "danger" ? "sheltered" : "none",
+    );
+    assert.equal(r.harvested, canopy === "danger" ? 2 : 3);
+    assert.equal(r.bread, canopy === "danger" ? 0 : 1);
+    console.log(
+      "Canopy passed",
+      canopy,
+      JSON.stringify({
+        steps: r.steps,
+        harvested: r.harvested,
+        bread: r.bread,
+        canopy: status,
+      }),
+    );
+  }
 }

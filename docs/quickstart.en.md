@@ -40,11 +40,13 @@ With a spawn pilot, dynamic sessions, self-care, a patrol supply zone and handof
 
 ## Wheat self-supply and cabin recovery
 
-To authorize planting wheat on vacant waterside soil, enable the garden, set `CAMP_WHEAT=true` and point Fabric's `wheatTable` at a [registered crafting table](reference/configuration.md#小麦自给) in the supply zone. Clearing short grass counts even when it yields no seeds. The worker can harvest an oak log, make a hoe, plant and replant wheat, and turn three units of its own grain into a loaf. If a ripe crop is unreachable but another needs only time to ripen, lofii can wait safely within the remaining window.
+To authorize planting wheat on vacant waterside soil, enable the garden, set `CAMP_WHEAT=true` and point Fabric's `wheatTable` at a [registered crafting table](reference/configuration.md#小麦自给) in the supply zone. Clearing short grass counts even when it yields no seeds. The worker can harvest an oak log, make a hoe, plant and replant wheat, and turn three units of its own grain into a loaf. When choosing where to harvest the third unit, lofii checks the walk to the crop and the onward path to the table. It takes the shortest safe combination it can verify. Baking is allowed even if the harvest used the final quota unit.
 
 ## Scheduled wheat care
 
 With wheat enabled, set `AUTONOMY=true` and use the same [Beijing schedule](reference/configuration.md#空服农务) for `CAMP_FARM_SHIFT` and Fabric's `farmShift`. Allow up to four windows per day, each with one attempt lasting at most 20 minutes. Solo play advances the world clock and exposes lofii to hazards. It allows movement, eating carried food and wheat care. Chest access, other jobs and model calls are disabled. A player joining, a restart or a lost heartbeat ends the session.
+
+With `"canopyWait":true` on both schedules, lofii may take one level step from open sky to an adjacent spot under natural oak leaves while both wheat plants are still growing. It checks for hazards and a route back to harvest. With two units of wheat, it also checks the route from the harvest spot to the registered table. This option defaults to off. The step counts toward the existing limits and can happen at most once per window. Leaves offer no guarantee against attacks.
 
 If both sides can verify that the previous attempt started within 24 hours and ended in danger before any work, lofii checks conditions at the next login. Even a quiet arrival requires four continuous seconds of safety before work can start. A retreat or phantom watch supplies its own safety check.
 
@@ -57,9 +59,11 @@ Danger normally ends the session. Operators can opt into specific responses on b
 
 Retreat and phantom observation share one attempt per window and a 15-second limit. The worker stands still during phantom observation. The worker leaves if either phantom approaches, drops below its minimum height or disappears. Damage or an additional threat also ends the attempt. Work can resume only after both sides confirm at least four continuous seconds of safety. Solo farming cannot resume a paused cabin order.
 
-Use `pnpm cli farm` to inspect the latest attempt and up to three earlier results. Check [`last.recovery`](reference/api.md#空服农务) to see why the check ran and whether it passed. `last.growthMs` measures time spent waiting for crops to grow. Confirm actual progress with `last.harvested` and `last.bread`. Players can ask privately with `/lofii 空服农务`.
+Use `pnpm cli farm` to inspect the latest attempt and up to three earlier results. Check [`last.recovery`](reference/api.md#空服农务) to see why the check ran and whether it passed. `last.growthMs` measures time spent waiting for crops to grow. A `last.canopy.status` of `sheltered` means both sides confirmed arrival. Confirm actual progress with `last.harvested` and `last.bread`. Players can ask privately with `/lofii 空服农务`.
 
-To disable the visibility wait, run `pnpm cli farm-pause` and remove `phantomRecheck` from both schedules during offline maintenance. To disable all phantom observation, also remove `phantomPair` and `phantomWatch`. Verify settings after restart and use `pnpm cli farm-resume` to allow future windows.
+Use `pnpm cli garden` to check `breadPlan`. When `source` is `receipts`, the wheat count reflects the last verified balance. The worker checks inventory again after login.
+
+Run `pnpm cli farm-pause` before offline maintenance. Remove `canopyWait` from both schedules to turn off the move under leaves, or remove `phantomRecheck` to disable the visibility wait. To disable all phantom observation, also remove `phantomPair` and `phantomWatch`. Verify settings after restart and use `pnpm cli farm-resume` to allow future windows.
 
 ## Camp progress
 

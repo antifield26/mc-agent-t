@@ -261,6 +261,7 @@ export function gardenRoute(
   avoid: Pos[],
   preference?: Preference,
   meet?: Pos,
+  landing?: Pos,
 ) {
   const risk = assess(w, 4);
   if (
@@ -278,7 +279,11 @@ export function gardenRoute(
     !exposed(p, risk.hazards) &&
     !w.entities.some((e) => same(e.at, p));
   const ends = neighbours(at).filter(
-    (p) => safe(p) && (!meet || distance(p, meet) <= 3) && map.walkable(p),
+    (p) =>
+      (!landing || same(p, landing)) &&
+      safe(p) &&
+      (!meet || distance(p, meet) <= 3) &&
+      map.walkable(p),
   );
   const path = map.route(w.at, ends, room, preference, safe);
   if (path) return { path, cost: routeCost(path) };

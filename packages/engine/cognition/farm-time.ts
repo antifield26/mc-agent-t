@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { position } from "../contracts.ts";
 import { retreatSample } from "./farm-retreat.ts";
 
 // Beijing uses UTC+8 throughout the supported operating dates. Epoch times
@@ -16,6 +17,7 @@ export const farmPolicy = z
     phantomWatch: z.boolean().optional(),
     phantomPair: z.boolean().optional(),
     phantomRecheck: z.boolean().optional(),
+    canopyWait: z.boolean().optional(),
   })
   .refine(
     (p) => (!p.phantomRecheck && !p.phantomPair) || p.phantomWatch === true,
@@ -81,6 +83,18 @@ export const farmPresence = z.strictObject({
   last: farmStamp.optional(),
   ended: farmExit.optional(),
   watch: watchSample.optional(),
+  canopy: z
+    .strictObject({
+      from: position,
+      to: position,
+      phase: z.enum(["moving", "sheltered"]),
+    })
+    .refine(
+      ({ from, to }) =>
+        from.y === to.y &&
+        Math.abs(from.x - to.x) + Math.abs(from.z - to.z) === 1,
+    )
+    .optional(),
   retreat: retreatSample.optional(),
   active: z.uuid().optional(),
 });

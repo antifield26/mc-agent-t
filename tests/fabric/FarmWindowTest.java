@@ -33,6 +33,8 @@ public final class FarmWindowTest {
             }
             return;
         }
+        assert !POLICY.allowCanopy();
+        assert new FarmWindow(List.of(9), 15, 20, true, null, null, null, null, true).allowCanopy();
         assert !POLICY.allowWatch() && !POLICY.allowRetreat() && !POLICY.allowPair();
         var retreatOnly = new FarmWindow(List.of(9), 15, 20, true, true, null);
         var watchOnly = new FarmWindow(List.of(9), 15, 20, true, null, true);

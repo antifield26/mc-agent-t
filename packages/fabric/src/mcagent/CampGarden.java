@@ -271,6 +271,25 @@ final class CampGarden {
         result.addProperty("blocked", ledger.blocked());
         return result;
     }
+    // Do not grant a preventive move when harvesting, crafting or another
+    // obligation already takes precedence. Check both plots and actual stock.
+    boolean growing(ServerPlayer w) {
+        if (field.wheat == null || !ledger.enabled() || !ledger.intact() ||
+            handoffBlocked.getAsBoolean() || currentVisit() != null || ledger.plots().size() != 2) return false;
+        var budget = ledger.budget(System.currentTimeMillis());
+        if (budget.today() >= ledger.limits().daily() || budget.used() >= ledger.limits().total()) return false;
+        var stock = field.stock(w.getInventory());
+        if (stock == null || stock.food() >= 4 || stock.grain() == null ||
+            stock.grain().wheat() >= 3 || stock.grain().slots() < (stock.grain().wheat() == 2 ? 3 : 2) ||
+            !ledger.matches(stock.grain())) return false;
+        for (var plot : ledger.plots()) {
+            if (!plot.wheat() || !"growing".equals(plot.stage()) || !"clear".equals(field.check(plot))) return false;
+            int age = field.age(pos(plot.at()));
+            if (age < 0 || age >= 7) return false;
+        }
+        return true;
+    }
+
     boolean protects(BlockPos at) {
         for (var p : ledger.plots()) {
             if (p.stage().equals("revoked")) continue;

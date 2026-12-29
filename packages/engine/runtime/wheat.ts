@@ -1,6 +1,6 @@
+import { planHarvest } from "../cognition/bread-plan.ts";
 import {
   gardenRoute,
-  rankPlots,
   type GardenPick,
   type GardenSample,
   type Plot,
@@ -142,13 +142,14 @@ export class WheatDuty {
     return cells.sort((a, b) => cost(a) - cost(b));
   }
 
-  choose(
+  private routes(
     w: World,
     g: GardenSample,
     view: RoadView,
     room: number,
     check: SiteCheck,
     now: number,
+    wait?: (reason: string) => undefined,
   ) {
     const { cfg, store, adapter } = this.host,
       supply = cfg.patrol?.supplyZone;
@@ -162,7 +163,9 @@ export class WheatDuty {
       !table ||
       !b ||
       !risk.short ||
+      !Number.isSafeInteger(room) ||
       room < 0 ||
+      room > (risk.hungry ? careLimits.nearby : careLimits.supply) ||
       risk.hurt ||
       risk.threat ||
       g.visit ||
@@ -172,11 +175,6 @@ export class WheatDuty {
       store.ledger.scope !== cfg.pilot?.version
     )
       return;
-    const wait = (text: string, delay = 0) => {
-      this.record(text);
-      this.next = now + delay;
-      return undefined;
-    };
     if (
       [...this.host.goals.values()].some(
         (job) =>
@@ -192,29 +190,31 @@ export class WheatDuty {
               !this.host.survival.wait(job, w))),
       )
     )
-      return wait("先处理在途任务");
+      return wait?.("先处理在途任务");
     const disabled = store.get<string[]>("disabled", []);
-    if (disabled.includes("craftItem")) return wait("合成技能已停用");
+    if (disabled.includes("craftItem")) return wait?.("合成技能已停用");
     const beds = g.plots.filter(
       (p) => p.crop === "wheat" && p.stage === "growing",
     );
     const avoid = g.plots.map((p) => p.at);
-    for (const [key, expires] of this.rejected)
-      if (expires <= now || expires - now > 60_000) this.rejected.delete(key);
     // Harvest, gathering and table use check a box around the *target*
     // on the server. A safe walk to its neighbour is insufficient. Cell
     // positions are rounded down, so allow extra room for the hitbox.
     const enemies = risk.hazards.filter((h) => h.cause === "敌对生物");
-    const skipped = (at: Pos) =>
-      this.rejected.has(guideKey(at)) ||
-      enemies.some(
-        ({ at: mob }) =>
-          Math.abs(at.x - mob.x) <= careLimits.warning + 1 &&
-          Math.abs(at.z - mob.z) <= careLimits.warning + 1 &&
-          at.y - mob.y <= careLimits.warning + 3 &&
-          mob.y - at.y <= careLimits.warning,
+    const skipped = (at: Pos) => {
+      const expires = this.rejected.get(guideKey(at)) ?? 0;
+      return (
+        (expires > now && expires - now <= 60_000) ||
+        enemies.some(
+          ({ at: mob }) =>
+            Math.abs(at.x - mob.x) <= careLimits.warning + 1 &&
+            Math.abs(at.z - mob.z) <= careLimits.warning + 1 &&
+            at.y - mob.y <= careLimits.warning + 3 &&
+            mob.y - at.y <= careLimits.warning,
+        )
       );
-    const route = (at: Pos, origin = w.at, budget = room) => {
+    };
+    const route = (at: Pos, origin = w.at, budget = room, landing?: Pos) => {
       if (skipped(at)) return;
       const path = gardenRoute(
         view.map,
@@ -224,22 +224,110 @@ export class WheatDuty {
         budget,
         [...avoid, at],
         view.preference,
+        undefined,
+        landing,
       );
       if (path && (!path.cost || !disabled.includes("moveTo"))) return path;
     };
-    const choose = (p: GardenPick) => {
-      this.next = 0;
-      this.record("准备" + wheatSteps[p.action as GrainAction]);
-      return p;
-    };
-    const atTable = (budget = room) =>
+    const atTable = (budget = room, origin = w.at) =>
       inside(table, supply, w.dimension) &&
       adapter.blockAt(table) === "crafting_table" &&
       cfg.pilot!.workstations.some(
         (s) => s.block === "crafting_table" && same(s.at, table),
       )
-        ? route(table, w.at, budget)
+        ? route(table, origin, budget)
         : undefined;
+    if (b.wheat < 3) {
+      if (g.used >= g.limits.total || g.today >= g.limits.daily)
+        return wait?.("等待收获额度");
+      if (disabled.includes("collectBlock") || disabled.includes("placeBlock"))
+        return wait?.("采集或种植技能已停用");
+    }
+    const canReap = (p: Plot) =>
+      p.condition === "clear" && grainReady("reap", b) && check(p.at, "wheat");
+    const plan = (plots: Plot[]) =>
+      planHarvest(
+        plots.filter(canReap),
+        (plot, landing) => route(plot.at, w.at, room, landing),
+        b.wheat === 2
+          ? (landing) =>
+              atTable(
+                risk.hungry ? careLimits.nearby : careLimits.supply,
+                landing,
+              )
+          : undefined,
+      );
+    return {
+      b,
+      beds,
+      supply,
+      table,
+      disabled,
+      avoid,
+      skipped,
+      route,
+      atTable,
+      canReap,
+      plan,
+    };
+  }
+
+  // A prospective waiting cell may only borrow paths from this observation.
+  // It grants no work, makes no reservations and cannot overwrite a reason.
+  growthRoute(
+    w: World,
+    g: GardenSample,
+    view: RoadView,
+    room: number,
+    check: SiteCheck,
+    now = Date.now(),
+  ) {
+    const routes = this.routes(w, g, view, room, check, now);
+    if (!routes) return;
+    const { b, beds, plan } = routes;
+    // A verified reap can consume two slots. Leave one for bread.
+    if (b.wheat === 2 && b.slots < 3) return;
+    const prospect = plan(beds.filter((p) => p.age >= 0 && p.age < 7));
+    if (b.wheat !== 2 || prospect?.bake) return prospect;
+  }
+
+  choose(
+    w: World,
+    g: GardenSample,
+    view: RoadView,
+    room: number,
+    check: SiteCheck,
+    now: number,
+    reservedCanopyStep = false,
+  ) {
+    const { cfg, store, adapter } = this.host;
+    const wait = (text: string, delay = 0) => {
+      this.record(text);
+      this.next = now + delay;
+      return undefined;
+    };
+    for (const [key, expires] of this.rejected)
+      if (expires <= now || expires - now > 60_000) this.rejected.delete(key);
+    const routes = this.routes(w, g, view, room, check, now, wait);
+    if (!routes) return;
+    const {
+      b,
+      beds,
+      supply,
+      table,
+      disabled,
+      avoid,
+      skipped,
+      route,
+      atTable,
+      canReap,
+      plan,
+    } = routes;
+    const choose = (p: GardenPick) => {
+      this.next = 0;
+      this.record("准备" + wheatSteps[p.action as GrainAction]);
+      return p;
+    };
     if (b.wheat === 3) {
       if (!beds.length) return wait("没有在管麦地，暂停使用小麦");
       const path = atTable();
@@ -253,30 +341,24 @@ export class WheatDuty {
         yield: 1,
       });
     }
-    if (g.used >= g.limits.total || g.today >= g.limits.daily)
-      return wait("等待收获额度");
-    if (disabled.includes("collectBlock") || disabled.includes("placeBlock"))
-      return wait("采集或种植技能已停用");
-    const harvestRoute = (p: Plot) =>
-      p.condition === "clear" && grainReady("reap", b) && check(p.at, "wheat")
-        ? route(p.at)
-        : undefined;
-    const ripe: GardenPick[] = [];
-    for (const p of beds) {
-      if (p.age !== 7) continue;
-      const path = harvestRoute(p);
-      if (path)
-        ripe.push({ ...path, id: p.id, at: p.at, action: "reap", yield: 1 });
-    }
-    const best = rankPlots(ripe);
-    if (best) return choose(best);
+    const best = plan(beds.filter((p) => p.age === 7));
+    if (best)
+      return choose({
+        ...best.harvest,
+        id: best.plot.id,
+        at: best.plot.at,
+        action: "reap",
+        yield: 1,
+      });
     // Waiting is useful only if ripening alone can unlock a harvest. Keep
     // checking the standing route even during a shoreline scan cooldown.
-    // The farm shift never moves on a prediction or extends a started trip.
+    // A wait alone cannot renew a started trip.
     const waitForBed = (reason: string, delay = 0) => {
       this.waitingForGrowth =
-        room === careLimits.supply &&
-        beds.some((p) => p.age >= 0 && p.age < 7 && !!harvestRoute(p));
+        room === careLimits.supply - Number(reservedCanopyStep) &&
+        beds.some(
+          (p) => p.age >= 0 && p.age < 7 && canReap(p) && !!route(p.at),
+        );
       return wait(this.waitingForGrowth ? "等小麦自然成熟" : reason, delay);
     };
     if (g.plots.length >= 2 || (!b.seeds && beds.length)) {
